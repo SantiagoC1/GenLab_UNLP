@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.enums import Rol
 from app.core.errors import InvalidIntegration, TooManyRequests
 from app.integrations.chatbot import (
@@ -15,7 +15,19 @@ from app.integrations.chatbot import (
 from app.main import app
 
 
-def test_simulator_is_the_default_mode():
+def test_simulator_is_the_default_mode(monkeypatch):
+    monkeypatch.delenv("CHATBOT_INTEGRATION", raising=False)
+
+    default_settings = Settings(_env_file=None)
+
+    assert default_settings.chatbot_integration == "simulador"
+
+    monkeypatch.setattr(
+        get_settings(),
+        "chatbot_integration",
+        default_settings.chatbot_integration,
+    )
+
     assert isinstance(get_chatbot(), ChatbotSimulator)
 
 

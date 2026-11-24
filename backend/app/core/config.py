@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # de quien desarrolla (ver app/core/dev_auth.py).
     dev_auth: bool = False
 
+    # Optional in-memory dataset for development demonstrations.
+    # Independent from the authentication bypass.
+    dev_seed_demo: bool = False
+
     # Un setting por integración: "simulador" o "real".
     integracion_familiograma: ModoIntegracion = "simulador"
     integracion_snomed: ModoIntegracion = "simulador"
