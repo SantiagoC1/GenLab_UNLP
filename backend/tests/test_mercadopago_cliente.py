@@ -15,6 +15,7 @@ from app.integrations.mercadopago import (
     MercadoPagoReal,
     MercadoPagoSimulador,
     PagoNoEncontrado,
+    is_public_https,
     normalize_payment,
     obtener_mercadopago,
     reiniciar_simulador,
@@ -26,6 +27,11 @@ BACK_URLS = {
     "success": "http://localhost:5173/paciente/pago-resultado",
     "pending": "http://localhost:5173/paciente/pago-resultado",
     "failure": "http://localhost:5173/paciente/pago-resultado",
+}
+# Public https addresses: the only ones for which Mercado Pago takes `auto_return`.
+PUBLIC_BACK_URLS = {
+    key: "https://genlab.example.com/paciente/pago-resultado"
+    for key in ("success", "pending", "failure")
 }
 PAYMENT = {
     "id": 1234567,
@@ -51,14 +57,14 @@ def client_with(handler) -> tuple[MercadoPagoReal, list[httpx.Request]]:
     return MercadoPagoReal(TOKEN, transport=httpx.MockTransport(record)), seen
 
 
-def create(client: MercadoPagoReal) -> dict:
+def create(client: MercadoPagoReal, back_urls: dict[str, str] = BACK_URLS) -> dict:
     return client.create_preference(
         external_reference="genlab-study-4",
         title="Estudio de genética 4 - GenLab",
         amount=Decimal("1000.00"),
         currency_id="ARS",
         max_installments=6,
-        back_urls=BACK_URLS,
+        back_urls=back_urls,
     )
 
 
@@ -81,7 +87,6 @@ def test_the_charge_asks_for_the_installments_the_back_urls_and_the_reference():
     assert body["external_reference"] == "genlab-study-4"
     assert body["payment_methods"] == {"installments": 6}
     assert body["back_urls"] == BACK_URLS
-    assert body["auto_return"] == "approved"
     assert body["items"] == [
         {
             "title": "Estudio de genética 4 - GenLab",
@@ -90,6 +95,53 @@ def test_the_charge_asks_for_the_installments_the_back_urls_and_the_reference():
             "unit_price": 1000.0,
         }
     ]
+
+
+def test_with_public_https_back_urls_the_patient_is_sent_back_by_itself():
+    client, seen = client_with(
+        lambda request: httpx.Response(201, json={"id": "PREF-1", "init_point": "https://mp/x"})
+    )
+
+    create(client, PUBLIC_BACK_URLS)
+
+    body = json.loads(seen[0].content)
+    assert body["auto_return"] == "approved"
+    assert body["back_urls"] == PUBLIC_BACK_URLS
+
+
+def test_with_local_back_urls_there_is_no_auto_return_because_mercado_pago_refuses_it():
+    # With auto_return and localhost it answers 400 (invalid_auto_return): the charge is not created.
+    client, seen = client_with(
+        lambda request: httpx.Response(201, json={"id": "PREF-1", "init_point": "https://mp/x"})
+    )
+
+    create(client, BACK_URLS)
+
+    assert "auto_return" not in json.loads(seen[0].content)
+
+
+@pytest.mark.parametrize(
+    ("url", "public"),
+    [
+        ("https://genlab.example.com/paciente/pago-resultado", True),
+        ("https://app.genlab.com.ar", True),
+        ("https://8.8.8.8/x", True),
+        ("http://genlab.example.com/x", False),
+        ("http://localhost:5173/x", False),
+        ("https://localhost:5173/x", False),
+        ("http://127.0.0.1:5173/x", False),
+        ("https://127.0.0.1/x", False),
+        ("https://192.168.0.10/x", False),
+        ("https://10.0.0.5/x", False),
+        ("https://[::1]/x", False),
+        ("https://genlab.local/x", False),
+        ("https://app.localhost/x", False),
+        ("/paciente/pago-resultado", False),
+        ("", False),
+    ],
+)
+def test_which_addresses_mercado_pago_can_send_the_patient_back_to(url, public):
+    assert is_public_https(url) is public
 
 
 def test_the_token_goes_only_in_the_authorization_header():
@@ -119,6 +171,73 @@ def test_a_rejected_charge_is_an_error_that_does_not_show_the_token(caplog):
     assert TOKEN not in caplog.text
 
 
+def test_a_failure_logs_the_status_and_the_body_of_mercado_pago_to_diagnose_it(caplog):
+    body = {
+        "message": "auto_return invalid. back_url.success must be defined",
+        "error": "invalid_auto_return",
+        "status": 400,
+    }
+    client, _ = client_with(lambda request: httpx.Response(400, json=body))
+
+    with (
+        caplog.at_level(logging.WARNING, logger="genlab.mercadopago"),
+        pytest.raises(MercadoPagoError),
+    ):
+        create(client)
+
+    (record,) = [r for r in caplog.records if r.name == "genlab.mercadopago"]
+    assert record.levelno == logging.WARNING
+    message = record.getMessage()
+    assert "400" in message
+    assert "POST /checkout/preferences" in message
+    assert "invalid_auto_return" in message
+    assert "back_url.success must be defined" in message
+    assert TOKEN not in caplog.text
+
+
+def test_a_body_that_repeats_the_token_is_logged_without_it(caplog):
+    client, _ = client_with(
+        lambda request: httpx.Response(401, json={"message": f"bad credentials {TOKEN}"})
+    )
+
+    with (
+        caplog.at_level(logging.WARNING, logger="genlab.mercadopago"),
+        pytest.raises(MercadoPagoError) as error,
+    ):
+        create(client)
+
+    assert "bad credentials <token>" in caplog.text
+    assert TOKEN not in caplog.text
+    assert TOKEN not in str(error.value)
+
+
+def test_a_long_body_is_cut_in_the_log(caplog):
+    client, _ = client_with(lambda request: httpx.Response(500, text="x" * 5000))
+
+    with (
+        caplog.at_level(logging.WARNING, logger="genlab.mercadopago"),
+        pytest.raises(MercadoPagoError),
+    ):
+        client.get_payment("1")
+
+    assert "500" in caplog.text
+    assert "x" * 1000 in caplog.text and "x" * 1001 not in caplog.text
+
+
+def test_a_failure_reading_a_payment_is_logged_too(caplog):
+    client, _ = client_with(lambda request: httpx.Response(503, json={"message": "maintenance"}))
+
+    with (
+        caplog.at_level(logging.WARNING, logger="genlab.mercadopago"),
+        pytest.raises(MercadoPagoError),
+    ):
+        client.get_payment("1234567")
+
+    assert "503" in caplog.text
+    assert "GET /v1/payments/1234567" in caplog.text
+    assert "maintenance" in caplog.text
+
+
 def test_a_network_failure_is_an_error_that_does_not_show_the_token(caplog):
     def down(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError(f"cannot connect with {request.headers['Authorization']}")
@@ -129,6 +248,7 @@ def test_a_network_failure_is_an_error_that_does_not_show_the_token(caplog):
         create(client)
 
     assert "ConnectError" in str(error.value)
+    assert "ConnectError" in caplog.text
     assert TOKEN not in str(error.value)
     assert TOKEN not in caplog.text
 

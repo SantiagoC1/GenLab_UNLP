@@ -8,16 +8,23 @@ El access token es un secreto del servidor: no se escribe en el código, no se r
 y no aparece en ningún mensaje de error.
 """
 
+import ipaddress
+import logging
 from abc import ABC, abstractmethod
 from decimal import Decimal
+from urllib.parse import urlparse
 
 import httpx
 
 from app.core.config import get_settings
 from app.core.errors import InvalidIntegration
 
+logger = logging.getLogger("genlab.mercadopago")
+
 API_URL = "https://api.mercadopago.com"
 TIMEOUT_SECONDS = 15.0
+# How much of the answer of Mercado Pago goes to the log when a request fails.
+MAX_LOGGED_BODY = 1000
 
 
 class MercadoPagoError(Exception):
@@ -56,6 +63,26 @@ class MercadoPagoIntegracion(ABC):
 
 def _decimal(value) -> Decimal | None:
     return None if value is None else Decimal(str(value))
+
+
+def is_public_https(url: str) -> bool:
+    """True if Mercado Pago can send the patient back to this address by itself.
+
+    It refuses `auto_return` (400, invalid_auto_return) for the addresses that are not public
+    https ones, such as localhost or a private network: there the patient comes back with the
+    button of Mercado Pago.
+    """
+    parts = urlparse(url)
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or not host:
+        return False
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        return False
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return True  # a name: it has to be a public one
+    return not (address.is_private or address.is_loopback or address.is_link_local)
 
 
 def normalize_payment(data: dict) -> dict:
@@ -99,17 +126,30 @@ class MercadoPagoReal(MercadoPagoIntegracion):
                 return client.request(method, path, **kwargs)
         except httpx.HTTPError as error:
             # Only the kind of failure: the exception text could carry the request headers.
+            logger.warning("No se pudo hablar con Mercado Pago: %s.", type(error).__name__)
             raise MercadoPagoError(
                 f"No se pudo hablar con Mercado Pago ({type(error).__name__})."
             ) from None
 
-    @staticmethod
-    def _failure(response: httpx.Response) -> MercadoPagoError:
+    def _redact(self, text: str) -> str:
+        return text.replace(self._access_token, "<token>") if self._access_token else text
+
+    def _failure(self, response: httpx.Response) -> MercadoPagoError:
+        """The error of an answer that is not a success. Its status and body go to the log."""
+        logger.warning(
+            "Mercado Pago respondió %s a %s %s: %s",
+            response.status_code,
+            response.request.method,
+            response.request.url.path,
+            self._redact(response.text)[:MAX_LOGGED_BODY],
+        )
         try:
             reason = response.json().get("message") or ""
-        except ValueError:
+        except (ValueError, AttributeError):
             reason = ""
-        return MercadoPagoError(f"Mercado Pago respondió {response.status_code}. {reason}".strip())
+        return MercadoPagoError(
+            self._redact(f"Mercado Pago respondió {response.status_code}. {reason}").strip()
+        )
 
     def create_preference(
         self,
@@ -132,10 +172,13 @@ class MercadoPagoReal(MercadoPagoIntegracion):
             ],
             "external_reference": external_reference,
             "back_urls": back_urls,
-            # Mercado Pago sends the patient back by itself when the payment is approved.
-            "auto_return": "approved",
             "payment_methods": {"installments": max_installments},
         }
+        # Mercado Pago sends the patient back by itself when the payment is approved, but it
+        # rejects the whole charge if the address is not a public https one, as in local
+        # development: there the patient comes back with the button of Mercado Pago.
+        if is_public_https(back_urls.get("success", "")):
+            body["auto_return"] = "approved"
         response = self._request("POST", "/checkout/preferences", json=body)
         if response.status_code not in (200, 201):
             raise self._failure(response)
