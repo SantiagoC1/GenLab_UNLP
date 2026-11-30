@@ -82,6 +82,22 @@ describe('api', () => {
       expect(mock.mock.calls[0][1]?.headers).not.toHaveProperty('X-Dev-Role')
     })
 
+    it('sends nothing when VITE_DEV_AUTH is false', async () => {
+      vi.stubEnv('VITE_DEV_AUTH', 'false')
+      localStorage.setItem('genlab.rol-dev', 'gerente_medico')
+      const mock = mockApi({ 'GET /something': { body: {} } })
+      await api('/something')
+      expect(mock.mock.calls[0][1]?.headers).not.toHaveProperty('X-Dev-Role')
+    })
+
+    it('still sends the headers when VITE_DEV_AUTH is true', async () => {
+      vi.stubEnv('VITE_DEV_AUTH', 'true')
+      localStorage.setItem('genlab.rol-dev', 'gerente_medico')
+      const mock = mockApi({ 'GET /something': { body: {} } })
+      await api('/something')
+      expect(mock.mock.calls[0][1]?.headers).toMatchObject({ 'X-Dev-Role': 'gerente_medico' })
+    })
+
     it('sends nothing in a production build', async () => {
       vi.stubEnv('DEV', false)
       localStorage.setItem('genlab.rol-dev', 'gerente_medico')

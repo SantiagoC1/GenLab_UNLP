@@ -1,11 +1,12 @@
 import { Navigate } from 'react-router-dom'
 import { ChangePasswordForm } from '../../components/ChangePasswordForm'
+import { isDevAuth } from '../../lib/session'
 import { useRol } from '../rol-context'
 
 /** Única pantalla para activar la cuenta y para cambiar la contraseña. */
 export default function ChangePasswordScreen() {
   const { session } = useRol()
-  if (!session && !import.meta.env.DEV) return <Navigate to="/ingresar" replace />
+  if (!session && !isDevAuth()) return <Navigate to="/ingresar" replace />
 
   return (
     <section>

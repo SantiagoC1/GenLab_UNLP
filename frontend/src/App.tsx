@@ -1,12 +1,13 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
+import { isDevAuth } from './lib/session'
 import { PANTALLAS, initialScreen } from './roles/pantallas'
 import { useRol } from './roles/rol-context'
 import AvisosPantalla from './roles/comun/AvisosPantalla'
 
 function ProtectedRoute() {
   const { session } = useRol()
-  if (!session && !import.meta.env.DEV) return <Navigate to="/ingresar" replace />
+  if (!session && !isDevAuth()) return <Navigate to="/ingresar" replace />
   if (session?.mustChangePassword) return <Navigate to="/cambiar-contrasena" replace />
   return <Layout />
 }
