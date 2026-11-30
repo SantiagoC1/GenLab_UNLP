@@ -7,7 +7,7 @@ interface Props extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 export const FIELD_CLASS =
-  'mt-1 block min-h-11 w-full rounded-control border border-line bg-surface px-3 py-2 text-base text-ink transition-colors duration-150 placeholder:text-muted aria-[invalid=true]:border-danger'
+  'mt-1 block min-h-11 w-full rounded-control border border-line bg-panel px-3 py-2 text-base text-ink transition-colors duration-150 placeholder:text-muted hover:border-ink-soft focus-visible:border-brand disabled:cursor-not-allowed disabled:bg-panel-2 disabled:text-muted aria-[invalid=true]:border-error aria-[invalid=true]:bg-error-soft'
 
 export function TextField({ label, error, hint, ...input }: Props) {
   const id = useId()
@@ -25,7 +25,7 @@ export function TextField({ label, error, hint, ...input }: Props) {
         {...input}
       />
       {(error || hint) && (
-        <p id={messageId} className={`mt-1 text-sm ${error ? 'text-danger' : 'text-muted'}`}>
+        <p id={messageId} className={`mt-1 text-sm ${error ? 'text-error' : 'text-muted'}`}>
           {error ?? hint}
         </p>
       )}
