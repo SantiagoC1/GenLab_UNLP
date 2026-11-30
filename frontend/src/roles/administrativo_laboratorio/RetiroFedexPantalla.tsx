@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import FedexDateTimePicker from './FedexDateTimePicker'
+import { Alert } from '../../components/Alert'
+import { Button } from '../../components/Button'
+import { Modal } from '../../components/Modal'
+import { ErrorState } from '../../components/ErrorState'
+import { EmptyState } from '../../components/EmptyState'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 type Batch = {
   id: number
@@ -151,43 +158,43 @@ export default function RetiroFedexPantalla() {
   }
 
   return (
-    <section className="space-y-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Programar retiro con FedEx</h1>
-          <p className="mt-1 text-sm text-muted">
-            Programá el retiro de lotes autorizados por el Ministerio de Salud.
-          </p>
-        </div>
+    <section className="space-y-6">
+      <PageHeader
+        title="Programar retiro con FedEx"
+        description="Programá el retiro de lotes autorizados por el Ministerio de Salud."
+        actions={
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setIsLoading(true)
+              void loadBatches()
+            }}
+            disabled={isLoading}
+          >
+            Actualizar
+          </Button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => {
+      {isLoading && <LoadingRows rows={3} label="Cargando lotes..." />}
+
+      {error && (
+        <ErrorState
+          retrying={isLoading}
+          onRetry={() => {
             setIsLoading(true)
             void loadBatches()
           }}
-          disabled={isLoading}
-          className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
         >
-          Actualizar
-        </button>
-      </header>
-
-      {isLoading && <p role="status">Cargando lotes...</p>}
-
-      {error && (
-        <p role="alert" className="text-sm text-error">
           {error}
-        </p>
+        </ErrorState>
       )}
 
-      {success && (
-        <p role="status" className="text-sm text-ok">
-          {success}
-        </p>
-      )}
+      {success && <Alert kind="success">{success}</Alert>}
 
-      {!isLoading && batches.length === 0 && <p>No hay lotes disponibles.</p>}
+      {!isLoading && !error && batches.length === 0 && (
+        <EmptyState>No hay lotes disponibles.</EmptyState>
+      )}
 
       {!isLoading && batches.length > 0 && (
         <div className="space-y-4">
@@ -244,14 +251,13 @@ export default function RetiroFedexPantalla() {
                       Solo días hábiles, de 9:00 a 18:00. Los feriados también están excluidos.
                     </p>
 
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => setIsModalOpen(true)}
-                      className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-strong"
+
                       disabled={!scheduledAt || !holidaysLoaded || isSubmitting}
                     >
                       Programar retiro
-                    </button>
+                    </Button>
                   </>
                 ) : selectedBatch.state === 'RetiroProgramado' ? (
                   <div className="space-y-2">
@@ -296,57 +302,33 @@ export default function RetiroFedexPantalla() {
         </div>
       )}
 
-      {isModalOpen && selectedBatch && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !isSubmitting) {
-              setIsModalOpen(false)
-            }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="fedex-dialog-title"
-            className="w-full max-w-md rounded-xl bg-panel p-6 shadow-xl"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && !isSubmitting) {
-                setIsModalOpen(false)
-              }
-            }}
-          >
-            <h2 id="fedex-dialog-title" className="text-xl font-semibold">
-              Confirmar programación
-            </h2>
-
-            <p className="mt-3 text-sm text-muted">
-              ¿Confirmás la programación del retiro del lote #{selectedBatch.id} para la fecha y
-              hora seleccionadas?
-            </p>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => setIsModalOpen(false)}
-                className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={handleSchedule}
-                className="rounded-lg bg-brand px-4 py-2 text-sm text-white disabled:opacity-50"
-              >
-                {isSubmitting ? 'Programando...' : 'Confirmar retiro'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={isModalOpen && Boolean(selectedBatch)}
+        title="Confirmar programación"
+        dismissible={!isSubmitting}
+        onClose={() => setIsModalOpen(false)}
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              disabled={isSubmitting}
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button loading={isSubmitting} onClick={handleSchedule}>
+              {isSubmitting ? 'Programando...' : 'Confirmar retiro'}
+            </Button>
+          </>
+        }
+      >
+        {selectedBatch && (
+          <p>
+            ¿Confirmás la programación del retiro del lote #{selectedBatch.id} para la fecha y hora
+            seleccionadas?
+          </p>
+        )}
+      </Modal>
     </section>
   )
 }

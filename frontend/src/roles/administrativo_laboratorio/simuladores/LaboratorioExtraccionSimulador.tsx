@@ -4,6 +4,7 @@ import { Alert } from '../../../components/Alert'
 import { Button } from '../../../components/Button'
 import { api, json } from '../../../lib/api'
 import { formatearFechaHora } from '../../../lib/turnos'
+import { LoadingRows } from '../../../components/Skeleton'
 
 interface Agenda {
   turno_id: number
@@ -77,7 +78,7 @@ export default function LaboratorioExtraccionSimulador() {
       </p>
 
       <div className="mt-4 space-y-3">
-        {agenda.isPending && <p className="text-sm text-muted">Cargando…</p>}
+        {agenda.isPending && <LoadingRows rows={3} label="Cargando…" />}
         {agenda.isError && <Alert kind="error">{agenda.error.message}</Alert>}
         {inasistencia.isError && <Alert kind="error">{inasistencia.error.message}</Alert>}
         {muestra.isError && <Alert kind="error">{muestra.error.message}</Alert>}

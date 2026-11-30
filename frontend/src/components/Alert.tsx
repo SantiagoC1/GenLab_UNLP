@@ -13,11 +13,20 @@ const COLORS: Record<Kind, string> = {
 // Color is never the only signal: each kind also has a symbol.
 const SYMBOLS: Record<Kind, string> = { error: '!', success: '✓', warning: '!', info: 'i' }
 
-export function Alert({ kind = 'info', children }: { kind?: Kind; children: ReactNode }) {
+export function Alert({
+  kind = 'info',
+  children,
+  className = '',
+}: {
+  kind?: Kind
+  children: ReactNode
+  /** Spacing from the parent layout (margins only). */
+  className?: string
+}) {
   return (
     <div
       role={kind === 'error' ? 'alert' : 'status'}
-      className={`flex gap-3 rounded-control border px-3 py-2.5 text-sm ${COLORS[kind]}`}
+      className={`flex gap-3 rounded-control border px-3 py-2.5 text-sm ${COLORS[kind]} ${className}`}
     >
       <span
         aria-hidden="true"

@@ -5,6 +5,8 @@ import { Button } from '../../components/Button'
 import { FIELD_CLASS } from '../../components/TextField'
 import { api, json } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 interface Pendiente {
   estudio_id: number
@@ -59,10 +61,10 @@ export default function AutorizacionesPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl">
-        Registrar la autorización de la obra social
-      </h1>
-      <p className="mt-1 text-sm text-muted">Escenario 18 · M4-RF7</p>
+      <PageHeader
+        title="Registrar la autorización de la obra social"
+        reference="Escenario 18 · M4-RF7"
+      />
 
       <div className="mt-4 space-y-3">
         {registrar.isError && <Alert kind="error">{registrar.error.message}</Alert>}
@@ -79,7 +81,7 @@ export default function AutorizacionesPantalla() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div>
           <h2 className="font-medium text-ink">Autorizaciones pendientes</h2>
-          {bandeja.isPending && <p className="mt-2 text-sm text-muted">Cargando…</p>}
+          {bandeja.isPending && <LoadingRows rows={3} label="Cargando…" />}
           {bandeja.isError && <Alert kind="error">{bandeja.error.message}</Alert>}
           {bandeja.data?.length === 0 && (
             <p className="mt-2 text-sm text-muted">No hay autorizaciones pendientes.</p>

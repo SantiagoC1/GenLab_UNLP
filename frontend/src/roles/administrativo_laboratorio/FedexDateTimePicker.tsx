@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Button } from '../../components/Button'
 
 type Props = {
   value: string
@@ -105,27 +106,27 @@ export default function FedexDateTimePicker({
     <div className="space-y-4">
       <div className="max-w-sm rounded-xl border border-hair bg-panel p-4">
         <div className="mb-4 flex items-center justify-between">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+
             aria-label="Mes anterior"
             disabled={disabled || !canGoPrevious}
             onClick={() => changeMonth(-1)}
-            className="rounded-lg border px-3 py-1 disabled:opacity-30"
           >
             ‹
-          </button>
+          </Button>
 
           <h3 className="font-semibold capitalize">{monthLabel}</h3>
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+
             aria-label="Mes siguiente"
             disabled={disabled}
             onClick={() => changeMonth(1)}
-            className="rounded-lg border px-3 py-1 disabled:opacity-30"
           >
             ›
-          </button>
+          </Button>
         </div>
 
         <div className="grid grid-cols-5 gap-1 text-center">

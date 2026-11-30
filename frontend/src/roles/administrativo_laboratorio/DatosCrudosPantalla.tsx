@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from '../../lib/api'
+import { Button } from '../../components/Button'
+import { Modal } from '../../components/Modal'
+import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
+import { EmptyState } from '../../components/EmptyState'
+import { Card } from '../../components/Card'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 type PendingStudy = {
   id: number
@@ -141,58 +149,49 @@ export default function DatosCrudosPantalla() {
   }
 
   return (
-    <section className="space-y-6 p-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Cargar datos crudos de un estudio</h1>
+    <section className="space-y-6">
+      <PageHeader
+        title="Cargar datos crudos de un estudio"
+        description="Adjuntá los datos recibidos desde Corea a un estudio que se encuentre en viaje a Corea."
+        actions={
+          <Button
+            variant="secondary"
+            disabled={isLoading || isUploading}
+            onClick={() => {
+              setIsLoading(true)
+              void loadStudies()
+            }}
+          >
+            Actualizar
+          </Button>
+        }
+      />
 
-          <p className="mt-2 text-sm text-muted">
-            Adjuntá los datos recibidos desde Corea a un estudio que se encuentre en viaje a Corea.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          disabled={isLoading || isUploading}
-          onClick={() => {
+      {error && (
+        <ErrorState
+          retrying={isLoading}
+          onRetry={() => {
             setIsLoading(true)
             void loadStudies()
           }}
-          className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
-        >
-          Actualizar
-        </button>
-      </header>
-
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-danger-line bg-error-soft p-3 text-sm text-error"
         >
           {error}
-        </p>
+        </ErrorState>
       )}
 
-      {success && (
-        <p
-          role="status"
-          className="rounded-lg border border-success-line bg-ok-soft p-3 text-sm text-ok"
-        >
-          {success}
-        </p>
-      )}
+      {success && <Alert kind="success">{success}</Alert>}
 
       {isLoading ? (
-        <p role="status">Cargando estudios...</p>
+        <LoadingRows rows={3} label="Cargando estudios..." />
       ) : studies.length === 0 ? (
-        <div className="rounded-xl border bg-panel p-5">
-          <p className="font-medium">No hay estudios pendientes de carga.</p>
-          <p className="mt-2 text-sm text-muted">
+        <EmptyState>
+          <p className="font-medium text-ink">No hay estudios pendientes de carga.</p>
+          <p className="mt-1">
             Los estudios aparecerán aquí cuando FedEx haya confirmado el retiro de sus lotes.
           </p>
-        </div>
+        </EmptyState>
       ) : (
-        <div className="max-w-2xl space-y-5 rounded-xl border bg-panel p-6">
+        <Card className="max-w-2xl space-y-5">
           <div>
             <label htmlFor="raw-data-study" className="block text-sm font-medium">
               Estudio
@@ -276,62 +275,47 @@ export default function DatosCrudosPantalla() {
                 </div>
               )}
 
-              <button
-                type="button"
+              <Button
                 disabled={!selectedFile || selectedFile.size === 0 || isUploading}
                 onClick={openConfirmation}
-                className="rounded-lg bg-brand px-5 py-3 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Cargar datos crudos
-              </button>
+              </Button>
             </>
           )}
-        </div>
+        </Card>
       )}
 
-      {isModalOpen && selectedStudy && selectedFile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="raw-data-dialog-title"
-            className="w-full max-w-md rounded-xl bg-panel p-6 shadow-xl"
-          >
-            <h2 id="raw-data-dialog-title" className="text-xl font-semibold">
-              Confirmar carga de datos crudos
-            </h2>
-
-            <p className="mt-4 text-sm text-muted">
+      <Modal
+        open={isModalOpen && Boolean(selectedStudy && selectedFile)}
+        title="Confirmar carga de datos crudos"
+        dismissible={!isUploading}
+        onClose={() => setIsModalOpen(false)}
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              disabled={isUploading}
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button loading={isUploading} onClick={() => void handleUpload()}>
+              {isUploading ? 'Cargando...' : 'Confirmar carga'}
+            </Button>
+          </>
+        }
+      >
+        {selectedStudy && selectedFile && (
+          <div className="space-y-3">
+            <p>
               ¿Confirmás que el archivo <strong>{selectedFile.name}</strong> corresponde al estudio{' '}
               <strong>#{selectedStudy.id}</strong>?
             </p>
-
-            <p className="mt-3 text-sm text-muted">
-              Al confirmar, el estudio pasará a «En el área de bioinformática».
-            </p>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={isUploading}
-                onClick={() => setIsModalOpen(false)}
-                className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                disabled={isUploading}
-                onClick={() => void handleUpload()}
-                className="rounded-lg bg-brand px-4 py-2 text-sm text-white disabled:opacity-50"
-              >
-                {isUploading ? 'Cargando...' : 'Confirmar carga'}
-              </button>
-            </div>
+            <p>Al confirmar, el estudio pasará a «En el área de bioinformática».</p>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </section>
   )
 }

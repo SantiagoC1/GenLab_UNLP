@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api'
+import { Alert } from '../../components/Alert'
+import { Badge, type BadgeTone } from '../../components/Badge'
+import { Card } from '../../components/Card'
+import { Button } from '../../components/Button'
+import { ErrorState } from '../../components/ErrorState'
+import { EmptyState } from '../../components/EmptyState'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 type Batch = {
   id: number
@@ -23,16 +31,10 @@ function formatDateTime(value: string): string {
   })
 }
 
-function getStatusClasses(state: string): string {
-  if (state === 'Autorizado') {
-    return 'bg-ok-soft text-ok'
-  }
-
-  if (state === 'Cerrado') {
-    return 'bg-warn-soft text-warn'
-  }
-
-  return 'bg-panel-2 text-ink'
+function getStatusTone(state: string): BadgeTone {
+  if (state === 'Autorizado') return 'ok'
+  if (state === 'Cerrado') return 'warn'
+  return 'neutral'
 }
 
 export default function LotesPantalla() {
@@ -67,73 +69,72 @@ export default function LotesPantalla() {
   }, [loadBatches])
 
   return (
-    <section className="space-y-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Lotes de estudios</h1>
+    <section className="space-y-6">
+      <PageHeader
+        title="Lotes de estudios"
+        description="Consultá el estado de los lotes y sus autorizaciones del Ministerio de Salud."
+        actions={
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setIsLoading(true)
+              setError('')
+              void loadBatches()
+            }}
+            disabled={isLoading}
+          >
+            Actualizar
+          </Button>
+        }
+      />
 
-          <p className="mt-1 text-sm text-muted">
-            Consultá el estado de los lotes y sus autorizaciones del Ministerio de Salud.
-          </p>
-        </div>
+      {isLoading && <LoadingRows rows={3} label="Cargando lotes..." />}
 
-        <button
-          type="button"
-          onClick={() => {
+      {error && (
+        <ErrorState
+          retryLabel="Reintentar"
+          retrying={isLoading}
+          onRetry={() => {
             setIsLoading(true)
             setError('')
             void loadBatches()
           }}
-          disabled={isLoading}
-          className="rounded-lg border border-line px-4 py-2 text-sm font-medium hover:bg-panel-2 disabled:opacity-50"
         >
-          Actualizar
-        </button>
-      </header>
-
-      {isLoading && <p role="status">Cargando lotes...</p>}
-
-      {error && (
-        <p role="alert" className="text-sm text-error">
           {error}
-        </p>
+        </ErrorState>
       )}
 
       {!isLoading && !error && batches.length === 0 && (
-        <div className="rounded-lg border bg-panel p-6">
-          <p className="text-muted">Todavía no se registraron lotes de estudios.</p>
-        </div>
+        <EmptyState>
+          Todavía no se registraron lotes de estudios. Aparecen acá cuando un lote se cierra.
+        </EmptyState>
       )}
 
       {!isLoading && batches.length > 0 && (
         <div className="grid gap-4">
           {batches.map((batch) => (
-            <article key={batch.id} className="rounded-xl border bg-panel p-5 shadow-sm">
+            <Card key={batch.id}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-semibold">Lote #{batch.id}</h2>
                   {batch.is_urgent && (
-                    <span className="mt-2 inline-flex rounded-full bg-error-soft px-3 py-1 text-xs font-semibold text-error">
-                      Pompe urgente
+                    <span className="mt-2 inline-flex">
+                      <Badge tone="error">Pompe urgente</Badge>
                     </span>
                   )}
                   <p className="mt-1 text-sm text-muted">{batch.study_count} de 10 estudios</p>
                 </div>
 
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-medium ${getStatusClasses(batch.state)}`}
-                >
-                  {batch.state}
-                </span>
+                <Badge tone={getStatusTone(batch.state)}>{batch.state}</Badge>
               </div>
 
               <div className="mt-4 space-y-2 text-sm text-muted">
                 {batch.is_urgent && (
-                  <p className="rounded-lg border border-danger-line bg-error-soft p-3 text-sm text-error">
+                  <Alert kind="error">
                     Este lote se cerró anticipadamente porque contiene un estudio con prioridad
                     Pompe urgente. Requiere el permiso del Ministerio de Salud y atención
                     prioritaria para programar su retiro.
-                  </p>
+                  </Alert>
                 )}
 
                 {batch.closed_at && <p>Cierre: {formatDateTime(batch.closed_at)}</p>}
@@ -160,9 +161,7 @@ export default function LotesPantalla() {
                 )}
 
                 {batch.authorization_error && (
-                  <p role="alert" className="text-error">
-                    {batch.authorization_error}
-                  </p>
+                  <Alert kind="error">{batch.authorization_error}</Alert>
                 )}
               </div>
 
@@ -189,7 +188,7 @@ export default function LotesPantalla() {
                   )}
                 </div>
               )}
-            </article>
+            </Card>
           ))}
         </div>
       )}

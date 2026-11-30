@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../../lib/api'
+import { Alert } from '../../components/Alert'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
+import { Button } from '../../components/Button'
 
 interface EstudioPendiente {
   id: number
@@ -44,28 +48,27 @@ export default function PresupuestosPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Emitir el presupuesto</h1>
-      <p className="mt-1 text-sm text-muted">Escenario 11 · M4-RF1</p>
+      <PageHeader title="Emitir el presupuesto" reference="Escenario 11 · M4-RF1" />
 
       {emitir.isSuccess && (
-        <p role="status" className="mt-4 rounded-lg bg-ok-soft p-3 text-sm text-ok">
+        <Alert kind="success" className="mt-4">
           Presupuesto emitido. El paciente recibió un aviso.
-        </p>
+        </Alert>
       )}
       {emitir.isError && (
-        <p role="alert" className="mt-4 rounded-lg bg-error-soft p-3 text-sm text-error">
+        <Alert kind="error" className="mt-4">
           {emitir.error.message}
-        </p>
+        </Alert>
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div>
           <h2 className="font-medium text-ink">Estudios sin presupuesto</h2>
-          {bandeja.isPending && <p className="mt-2 text-sm text-muted">Cargando…</p>}
+          {bandeja.isPending && <LoadingRows rows={3} label="Cargando…" />}
           {bandeja.isError && (
-            <p role="alert" className="mt-2 text-sm text-error">
+            <Alert kind="error" className="mt-2">
               No se pudo cargar la bandeja: {bandeja.error.message}
-            </p>
+            </Alert>
           )}
           {bandeja.data?.length === 0 && (
             <p className="mt-2 text-sm text-muted">No hay estudios sin presupuesto.</p>
@@ -95,11 +98,11 @@ export default function PresupuestosPantalla() {
         {seleccionado !== null && (
           <div>
             <h2 className="font-medium text-ink">Detalle del estudio</h2>
-            {detalle.isPending && <p className="mt-2 text-sm text-muted">Cargando…</p>}
+            {detalle.isPending && <LoadingRows rows={3} label="Cargando…" />}
             {detalle.isError && (
-              <p role="alert" className="mt-2 text-sm text-error">
+              <Alert kind="error" className="mt-2">
                 No se pudo cargar el estudio: {detalle.error.message}
-              </p>
+              </Alert>
             )}
             {detalle.data && (
               <div className="mt-2 rounded-lg border border-hair p-4 text-sm">
@@ -118,14 +121,14 @@ export default function PresupuestosPantalla() {
                   Importe: USD {detalle.data.importe_usd}
                 </p>
                 <p className="text-muted">Incluye la extracción y el turno.</p>
-                <button
-                  type="button"
+                <Button
                   onClick={() => emitir.mutate(detalle.data.id)}
                   disabled={emitir.isPending}
-                  className="mt-4 rounded-lg bg-ink px-4 py-2 text-white disabled:opacity-50"
+
+                  className="mt-4"
                 >
                   Emitir presupuesto
-                </button>
+                </Button>
               </div>
             )}
           </div>
