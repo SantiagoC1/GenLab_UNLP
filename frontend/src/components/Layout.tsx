@@ -17,7 +17,7 @@ type NoticeSummary = {
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-11 items-center rounded-control px-3 py-2 text-sm transition-colors duration-150 ${
-    isActive ? 'bg-brand font-medium text-white' : 'text-ink-soft hover:bg-page'
+    isActive ? 'bg-brand-soft font-semibold text-brand-strong' : 'text-ink-soft hover:bg-panel-2'
   }`
 
 function NoticeMenuLink({ role }: { role: MockRole }) {
@@ -64,7 +64,7 @@ function NoticeMenuLink({ role }: { role: MockRole }) {
         {pendingCount !== null && pendingCount > 0 && (
           <span
             aria-label={`${pendingCount} avisos pendientes`}
-            className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900"
+            className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn tabular"
           >
             {pendingCount}
           </span>
@@ -109,8 +109,11 @@ export function Layout() {
 
   return (
     <div className="min-h-dvh lg:flex">
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line-soft bg-surface px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden">
-        <span className="text-lg font-semibold text-brand-strong">GenLab</span>
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-hair bg-panel px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden">
+        <span className="flex items-center gap-2 text-lg font-semibold text-ink">
+          <img src="/brand/02_icono_light_transparente.svg" alt="" width="28" height="28" />
+          GenLab
+        </span>
         <button
           ref={menuButton}
           type="button"
@@ -118,7 +121,7 @@ export function Layout() {
           aria-expanded={open}
           aria-controls="main-navigation"
           onClick={() => setOpen((v) => !v)}
-          className="min-h-11 min-w-11 rounded-control border border-line px-3 text-sm font-medium text-ink transition-colors duration-150 hover:bg-page"
+          className="press min-h-11 min-w-11 rounded-control border border-line px-3 text-sm font-medium text-ink hover:bg-panel-2"
         >
           Menú
         </button>
@@ -135,18 +138,21 @@ export function Layout() {
       <aside
         id="main-navigation"
         ref={panel}
-        className={`${open ? 'animate-slide-in' : 'invisible'} fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto border-r border-line-soft bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:visible lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:w-64 lg:max-w-none lg:shrink-0 lg:animate-none`}
+        className={`${open ? 'animate-slide-in' : 'invisible'} fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto border-r border-hair bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:visible lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:w-64 lg:max-w-none lg:shrink-0 lg:animate-none`}
       >
         <div className="mb-4 flex items-start justify-between gap-2">
           <div>
-            <p className="text-lg font-semibold text-brand-strong">GenLab</p>
+            <p className="flex items-center gap-2 text-lg font-semibold text-ink">
+              <img src="/brand/02_icono_light_transparente.svg" alt="" width="28" height="28" />
+              GenLab
+            </p>
             <p className="text-sm text-muted">{ETIQUETA_ROL[rol]}</p>
           </div>
           <button
             type="button"
             aria-label="Cerrar menú"
             onClick={() => close(true)}
-            className="min-h-11 min-w-11 rounded-control text-xl leading-none text-muted hover:bg-page lg:hidden"
+            className="press min-h-11 min-w-11 rounded-control text-xl leading-none text-muted hover:bg-panel-2 lg:hidden"
           >
             ×
           </button>
@@ -177,7 +183,7 @@ export function Layout() {
                 endSession()
                 navigate('/ingresar')
               }}
-              className="min-h-11 w-full rounded-control border border-line px-3 py-2 text-left text-sm text-ink-soft transition-colors duration-150 hover:bg-page"
+              className="press min-h-11 w-full rounded-control border border-line px-3 py-2 text-left text-sm text-ink-soft hover:bg-panel-2"
             >
               Cerrar sesión
             </button>

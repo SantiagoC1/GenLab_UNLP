@@ -4,10 +4,12 @@ import { FIELD_CLASS } from './TextField'
 interface Props extends SelectHTMLAttributes<HTMLSelectElement> {
   label: string
   error?: string
+  hint?: string
 }
 
-export function SelectField({ label, error, children, ...select }: Props) {
+export function SelectField({ label, error, hint, children, ...select }: Props) {
   const id = useId()
+  const messageId = `${id}-message`
   return (
     <div>
       <label htmlFor={id} className="block text-sm font-medium text-ink">
@@ -16,15 +18,15 @@ export function SelectField({ label, error, children, ...select }: Props) {
       <select
         id={id}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-message` : undefined}
+        aria-describedby={error || hint ? messageId : undefined}
         className={FIELD_CLASS}
         {...select}
       >
         {children}
       </select>
-      {error && (
-        <p id={`${id}-message`} className="mt-1 text-sm text-danger">
-          {error}
+      {(error || hint) && (
+        <p id={messageId} className={`mt-1 text-sm ${error ? 'text-error' : 'text-muted'}`}>
+          {error ?? hint}
         </p>
       )}
     </div>
