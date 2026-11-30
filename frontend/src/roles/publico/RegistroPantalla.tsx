@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { PageHeader } from '../../components/PageHeader'
 import { PersonFields } from '../../components/PersonFields'
@@ -63,7 +64,9 @@ export default function RegistroPantalla() {
       <form onSubmit={submit} noValidate className="mt-6 space-y-4">
         {signUp.error && <Alert kind="error">{signUp.error.message}</Alert>}
         {catalogs.isError && (
-          <Alert kind="error">No pudimos cargar el catálogo de especialidades.</Alert>
+          <ErrorState onRetry={() => void catalogs.refetch()} retrying={catalogs.isFetching}>
+            No pudimos cargar el catálogo de especialidades.
+          </ErrorState>
         )}
         <PersonFields
           values={person}
