@@ -64,14 +64,11 @@ export default function DailyRoutePage() {
   }, [selectedDate])
 
   return (
-    <section className="space-y-5 p-6">
-      <header>
-        <PageHeader title="Orden del día" />
-
-        <p className="text-sm text-muted">
-          Consultá los laboratorios asignados para la fecha seleccionada.
-        </p>
-      </header>
+    <section className="space-y-5">
+      <PageHeader
+        title="Orden del día"
+        description="Consultá los laboratorios asignados para la fecha seleccionada."
+      />
 
       <label className="flex max-w-xs flex-col gap-1 text-sm">
         Fecha
@@ -108,7 +105,7 @@ export default function DailyRoutePage() {
           ) : (
             <ol className="space-y-3">
               {dailyRoute.stops.map((stop) => (
-                <li key={stop.laboratory_id} className="rounded-lg border p-4">
+                <li key={stop.laboratory_id} className="rounded-control bg-panel-2 p-4">
                   <strong>
                     {stop.position}. {stop.laboratory}
                   </strong>

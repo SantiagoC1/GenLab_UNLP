@@ -154,14 +154,11 @@ export default function RetiroDeMuestrasPantalla() {
   }
 
   return (
-    <section className="space-y-5 p-6">
-      <header>
-        <PageHeader title="Retiro de muestras" />
-
-        <p className="text-sm text-muted">
-          Registrá el retiro de las muestras de cada laboratorio.
-        </p>
-      </header>
+    <section className="space-y-5">
+      <PageHeader
+        title="Retiro de muestras"
+        description="Registrá el retiro de las muestras de cada laboratorio."
+      />
 
       <p className="text-sm text-muted">
         Los laboratorios deben completarse en el orden establecido por el recorrido.

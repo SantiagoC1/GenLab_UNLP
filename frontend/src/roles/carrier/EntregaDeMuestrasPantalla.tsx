@@ -123,14 +123,11 @@ export default function EntregaDeMuestrasPantalla() {
   }
 
   return (
-    <section className="space-y-5 p-6">
-      <header>
-        <PageHeader title="Entrega de muestras" />
-
-        <p className="text-sm text-muted">
-          Registrá la llegada y entrega de las muestras en el laboratorio central.
-        </p>
-      </header>
+    <section className="space-y-5">
+      <PageHeader
+        title="Entrega de muestras"
+        description="Registrá la llegada y entrega de las muestras en el laboratorio central."
+      />
 
       {isLoading ? (
         <LoadingRows rows={3} label="Cargando información de la entrega..." />
