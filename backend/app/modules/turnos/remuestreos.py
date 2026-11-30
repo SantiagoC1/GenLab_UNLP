@@ -1,8 +1,8 @@
 """Storage of the resamplings (M6-RF10): the table `resamplings`.
 
 A resampling asks for a new sample of the same study, at no cost. It is pending until the patient
-books the new appointment. Appointments and samples are still in memory (N2); only this table is
-persisted, so the repository is chosen by `DEV_AUTH` like the ones of the budget module.
+books the new appointment. The repository is chosen by `DEV_AUTH` like the ones of the budget
+module and the appointments (`repositorio.py`).
 """
 
 from abc import ABC, abstractmethod

@@ -631,3 +631,133 @@ create unique index if not exists payments_mp_payment_idx
 
 commit;
 -- FIN DE LA MIGRACIÓN N3 y N4
+
+
+-- ============================================================================
+-- MIGRACIÓN N2 (issue #87): turnos y muestras de sangre en Supabase
+-- ============================================================================
+-- Bloque para copiar y ejecutar a mano en el SQL Editor de Supabase, antes de mergear el PR.
+-- Es idempotente (`add column if not exists`, `on conflict do nothing`) y va en una
+-- transacción: o se aplica entero o no se aplica. Las bases nuevas lo ejecutan como parte de
+-- este mismo archivo.
+begin;
+
+-- Turnos (`appointments`): el recordatorio por mail que se programa con cada reserva (M6-RF4).
+-- `reminder_at` es cuándo sale; `reminder_cancelled` se marca al cancelar el turno, al registrar
+-- la inasistencia o al recibir la muestra de sangre, para que el recordatorio no salga.
+alter table public.appointments add column if not exists reminder_at        timestamptz;
+alter table public.appointments add column if not exists reminder_cancelled boolean not null default false;
+
+-- Laboratorios de extracción (M6-RF1): los 100 del país, los mismos que genera el modo
+-- `DEV_AUTH` (`laboratorios_de_ejemplo` en turnos/repositorio_memoria.py). Si ya están, no se
+-- tocan. Las cargas posteriores siguen la serie desde el 101.
+insert into public.extraction_labs (id, name, address, province, latitude, longitude) values
+    (1, 'Laboratorio de extracción Buenos Aires 1', 'Av. San Martín 100, Buenos Aires', 'Buenos Aires', -36.6, -60.0),
+    (2, 'Laboratorio de extracción Catamarca 1', 'Av. San Martín 100, Catamarca', 'Catamarca', -28.47, -65.78),
+    (3, 'Laboratorio de extracción Chaco 1', 'Av. San Martín 100, Chaco', 'Chaco', -27.45, -58.99),
+    (4, 'Laboratorio de extracción Chubut 1', 'Av. San Martín 100, Chubut', 'Chubut', -43.3, -65.1),
+    (5, 'Laboratorio de extracción Ciudad Autónoma de Buenos Aires 1', 'Av. San Martín 100, Ciudad Autónoma de Buenos Aires', 'Ciudad Autónoma de Buenos Aires', -34.6, -58.38),
+    (6, 'Laboratorio de extracción Córdoba 1', 'Av. San Martín 100, Córdoba', 'Córdoba', -31.42, -64.18),
+    (7, 'Laboratorio de extracción Corrientes 1', 'Av. San Martín 100, Corrientes', 'Corrientes', -27.47, -58.83),
+    (8, 'Laboratorio de extracción Entre Ríos 1', 'Av. San Martín 100, Entre Ríos', 'Entre Ríos', -31.73, -60.53),
+    (9, 'Laboratorio de extracción Formosa 1', 'Av. San Martín 100, Formosa', 'Formosa', -26.18, -58.17),
+    (10, 'Laboratorio de extracción Jujuy 1', 'Av. San Martín 100, Jujuy', 'Jujuy', -24.19, -65.3),
+    (11, 'Laboratorio de extracción La Pampa 1', 'Av. San Martín 100, La Pampa', 'La Pampa', -36.62, -64.29),
+    (12, 'Laboratorio de extracción La Rioja 1', 'Av. San Martín 100, La Rioja', 'La Rioja', -29.41, -66.86),
+    (13, 'Laboratorio de extracción Mendoza 1', 'Av. San Martín 100, Mendoza', 'Mendoza', -32.89, -68.84),
+    (14, 'Laboratorio de extracción Misiones 1', 'Av. San Martín 100, Misiones', 'Misiones', -27.37, -55.9),
+    (15, 'Laboratorio de extracción Neuquén 1', 'Av. San Martín 100, Neuquén', 'Neuquén', -38.95, -68.06),
+    (16, 'Laboratorio de extracción Río Negro 1', 'Av. San Martín 100, Río Negro', 'Río Negro', -40.8, -63.0),
+    (17, 'Laboratorio de extracción Salta 1', 'Av. San Martín 100, Salta', 'Salta', -24.78, -65.41),
+    (18, 'Laboratorio de extracción San Juan 1', 'Av. San Martín 100, San Juan', 'San Juan', -31.54, -68.54),
+    (19, 'Laboratorio de extracción San Luis 1', 'Av. San Martín 100, San Luis', 'San Luis', -33.3, -66.34),
+    (20, 'Laboratorio de extracción Santa Cruz 1', 'Av. San Martín 100, Santa Cruz', 'Santa Cruz', -51.62, -69.22),
+    (21, 'Laboratorio de extracción Santa Fe 1', 'Av. San Martín 100, Santa Fe', 'Santa Fe', -31.63, -60.7),
+    (22, 'Laboratorio de extracción Santiago del Estero 1', 'Av. San Martín 100, Santiago del Estero', 'Santiago del Estero', -27.78, -64.26),
+    (23, 'Laboratorio de extracción Tierra del Fuego 1', 'Av. San Martín 100, Tierra del Fuego', 'Tierra del Fuego', -54.8, -68.3),
+    (24, 'Laboratorio de extracción Tucumán 1', 'Av. San Martín 100, Tucumán', 'Tucumán', -26.82, -65.22),
+    (25, 'Laboratorio de extracción Buenos Aires 2', 'Av. San Martín 200, Buenos Aires', 'Buenos Aires', -36.48, -59.9),
+    (26, 'Laboratorio de extracción Catamarca 2', 'Av. San Martín 200, Catamarca', 'Catamarca', -28.35, -65.68),
+    (27, 'Laboratorio de extracción Chaco 2', 'Av. San Martín 200, Chaco', 'Chaco', -27.33, -58.89),
+    (28, 'Laboratorio de extracción Chubut 2', 'Av. San Martín 200, Chubut', 'Chubut', -43.18, -65.0),
+    (29, 'Laboratorio de extracción Ciudad Autónoma de Buenos Aires 2', 'Av. San Martín 200, Ciudad Autónoma de Buenos Aires', 'Ciudad Autónoma de Buenos Aires', -34.48, -58.28),
+    (30, 'Laboratorio de extracción Córdoba 2', 'Av. San Martín 200, Córdoba', 'Córdoba', -31.3, -64.08),
+    (31, 'Laboratorio de extracción Corrientes 2', 'Av. San Martín 200, Corrientes', 'Corrientes', -27.35, -58.73),
+    (32, 'Laboratorio de extracción Entre Ríos 2', 'Av. San Martín 200, Entre Ríos', 'Entre Ríos', -31.61, -60.43),
+    (33, 'Laboratorio de extracción Formosa 2', 'Av. San Martín 200, Formosa', 'Formosa', -26.06, -58.07),
+    (34, 'Laboratorio de extracción Jujuy 2', 'Av. San Martín 200, Jujuy', 'Jujuy', -24.07, -65.2),
+    (35, 'Laboratorio de extracción La Pampa 2', 'Av. San Martín 200, La Pampa', 'La Pampa', -36.5, -64.19),
+    (36, 'Laboratorio de extracción La Rioja 2', 'Av. San Martín 200, La Rioja', 'La Rioja', -29.29, -66.76),
+    (37, 'Laboratorio de extracción Mendoza 2', 'Av. San Martín 200, Mendoza', 'Mendoza', -32.77, -68.74),
+    (38, 'Laboratorio de extracción Misiones 2', 'Av. San Martín 200, Misiones', 'Misiones', -27.25, -55.8),
+    (39, 'Laboratorio de extracción Neuquén 2', 'Av. San Martín 200, Neuquén', 'Neuquén', -38.83, -67.96),
+    (40, 'Laboratorio de extracción Río Negro 2', 'Av. San Martín 200, Río Negro', 'Río Negro', -40.68, -62.9),
+    (41, 'Laboratorio de extracción Salta 2', 'Av. San Martín 200, Salta', 'Salta', -24.66, -65.31),
+    (42, 'Laboratorio de extracción San Juan 2', 'Av. San Martín 200, San Juan', 'San Juan', -31.42, -68.44),
+    (43, 'Laboratorio de extracción San Luis 2', 'Av. San Martín 200, San Luis', 'San Luis', -33.18, -66.24),
+    (44, 'Laboratorio de extracción Santa Cruz 2', 'Av. San Martín 200, Santa Cruz', 'Santa Cruz', -51.5, -69.12),
+    (45, 'Laboratorio de extracción Santa Fe 2', 'Av. San Martín 200, Santa Fe', 'Santa Fe', -31.51, -60.6),
+    (46, 'Laboratorio de extracción Santiago del Estero 2', 'Av. San Martín 200, Santiago del Estero', 'Santiago del Estero', -27.66, -64.16),
+    (47, 'Laboratorio de extracción Tierra del Fuego 2', 'Av. San Martín 200, Tierra del Fuego', 'Tierra del Fuego', -54.68, -68.2),
+    (48, 'Laboratorio de extracción Tucumán 2', 'Av. San Martín 200, Tucumán', 'Tucumán', -26.7, -65.12),
+    (49, 'Laboratorio de extracción Buenos Aires 3', 'Av. San Martín 300, Buenos Aires', 'Buenos Aires', -36.7, -59.85),
+    (50, 'Laboratorio de extracción Catamarca 3', 'Av. San Martín 300, Catamarca', 'Catamarca', -28.57, -65.63),
+    (51, 'Laboratorio de extracción Chaco 3', 'Av. San Martín 300, Chaco', 'Chaco', -27.55, -58.84),
+    (52, 'Laboratorio de extracción Chubut 3', 'Av. San Martín 300, Chubut', 'Chubut', -43.4, -64.95),
+    (53, 'Laboratorio de extracción Ciudad Autónoma de Buenos Aires 3', 'Av. San Martín 300, Ciudad Autónoma de Buenos Aires', 'Ciudad Autónoma de Buenos Aires', -34.7, -58.23),
+    (54, 'Laboratorio de extracción Córdoba 3', 'Av. San Martín 300, Córdoba', 'Córdoba', -31.52, -64.03),
+    (55, 'Laboratorio de extracción Corrientes 3', 'Av. San Martín 300, Corrientes', 'Corrientes', -27.57, -58.68),
+    (56, 'Laboratorio de extracción Entre Ríos 3', 'Av. San Martín 300, Entre Ríos', 'Entre Ríos', -31.83, -60.38),
+    (57, 'Laboratorio de extracción Formosa 3', 'Av. San Martín 300, Formosa', 'Formosa', -26.28, -58.02),
+    (58, 'Laboratorio de extracción Jujuy 3', 'Av. San Martín 300, Jujuy', 'Jujuy', -24.29, -65.15),
+    (59, 'Laboratorio de extracción La Pampa 3', 'Av. San Martín 300, La Pampa', 'La Pampa', -36.72, -64.14),
+    (60, 'Laboratorio de extracción La Rioja 3', 'Av. San Martín 300, La Rioja', 'La Rioja', -29.51, -66.71),
+    (61, 'Laboratorio de extracción Mendoza 3', 'Av. San Martín 300, Mendoza', 'Mendoza', -32.99, -68.69),
+    (62, 'Laboratorio de extracción Misiones 3', 'Av. San Martín 300, Misiones', 'Misiones', -27.47, -55.75),
+    (63, 'Laboratorio de extracción Neuquén 3', 'Av. San Martín 300, Neuquén', 'Neuquén', -39.05, -67.91),
+    (64, 'Laboratorio de extracción Río Negro 3', 'Av. San Martín 300, Río Negro', 'Río Negro', -40.9, -62.85),
+    (65, 'Laboratorio de extracción Salta 3', 'Av. San Martín 300, Salta', 'Salta', -24.88, -65.26),
+    (66, 'Laboratorio de extracción San Juan 3', 'Av. San Martín 300, San Juan', 'San Juan', -31.64, -68.39),
+    (67, 'Laboratorio de extracción San Luis 3', 'Av. San Martín 300, San Luis', 'San Luis', -33.4, -66.19),
+    (68, 'Laboratorio de extracción Santa Cruz 3', 'Av. San Martín 300, Santa Cruz', 'Santa Cruz', -51.72, -69.07),
+    (69, 'Laboratorio de extracción Santa Fe 3', 'Av. San Martín 300, Santa Fe', 'Santa Fe', -31.73, -60.55),
+    (70, 'Laboratorio de extracción Santiago del Estero 3', 'Av. San Martín 300, Santiago del Estero', 'Santiago del Estero', -27.88, -64.11),
+    (71, 'Laboratorio de extracción Tierra del Fuego 3', 'Av. San Martín 300, Tierra del Fuego', 'Tierra del Fuego', -54.9, -68.15),
+    (72, 'Laboratorio de extracción Tucumán 3', 'Av. San Martín 300, Tucumán', 'Tucumán', -26.92, -65.07),
+    (73, 'Laboratorio de extracción Buenos Aires 4', 'Av. San Martín 400, Buenos Aires', 'Buenos Aires', -36.52, -60.12),
+    (74, 'Laboratorio de extracción Catamarca 4', 'Av. San Martín 400, Catamarca', 'Catamarca', -28.39, -65.9),
+    (75, 'Laboratorio de extracción Chaco 4', 'Av. San Martín 400, Chaco', 'Chaco', -27.37, -59.11),
+    (76, 'Laboratorio de extracción Chubut 4', 'Av. San Martín 400, Chubut', 'Chubut', -43.22, -65.22),
+    (77, 'Laboratorio de extracción Ciudad Autónoma de Buenos Aires 4', 'Av. San Martín 400, Ciudad Autónoma de Buenos Aires', 'Ciudad Autónoma de Buenos Aires', -34.52, -58.5),
+    (78, 'Laboratorio de extracción Córdoba 4', 'Av. San Martín 400, Córdoba', 'Córdoba', -31.34, -64.3),
+    (79, 'Laboratorio de extracción Corrientes 4', 'Av. San Martín 400, Corrientes', 'Corrientes', -27.39, -58.95),
+    (80, 'Laboratorio de extracción Entre Ríos 4', 'Av. San Martín 400, Entre Ríos', 'Entre Ríos', -31.65, -60.65),
+    (81, 'Laboratorio de extracción Formosa 4', 'Av. San Martín 400, Formosa', 'Formosa', -26.1, -58.29),
+    (82, 'Laboratorio de extracción Jujuy 4', 'Av. San Martín 400, Jujuy', 'Jujuy', -24.11, -65.42),
+    (83, 'Laboratorio de extracción La Pampa 4', 'Av. San Martín 400, La Pampa', 'La Pampa', -36.54, -64.41),
+    (84, 'Laboratorio de extracción La Rioja 4', 'Av. San Martín 400, La Rioja', 'La Rioja', -29.33, -66.98),
+    (85, 'Laboratorio de extracción Mendoza 4', 'Av. San Martín 400, Mendoza', 'Mendoza', -32.81, -68.96),
+    (86, 'Laboratorio de extracción Misiones 4', 'Av. San Martín 400, Misiones', 'Misiones', -27.29, -56.02),
+    (87, 'Laboratorio de extracción Neuquén 4', 'Av. San Martín 400, Neuquén', 'Neuquén', -38.87, -68.18),
+    (88, 'Laboratorio de extracción Río Negro 4', 'Av. San Martín 400, Río Negro', 'Río Negro', -40.72, -63.12),
+    (89, 'Laboratorio de extracción Salta 4', 'Av. San Martín 400, Salta', 'Salta', -24.7, -65.53),
+    (90, 'Laboratorio de extracción San Juan 4', 'Av. San Martín 400, San Juan', 'San Juan', -31.46, -68.66),
+    (91, 'Laboratorio de extracción San Luis 4', 'Av. San Martín 400, San Luis', 'San Luis', -33.22, -66.46),
+    (92, 'Laboratorio de extracción Santa Cruz 4', 'Av. San Martín 400, Santa Cruz', 'Santa Cruz', -51.54, -69.34),
+    (93, 'Laboratorio de extracción Santa Fe 4', 'Av. San Martín 400, Santa Fe', 'Santa Fe', -31.55, -60.82),
+    (94, 'Laboratorio de extracción Santiago del Estero 4', 'Av. San Martín 400, Santiago del Estero', 'Santiago del Estero', -27.7, -64.38),
+    (95, 'Laboratorio de extracción Tierra del Fuego 4', 'Av. San Martín 400, Tierra del Fuego', 'Tierra del Fuego', -54.72, -68.42),
+    (96, 'Laboratorio de extracción Tucumán 4', 'Av. San Martín 400, Tucumán', 'Tucumán', -26.74, -65.34),
+    (97, 'Laboratorio de extracción Buenos Aires 5', 'Av. San Martín 500, Buenos Aires', 'Buenos Aires', -36.74, -60.08),
+    (98, 'Laboratorio de extracción Catamarca 5', 'Av. San Martín 500, Catamarca', 'Catamarca', -28.61, -65.86),
+    (99, 'Laboratorio de extracción Chaco 5', 'Av. San Martín 500, Chaco', 'Chaco', -27.59, -59.07),
+    (100, 'Laboratorio de extracción Chubut 5', 'Av. San Martín 500, Chubut', 'Chubut', -43.44, -65.18)
+on conflict (id) do nothing;
+
+select setval(
+    pg_get_serial_sequence('public.extraction_labs', 'id'),
+    greatest((select max(id) from public.extraction_labs), 100)
+);
+
+commit;
+-- FIN DE LA MIGRACIÓN N2

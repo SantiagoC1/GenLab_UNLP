@@ -92,7 +92,9 @@ def reservar_turno(
     datos: ReservarEntrada, usuario: UsuarioPaciente, servicio: Servicio
 ) -> TurnoSalida:
     """Reserva el turno, pasa el estudio a Turno sacado y programa el recordatorio por mail."""
-    return servicio.reservar(usuario["email"], datos.estudio_id, datos.laboratorio_id, datos.inicio)
+    return servicio.reservar(
+        usuario["email"], datos.estudio_id, datos.laboratorio_id, datos.inicio, usuario["id"]
+    )
 
 
 @router.get("/mis-turnos")
@@ -134,7 +136,7 @@ def cancelar_turno(
     turno_id: int, usuario: UsuarioPaciente, servicio: Servicio
 ) -> CancelacionSalida:
     """Cancela un turno futuro sin costo y devuelve el estudio al estado previo."""
-    return servicio.cancelar(usuario["email"], turno_id)
+    return servicio.cancelar(usuario["email"], turno_id, usuario["id"])
 
 
 @router.get("/agenda", dependencies=administrativo)
@@ -151,23 +153,28 @@ def registrar_inasistencia(turno_id: int, servicio: Servicio) -> InasistenciaSal
 
 @router.post("/notificaciones-muestra", dependencies=administrativo)
 def recibir_notificacion_de_muestra(
-    datos: NotificacionMuestraEntrada, servicio: Servicio
+    datos: NotificacionMuestraEntrada,
+    usuario: Annotated[dict, Depends(exigir_administrativo)],
+    servicio: Servicio,
 ) -> MuestraRecibidaSalida:
-    """El laboratorio de extracción informa la muestra tomada: estudio y volumen en ml.
+    """El laboratorio de extracción informa la muestra de sangre tomada: estudio y volumen en ml.
 
-    Toda muestra recibida pasa a Listo para retirar; el volumen solo se registra. [assumption] Hasta definir cómo se
+    Toda muestra de sangre recibida pasa a Listo para retirar; el volumen solo se registra. [assumption] Hasta definir cómo se
     autentica el bot de Telegram (P7) el endpoint exige la sesión del administrativo, que es quien
     usa el simulador.
     """
-    return servicio.recibir_muestra(datos.estudio_id, datos.volumen_ml)
+    return servicio.recibir_muestra(datos.estudio_id, datos.volumen_ml, usuario["id"])
 
 
-@router.post("/estudios/{estudio_id}/remuestreo", dependencies=[Depends(exigir_bioinformatico)])
+@router.post("/estudios/{estudio_id}/remuestreo")
 def solicitar_remuestreo_por_adn(
-    estudio_id: int, datos: RemuestreoPorAdnEntrada, servicio: Servicio
+    estudio_id: int,
+    datos: RemuestreoPorAdnEntrada,
+    usuario: Annotated[dict, Depends(exigir_bioinformatico)],
+    servicio: Servicio,
 ) -> RemuestreoSalida:
     """El bioinformático informa ADN insuficiente: se habilita un remuestreo sin costo."""
-    return servicio.solicitar_remuestreo_por_adn(estudio_id, datos.detalle)
+    return servicio.solicitar_remuestreo_por_adn(estudio_id, datos.detalle, usuario["id"])
 
 
 @router.get("/estudios/remuestreables", dependencies=administrativo)
