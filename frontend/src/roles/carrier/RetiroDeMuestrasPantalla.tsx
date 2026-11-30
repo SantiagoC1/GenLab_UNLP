@@ -153,12 +153,12 @@ export default function RetiroDeMuestrasPantalla() {
       <header>
         <h1 className="text-2xl font-semibold">Retiro de muestras</h1>
 
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-muted">
           Registrá el retiro de las muestras de cada laboratorio.
         </p>
       </header>
 
-      <p className="text-sm text-gray-600">
+      <p className="text-sm text-muted">
         Los laboratorios deben completarse en el orden establecido por el recorrido.
       </p>
 
@@ -173,7 +173,7 @@ export default function RetiroDeMuestrasPantalla() {
           </p>
 
           {stops.length > 0 && !nextPendingStop && (
-            <p className="rounded-lg bg-green-50 p-3 text-green-800">
+            <p className="rounded-lg bg-ok-soft p-3 text-ok">
               Se completaron todos los retiros del recorrido.
             </p>
           )}
@@ -184,20 +184,20 @@ export default function RetiroDeMuestrasPantalla() {
               const isNext = nextPendingStop?.laboratory_id === stop.laboratory_id
 
               return (
-                <li key={stop.laboratory_id} className="rounded-lg border bg-white p-4">
+                <li key={stop.laboratory_id} className="rounded-lg border bg-panel p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h2 className="font-semibold">
                         {stop.position}. {stop.laboratory}
                       </h2>
 
-                      <p className="mt-1 text-sm text-gray-600">
+                      <p className="mt-1 text-sm text-muted">
                         {stop.address}, {stop.province}
                       </p>
 
                       <p
                         className={`mt-2 text-sm font-medium ${
-                          isCompleted ? 'text-green-700' : 'text-amber-700'
+                          isCompleted ? 'text-ok' : 'text-warn'
                         }`}
                       >
                         {isCompleted ? 'Completado' : 'Sin recolectar'}
@@ -209,7 +209,7 @@ export default function RetiroDeMuestrasPantalla() {
                         type="button"
                         disabled={!isNext || isSubmitting}
                         onClick={() => openConfirmation(stop)}
-                        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+                        className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-hair"
                       >
                         Confirmar retiro
                       </button>
@@ -223,20 +223,20 @@ export default function RetiroDeMuestrasPantalla() {
       )}
 
       {error && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-error">
           {error}
         </p>
       )}
 
       {success && (
-        <p role="status" className="text-sm text-green-700">
+        <p role="status" className="text-sm text-ok">
           {success}
         </p>
       )}
 
       {selectedStop && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
@@ -249,30 +249,30 @@ export default function RetiroDeMuestrasPantalla() {
             aria-modal="true"
             aria-labelledby="pickup-dialog-title"
             aria-describedby="pickup-dialog-description"
-            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+            className="w-full max-w-md rounded-xl bg-panel p-6 shadow-xl"
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
                 closeConfirmation()
               }
             }}
           >
-            <h2 id="pickup-dialog-title" className="text-xl font-semibold text-gray-900">
+            <h2 id="pickup-dialog-title" className="text-xl font-semibold text-ink">
               Confirmar retiro de muestras
             </h2>
 
-            <p id="pickup-dialog-description" className="mt-3 text-sm text-gray-600">
+            <p id="pickup-dialog-description" className="mt-3 text-sm text-muted">
               ¿Confirmás que retiraste todas las muestras asignadas al siguiente laboratorio?
             </p>
 
-            <div className="mt-4 rounded-lg bg-gray-50 p-4">
-              <p className="font-medium text-gray-900">{selectedStop.laboratory}</p>
+            <div className="mt-4 rounded-lg bg-panel-2 p-4">
+              <p className="font-medium text-ink">{selectedStop.laboratory}</p>
 
-              <p className="mt-1 text-sm text-gray-600">
+              <p className="mt-1 text-sm text-muted">
                 {selectedStop.address}, {selectedStop.province}
               </p>
             </div>
 
-            <p className="mt-4 text-sm text-gray-500">
+            <p className="mt-4 text-sm text-muted">
               Una vez confirmado, el laboratorio quedará marcado como completado.
             </p>
 
@@ -281,7 +281,7 @@ export default function RetiroDeMuestrasPantalla() {
                 type="button"
                 disabled={isSubmitting}
                 onClick={closeConfirmation}
-                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-ink hover:bg-panel-2 disabled:opacity-50"
               >
                 Cancelar
               </button>
@@ -290,7 +290,7 @@ export default function RetiroDeMuestrasPantalla() {
                 type="button"
                 disabled={isSubmitting}
                 onClick={handlePickup}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-strong disabled:opacity-50"
               >
                 {isSubmitting ? 'Registrando...' : 'Confirmar retiro'}
               </button>

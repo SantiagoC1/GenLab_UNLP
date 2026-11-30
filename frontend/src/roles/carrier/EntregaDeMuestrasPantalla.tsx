@@ -122,7 +122,7 @@ export default function EntregaDeMuestrasPantalla() {
       <header>
         <h1 className="text-2xl font-semibold">Entrega de muestras</h1>
 
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-muted">
           Registrá la llegada y entrega de las muestras en el laboratorio central.
         </p>
       </header>
@@ -131,10 +131,10 @@ export default function EntregaDeMuestrasPantalla() {
         <p role="status">Cargando información de la entrega...</p>
       ) : deliveryStatus ? (
         <div className="max-w-2xl space-y-4">
-          <div className="rounded-lg border bg-white p-5">
+          <div className="rounded-lg border bg-panel p-5">
             <h2 className="text-lg font-semibold">Estado del recorrido</h2>
 
-            <p className="mt-3 text-sm text-gray-600">Laboratorios completados</p>
+            <p className="mt-3 text-sm text-muted">Laboratorios completados</p>
 
             <p className="mt-1 text-xl font-semibold">
               {deliveryStatus.completed_stops} de {deliveryStatus.total_stops}
@@ -143,10 +143,10 @@ export default function EntregaDeMuestrasPantalla() {
             <p
               className={`mt-3 text-sm font-medium ${
                 deliveryStatus.delivered_at
-                  ? 'text-green-700'
+                  ? 'text-ok'
                   : deliveryStatus.can_deliver
-                    ? 'text-blue-700'
-                    : 'text-amber-700'
+                    ? 'text-brand'
+                    : 'text-warn'
               }`}
             >
               {deliveryStatus.delivered_at
@@ -157,16 +157,14 @@ export default function EntregaDeMuestrasPantalla() {
             </p>
 
             {deliveryStatus.delivered_at && (
-              <div className="mt-4 rounded-lg bg-green-50 p-4">
-                <p className="font-medium text-green-800">
-                  Las muestras fueron entregadas correctamente.
-                </p>
+              <div className="mt-4 rounded-lg bg-ok-soft p-4">
+                <p className="font-medium text-ok">Las muestras fueron entregadas correctamente.</p>
 
-                <p className="mt-2 text-sm text-green-700">
+                <p className="mt-2 text-sm text-ok">
                   Fecha y hora: {formatDateTime(deliveryStatus.delivered_at)}
                 </p>
 
-                <p className="mt-1 text-sm text-green-700">
+                <p className="mt-1 text-sm text-ok">
                   Estudios recibidos: {deliveryStatus.study_count}
                 </p>
               </div>
@@ -177,7 +175,7 @@ export default function EntregaDeMuestrasPantalla() {
                 type="button"
                 disabled={!deliveryStatus.can_deliver}
                 onClick={() => setIsModalOpen(true)}
-                className="mt-5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+                className="mt-5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-hair"
               >
                 Confirmar entrega
               </button>
@@ -185,7 +183,7 @@ export default function EntregaDeMuestrasPantalla() {
           </div>
 
           {!deliveryStatus.can_deliver && !deliveryStatus.delivered_at && (
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-muted">
               Para registrar la entrega, primero debés completar el retiro de muestras en todos los
               laboratorios del recorrido.
             </p>
@@ -194,20 +192,20 @@ export default function EntregaDeMuestrasPantalla() {
       ) : null}
 
       {error && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-error">
           {error}
         </p>
       )}
 
       {success && (
-        <p role="status" className="text-sm text-green-700">
+        <p role="status" className="text-sm text-ok">
           {success}
         </p>
       )}
 
       {isModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !isSubmitting) {
               setIsModalOpen(false)
@@ -219,7 +217,7 @@ export default function EntregaDeMuestrasPantalla() {
             aria-modal="true"
             aria-labelledby="delivery-dialog-title"
             aria-describedby="delivery-dialog-description"
-            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+            className="w-full max-w-md rounded-xl bg-panel p-6 shadow-xl"
             onKeyDown={(event) => {
               if (event.key === 'Escape' && !isSubmitting) {
                 setIsModalOpen(false)
@@ -230,12 +228,12 @@ export default function EntregaDeMuestrasPantalla() {
               Confirmar entrega de muestras
             </h2>
 
-            <p id="delivery-dialog-description" className="mt-3 text-sm text-gray-600">
+            <p id="delivery-dialog-description" className="mt-3 text-sm text-muted">
               ¿Confirmás que llegaste al laboratorio central y entregaste todas las muestras
               recolectadas durante el recorrido?
             </p>
 
-            <p className="mt-4 text-sm text-gray-500">
+            <p className="mt-4 text-sm text-muted">
               Una vez registrada, la entrega no podrá confirmarse nuevamente.
             </p>
 
@@ -244,7 +242,7 @@ export default function EntregaDeMuestrasPantalla() {
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setIsModalOpen(false)}
-                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-ink hover:bg-panel-2 disabled:opacity-50"
               >
                 Cancelar
               </button>
@@ -253,7 +251,7 @@ export default function EntregaDeMuestrasPantalla() {
                 type="button"
                 disabled={isSubmitting}
                 onClick={handleDelivery}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-strong disabled:opacity-50"
               >
                 {isSubmitting ? 'Registrando...' : 'Confirmar entrega'}
               </button>

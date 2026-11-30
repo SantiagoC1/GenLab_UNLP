@@ -66,7 +66,7 @@ export default function DailyRoutePage() {
       <header>
         <h1 className="text-2xl font-semibold">Orden del día</h1>
 
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-muted">
           Consultá los laboratorios asignados para la fecha seleccionada.
         </p>
       </header>
@@ -97,7 +97,7 @@ export default function DailyRoutePage() {
             {dailyRoute.stops.length === 1 ? 'parada' : 'paradas'}
           </p>
 
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-muted">
             El recorrido tiene un orden establecido. Las paradas no se pueden saltear ni reordenar.
           </p>
 
@@ -117,7 +117,7 @@ export default function DailyRoutePage() {
 
                   <p
                     className={`mt-2 text-sm font-medium ${
-                      stop.picked_up_at ? 'text-green-700' : 'text-amber-700'
+                      stop.picked_up_at ? 'text-ok' : 'text-warn'
                     }`}
                   >
                     {stop.picked_up_at ? 'Completado' : 'Sin recolectar'}
