@@ -160,7 +160,7 @@ export default function EstudiosDisponiblesPantalla() {
         <div>
           <h1 className="text-2xl font-semibold">Estudios disponibles</h1>
 
-          <p className="mt-2 text-sm text-gray-600">
+          <p className="mt-2 text-sm text-muted">
             Consultá los estudios recibidos desde Corea y seleccioná uno para comenzar su análisis.
           </p>
         </div>
@@ -178,7 +178,7 @@ export default function EstudiosDisponiblesPantalla() {
         </button>
       </header>
 
-      <div className="max-w-sm rounded-xl border bg-white p-4">
+      <div className="max-w-sm rounded-xl border bg-panel p-4">
         <label htmlFor="analyst-selector" className="block text-sm font-medium">
           Bioinformático de prueba
         </label>
@@ -204,7 +204,7 @@ export default function EstudiosDisponiblesPantalla() {
           ))}
         </select>
 
-        <p className="mt-2 text-xs text-gray-500">
+        <p className="mt-2 text-xs text-muted">
           Selector disponible únicamente para probar la asignación entre distintos usuarios.
         </p>
       </div>
@@ -212,7 +212,7 @@ export default function EstudiosDisponiblesPantalla() {
       {error && (
         <p
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+          className="rounded-lg border border-danger-line bg-error-soft p-3 text-sm text-error"
         >
           {error}
         </p>
@@ -221,7 +221,7 @@ export default function EstudiosDisponiblesPantalla() {
       {success && (
         <p
           role="status"
-          className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800"
+          className="rounded-lg border border-success-line bg-ok-soft p-3 text-sm text-ok"
         >
           {success}
         </p>
@@ -233,13 +233,13 @@ export default function EstudiosDisponiblesPantalla() {
         {isLoading ? (
           <p>Cargando estudios...</p>
         ) : studies.length === 0 ? (
-          <div className="rounded-xl border bg-white p-5">
+          <div className="rounded-xl border bg-panel p-5">
             No hay estudios disponibles para tomar.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border bg-white">
+          <div className="overflow-x-auto rounded-xl border bg-panel">
             <table className="w-full text-left text-sm">
-              <thead className="bg-gray-50">
+              <thead className="bg-panel-2">
                 <tr>
                   <th className="p-4">Estudio</th>
                   <th className="p-4">Lote</th>
@@ -256,7 +256,7 @@ export default function EstudiosDisponiblesPantalla() {
                     <td className="p-4">#{study.batch_id}</td>
                     <td className="p-4">
                       {study.pompe_urgent ? (
-                        <span className="font-semibold text-red-700">Pompe urgente</span>
+                        <span className="font-semibold text-error">Pompe urgente</span>
                       ) : (
                         'Normal'
                       )}
@@ -283,13 +283,13 @@ export default function EstudiosDisponiblesPantalla() {
         <h2 className="text-lg font-semibold">Mis estudios asignados</h2>
 
         {assignedStudies.length === 0 ? (
-          <div className="rounded-xl border bg-white p-5 text-sm">
+          <div className="rounded-xl border bg-panel p-5 text-sm">
             Este bioinformático todavía no tiene estudios asignados.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border bg-white">
+          <div className="overflow-x-auto rounded-xl border bg-panel">
             <table className="w-full text-left text-sm">
-              <thead className="bg-gray-50">
+              <thead className="bg-panel-2">
                 <tr>
                   <th className="p-4">Estudio</th>
                   <th className="p-4">Lote</th>
@@ -314,12 +314,12 @@ export default function EstudiosDisponiblesPantalla() {
       </div>
 
       {selectedStudy && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="study-dialog-title"
-            className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl"
+            className="w-full max-w-lg rounded-xl bg-panel p-6 shadow-xl"
           >
             <h2 id="study-dialog-title" className="text-xl font-semibold">
               Estudio #{selectedStudy.id}
@@ -330,7 +330,7 @@ export default function EstudiosDisponiblesPantalla() {
             </p>
 
             {selectedStudy.pompe_urgent && (
-              <p className="mt-2 font-semibold text-red-700">Prioridad Pompe urgente</p>
+              <p className="mt-2 font-semibold text-error">Prioridad Pompe urgente</p>
             )}
 
             <h3 className="mt-5 font-semibold">Genes para el análisis</h3>
@@ -345,7 +345,7 @@ export default function EstudiosDisponiblesPantalla() {
                   ))}
                 </ul>
 
-                <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+                <p className="rounded-lg bg-warn-soft p-3 text-xs text-warn">
                   Lista generada por un simulador. No representa una recomendación clínica.
                 </p>
               </div>
@@ -353,7 +353,7 @@ export default function EstudiosDisponiblesPantalla() {
               <p className="mt-2 text-sm">No se pudo obtener la lista de genes.</p>
             )}
 
-            <p className="mt-4 text-sm text-gray-600">
+            <p className="mt-4 text-sm text-muted">
               Si confirmás, el estudio quedará asignado a{' '}
               <strong>{ANALYSTS.find((analyst) => analyst.id === analystId)?.name}</strong> y dejará
               de estar disponible para otros bioinformáticos.
@@ -376,7 +376,7 @@ export default function EstudiosDisponiblesPantalla() {
                 type="button"
                 disabled={isTaking || isLoadingGenes || !genes}
                 onClick={() => void handleTakeStudy()}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
               >
                 {isTaking ? 'Asignando...' : 'Confirmar asignación'}
               </button>
