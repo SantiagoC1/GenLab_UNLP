@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import FedexDateTimePicker from './FedexDateTimePicker'
+import { Alert } from '../../components/Alert'
+import { Button } from '../../components/Button'
+import { Modal } from '../../components/Modal'
+import { ErrorState } from '../../components/ErrorState'
+import { EmptyState } from '../../components/EmptyState'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 type Batch = {
   id: number
@@ -151,47 +158,47 @@ export default function RetiroFedexPantalla() {
   }
 
   return (
-    <section className="space-y-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Programar retiro con FedEx</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Programá el retiro de lotes autorizados por el Ministerio de Salud.
-          </p>
-        </div>
+    <section className="space-y-6">
+      <PageHeader
+        title="Programar retiro con FedEx"
+        description="Programá el retiro de lotes autorizados por el Ministerio de Salud."
+        actions={
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setIsLoading(true)
+              void loadBatches()
+            }}
+            disabled={isLoading}
+          >
+            Actualizar
+          </Button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => {
+      {isLoading && <LoadingRows rows={3} label="Cargando lotes..." />}
+
+      {error && (
+        <ErrorState
+          retrying={isLoading}
+          onRetry={() => {
             setIsLoading(true)
             void loadBatches()
           }}
-          disabled={isLoading}
-          className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
         >
-          Actualizar
-        </button>
-      </header>
-
-      {isLoading && <p role="status">Cargando lotes...</p>}
-
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
           {error}
-        </p>
+        </ErrorState>
       )}
 
-      {success && (
-        <p role="status" className="text-sm text-green-700">
-          {success}
-        </p>
-      )}
+      {success && <Alert kind="success">{success}</Alert>}
 
-      {!isLoading && batches.length === 0 && <p>No hay lotes disponibles.</p>}
+      {!isLoading && !error && batches.length === 0 && (
+        <EmptyState>No hay lotes disponibles.</EmptyState>
+      )}
 
       {!isLoading && batches.length > 0 && (
         <div className="space-y-4">
-          <div className="max-w-xl rounded-xl border bg-white p-5">
+          <div className="max-w-xl rounded-card border border-hair bg-panel shadow-card p-5">
             <label htmlFor="fedex-batch" className="block text-sm font-medium">
               Seleccionar lote
             </label>
@@ -204,7 +211,7 @@ export default function RetiroFedexPantalla() {
                 setError('')
                 setSuccess('')
               }}
-              className="mt-2 w-full rounded-lg border p-2"
+              className="mt-2 w-full rounded-control bg-panel-2 p-2"
             >
               <option value="">Elegí un lote</option>
               {batches.map((batch) => (
@@ -222,7 +229,7 @@ export default function RetiroFedexPantalla() {
                 <p className="text-sm">Estado: {selectedBatch.state}</p>
 
                 {selectedBatch.is_urgent && (
-                  <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                  <p className="rounded-lg bg-error-soft p-3 text-sm text-error">
                     Este lote tiene prioridad Pompe urgente.
                   </p>
                 )}
@@ -240,22 +247,21 @@ export default function RetiroFedexPantalla() {
                       disabled={!holidaysLoaded || isSubmitting}
                     />
 
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-muted">
                       Solo días hábiles, de 9:00 a 18:00. Los feriados también están excluidos.
                     </p>
 
-                    <button
-                      type="button"
+                    <Button
                       onClick={() => setIsModalOpen(true)}
-                      className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+
                       disabled={!scheduledAt || !holidaysLoaded || isSubmitting}
                     >
                       Programar retiro
-                    </button>
+                    </Button>
                   </>
                 ) : selectedBatch.state === 'RetiroProgramado' ? (
                   <div className="space-y-2">
-                    <p className="text-sm text-blue-700">El retiro ya está programado.</p>
+                    <p className="text-sm text-brand">El retiro ya está programado.</p>
 
                     {selectedBatch.scheduled_pickup_at && (
                       <p className="text-sm">
@@ -268,7 +274,7 @@ export default function RetiroFedexPantalla() {
                         href={`${API_URL}${selectedBatch.fedex_url}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-block text-sm text-blue-700 underline"
+                        className="inline-block text-sm text-brand underline"
                       >
                         Consultar seguimiento simulado
                       </a>
@@ -276,9 +282,7 @@ export default function RetiroFedexPantalla() {
                   </div>
                 ) : selectedBatch.state === 'EnViajeACorea' ? (
                   <div className="space-y-2">
-                    <p className="text-sm text-green-700">
-                      FedEx retiró el lote. Está en viaje a Corea.
-                    </p>
+                    <p className="text-sm text-ok">FedEx retiró el lote. Está en viaje a Corea.</p>
 
                     {selectedBatch.collected_at && (
                       <p className="text-sm">
@@ -287,7 +291,7 @@ export default function RetiroFedexPantalla() {
                     )}
                   </div>
                 ) : (
-                  <p className="text-sm text-amber-700">
+                  <p className="text-sm text-warn">
                     Este lote no está habilitado para programar su retiro. Debe estar autorizado y
                     contar con el permiso del Ministerio.
                   </p>
@@ -298,57 +302,33 @@ export default function RetiroFedexPantalla() {
         </div>
       )}
 
-      {isModalOpen && selectedBatch && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !isSubmitting) {
-              setIsModalOpen(false)
-            }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="fedex-dialog-title"
-            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && !isSubmitting) {
-                setIsModalOpen(false)
-              }
-            }}
-          >
-            <h2 id="fedex-dialog-title" className="text-xl font-semibold">
-              Confirmar programación
-            </h2>
-
-            <p className="mt-3 text-sm text-gray-600">
-              ¿Confirmás la programación del retiro del lote #{selectedBatch.id} para la fecha y
-              hora seleccionadas?
-            </p>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => setIsModalOpen(false)}
-                className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={handleSchedule}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
-              >
-                {isSubmitting ? 'Programando...' : 'Confirmar retiro'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={isModalOpen && Boolean(selectedBatch)}
+        title="Confirmar programación"
+        dismissible={!isSubmitting}
+        onClose={() => setIsModalOpen(false)}
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              disabled={isSubmitting}
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button loading={isSubmitting} onClick={handleSchedule}>
+              {isSubmitting ? 'Programando...' : 'Confirmar retiro'}
+            </Button>
+          </>
+        }
+      >
+        {selectedBatch && (
+          <p>
+            ¿Confirmás la programación del retiro del lote #{selectedBatch.id} para la fecha y hora
+            seleccionadas?
+          </p>
+        )}
+      </Modal>
     </section>
   )
 }

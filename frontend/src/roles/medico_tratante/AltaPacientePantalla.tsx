@@ -25,6 +25,8 @@ import {
 } from '../../lib/patients'
 import { usePathologies } from '../../lib/pathologies'
 import type { Errors } from '../../lib/validation'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 /**
  * Busca al paciente por DNI y, si no existe, lo da de alta. Cada error se asocia a su campo con
@@ -97,7 +99,7 @@ export default function AltaPacientePantalla() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">Dar de alta al paciente</h1>
+      <PageHeader title="Dar de alta al paciente" />
 
       <form onSubmit={search} className="flex flex-wrap items-end gap-3" noValidate>
         <div className="w-full sm:w-64">
@@ -167,7 +169,7 @@ export default function AltaPacientePantalla() {
               ref={errorSummary}
               tabIndex={-1}
               role="alert"
-              className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900"
+              className="rounded-md border border-danger-line bg-error-soft px-3 py-2 text-sm text-error"
             >
               {errorCount === 1
                 ? 'Hay 1 campo para corregir.'
@@ -223,7 +225,7 @@ export default function AltaPacientePantalla() {
           </div>
 
           <fieldset aria-describedby={errors.sex ? sexErrorId : undefined}>
-            <legend className="text-sm font-medium text-slate-800">Sexo</legend>
+            <legend className="text-sm font-medium text-ink">Sexo</legend>
             <div className="mt-1 flex gap-4">
               {(Object.keys(SEX_LABELS) as Sex[]).map((sex) => (
                 <label key={sex} className="flex items-center gap-2 text-sm">
@@ -239,14 +241,14 @@ export default function AltaPacientePantalla() {
               ))}
             </div>
             {errors.sex && (
-              <p id={sexErrorId} role="alert" className="mt-1 text-xs text-red-700">
+              <p id={sexErrorId} role="alert" className="mt-1 text-xs text-error">
                 {errors.sex}
               </p>
             )}
           </fieldset>
 
           <fieldset aria-describedby={errors.suspicionType ? suspicionErrorId : undefined}>
-            <legend className="text-sm font-medium text-slate-800">Tipo de sospecha</legend>
+            <legend className="text-sm font-medium text-ink">Tipo de sospecha</legend>
             <div className="mt-1 flex gap-4">
               {(['clinica', 'familiar'] as SuspicionType[]).map((type) => (
                 <label key={type} className="flex items-center gap-2 text-sm">
@@ -262,19 +264,19 @@ export default function AltaPacientePantalla() {
               ))}
             </div>
             {errors.suspicionType && (
-              <p id={suspicionErrorId} role="alert" className="mt-1 text-xs text-red-700">
+              <p id={suspicionErrorId} role="alert" className="mt-1 text-xs text-error">
                 {errors.suspicionType}
               </p>
             )}
           </fieldset>
 
           <fieldset aria-describedby={errors.pathologyIds ? pathologiesErrorId : undefined}>
-            <legend className="text-sm font-medium text-slate-800">
+            <legend className="text-sm font-medium text-ink">
               Diagnóstico presuntivo (patologías lisosomales)
             </legend>
-            {pathologies.isPending && <p className="text-sm text-slate-600">Cargando…</p>}
+            {pathologies.isPending && <LoadingRows rows={3} label="Cargando…" />}
             {pathologies.isError && (
-              <p className="text-sm text-red-700">{errorMessage(pathologies.error)}</p>
+              <p className="text-sm text-error">{errorMessage(pathologies.error)}</p>
             )}
             <div className="mt-1 flex flex-wrap gap-4">
               {pathologies.data?.map((pathology) => (
@@ -289,14 +291,14 @@ export default function AltaPacientePantalla() {
               ))}
             </div>
             {errors.pathologyIds && (
-              <p id={pathologiesErrorId} role="alert" className="mt-1 text-xs text-red-700">
+              <p id={pathologiesErrorId} role="alert" className="mt-1 text-xs text-error">
                 {errors.pathologyIds}
               </p>
             )}
           </fieldset>
 
           <div>
-            <label htmlFor={summaryId} className="block text-sm font-medium text-slate-800">
+            <label htmlFor={summaryId} className="block text-sm font-medium text-ink">
               Resumen de historia clínica
             </label>
             <textarea
@@ -310,7 +312,7 @@ export default function AltaPacientePantalla() {
               onChange={(event) => set('clinicalSummary', event.target.value)}
             />
             {errors.clinicalSummary && (
-              <p id={summaryErrorId} role="alert" className="mt-1 text-xs text-red-700">
+              <p id={summaryErrorId} role="alert" className="mt-1 text-xs text-error">
                 {errors.clinicalSummary}
               </p>
             )}
@@ -327,7 +329,7 @@ export default function AltaPacientePantalla() {
                 {form.symptoms.map((symptom) => (
                   <li
                     key={symptom.code}
-                    className="flex items-center gap-2 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+                    className="flex items-center gap-2 rounded-md border border-line bg-panel px-2 py-1 text-sm"
                   >
                     {symptom.term}
                     <button
@@ -339,7 +341,7 @@ export default function AltaPacientePantalla() {
                           form.symptoms.filter((item) => item.code !== symptom.code),
                         )
                       }
-                      className="rounded px-1 text-slate-600 hover:bg-slate-100"
+                      className="rounded px-1 text-muted hover:bg-panel-2"
                     >
                       ×
                     </button>
@@ -348,7 +350,7 @@ export default function AltaPacientePantalla() {
               </ul>
             )}
             {errors.symptoms && (
-              <p id={symptomsErrorId} role="alert" className="mt-1 text-xs text-red-700">
+              <p id={symptomsErrorId} role="alert" className="mt-1 text-xs text-error">
                 {errors.symptoms}
               </p>
             )}

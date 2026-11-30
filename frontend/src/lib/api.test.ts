@@ -43,6 +43,7 @@ describe('api', () => {
   })
 
   describe('DEV auth bypass', () => {
+    beforeEach(() => vi.stubEnv('VITE_DEV_AUTH', undefined))
     afterEach(() => {
       localStorage.clear()
       vi.unstubAllEnvs()

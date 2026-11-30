@@ -1,10 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { FIELD_CLASS } from '../../components/TextField'
 import { api, json } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 interface Pendiente {
   estudio_id: number
@@ -59,10 +62,10 @@ export default function AutorizacionesPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
-        Registrar la autorización de la obra social
-      </h1>
-      <p className="mt-1 text-sm text-slate-500">Escenario 18 · M4-RF7</p>
+      <PageHeader
+        title="Registrar la autorización de la obra social"
+        reference="Escenario 18 · M4-RF7"
+      />
 
       <div className="mt-4 space-y-3">
         {registrar.isError && <Alert kind="error">{registrar.error.message}</Alert>}
@@ -78,13 +81,17 @@ export default function AutorizacionesPantalla() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div>
-          <h2 className="font-medium text-slate-900">Autorizaciones pendientes</h2>
-          {bandeja.isPending && <p className="mt-2 text-sm text-slate-500">Cargando…</p>}
-          {bandeja.isError && <Alert kind="error">{bandeja.error.message}</Alert>}
-          {bandeja.data?.length === 0 && (
-            <p className="mt-2 text-sm text-slate-500">No hay autorizaciones pendientes.</p>
+          <h2 className="font-medium text-ink">Autorizaciones pendientes</h2>
+          {bandeja.isPending && <LoadingRows rows={3} label="Cargando…" />}
+          {bandeja.isError && (
+            <ErrorState onRetry={() => void bandeja.refetch()} retrying={bandeja.isFetching}>
+              {bandeja.error.message}
+            </ErrorState>
           )}
-          <ul className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200 empty:hidden">
+          {bandeja.data?.length === 0 && (
+            <p className="mt-2 text-sm text-muted">No hay autorizaciones pendientes.</p>
+          )}
+          <ul className="mt-2 divide-y divide-hair rounded-lg border border-hair empty:hidden">
             {bandeja.data?.map((p) => (
               <li key={p.estudio_id}>
                 <button
@@ -95,12 +102,12 @@ export default function AutorizacionesPantalla() {
                     setErrorDescarga(null)
                     setSeleccionado(p.estudio_id)
                   }}
-                  className="flex w-full justify-between gap-4 p-3 text-left text-sm hover:bg-slate-50 aria-pressed:bg-slate-100"
+                  className="flex w-full justify-between gap-4 p-3 text-left text-sm hover:bg-panel-2 aria-pressed:bg-panel-2"
                 >
                   <span>
                     Estudio {p.estudio_id} · {p.paciente}
                   </span>
-                  <span className="text-slate-500">
+                  <span className="text-muted">
                     {p.obra_social}
                     {p.con_demanda && ' · con demanda'}
                   </span>
@@ -112,13 +119,13 @@ export default function AutorizacionesPantalla() {
 
         {estudio && (
           <form
-            className="space-y-4 rounded-lg border border-slate-200 p-4 text-sm"
+            className="space-y-4 rounded-card border border-hair bg-panel shadow-card p-4 text-sm"
             onSubmit={(event) => {
               event.preventDefault()
               if (!faltaMotivo) registrar.mutate(estudio.estudio_id)
             }}
           >
-            <h2 className="font-medium text-slate-900">Respuesta de la obra social</h2>
+            <h2 className="font-medium text-ink">Respuesta de la obra social</h2>
             <p>
               Paciente: <strong>{estudio.paciente}</strong>
               <br />
@@ -127,7 +134,7 @@ export default function AutorizacionesPantalla() {
               Importe del presupuesto: USD {estudio.importe_usd}
             </p>
             {estudio.con_demanda ? (
-              <div className="space-y-1 rounded-md bg-slate-50 p-3">
+              <div className="space-y-1 rounded-md bg-panel-2 p-3">
                 <p>
                   El estudio fue rechazado: <em>{estudio.motivo_rechazo}</em>
                 </p>
@@ -137,7 +144,7 @@ export default function AutorizacionesPantalla() {
                 </p>
                 <button
                   type="button"
-                  className="text-teal-700 underline"
+                  className="text-brand underline"
                   onClick={() => {
                     setErrorDescarga(null)
                     downloadFile(
@@ -151,13 +158,13 @@ export default function AutorizacionesPantalla() {
                 {errorDescarga && <Alert kind="error">{errorDescarga}</Alert>}
               </div>
             ) : (
-              <p className="text-slate-500">
+              <p className="text-muted">
                 Gestioná la autorización por teléfono con la obra social y registrá acá su
                 respuesta.
               </p>
             )}
             <fieldset className="space-y-1">
-              <legend className="font-medium text-slate-800">Respuesta</legend>
+              <legend className="font-medium text-ink">Respuesta</legend>
               {(['Autorizado', 'Rechazado'] as const).map((opcion) => (
                 <label key={opcion} className="flex items-center gap-2">
                   <input
@@ -173,7 +180,7 @@ export default function AutorizacionesPantalla() {
             </fieldset>
             {resultado === 'Rechazado' && (
               <div>
-                <label htmlFor="motivo" className="block font-medium text-slate-800">
+                <label htmlFor="motivo" className="block font-medium text-ink">
                   Motivo del rechazo
                 </label>
                 <textarea

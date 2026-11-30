@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { SelectField } from '../../components/SelectField'
 import { api, json } from '../../lib/api'
 import type { Cupon } from '../../lib/cupones'
+import { PageHeader } from '../../components/PageHeader'
 
 interface Paciente {
   contacto: string
@@ -57,14 +59,22 @@ export default function AsignarCuponPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
-        Asignar un cupón de descuento al paciente
-      </h1>
-      <p className="mt-1 text-sm text-slate-500">Escenario 17 · M5-RF3, RF4</p>
+      <PageHeader
+        title="Asignar un cupón de descuento al paciente"
+        reference="Escenario 17 · M5-RF3, RF4"
+      />
 
       <div className="mt-4 space-y-3">
-        {misCupones.isError && <Alert kind="error">{misCupones.error.message}</Alert>}
-        {pacientes.isError && <Alert kind="error">{pacientes.error.message}</Alert>}
+        {misCupones.isError && (
+          <ErrorState onRetry={() => void misCupones.refetch()} retrying={misCupones.isFetching}>
+            {misCupones.error.message}
+          </ErrorState>
+        )}
+        {pacientes.isError && (
+          <ErrorState onRetry={() => void pacientes.refetch()} retrying={pacientes.isFetching}>
+            {pacientes.error.message}
+          </ErrorState>
+        )}
         {asignar.isError && <Alert kind="error">{asignar.error.message}</Alert>}
         {asignar.isSuccess && (
           <Alert kind="success">
@@ -75,11 +85,11 @@ export default function AsignarCuponPantalla() {
         )}
       </div>
 
-      <p className="mt-4 text-sm text-slate-700">
+      <p className="mt-4 text-sm text-ink">
         Cupones disponibles: <strong>{misCupones.data?.cantidad ?? '…'}</strong>
       </p>
       {sinCupones && (
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-muted">
           No tenés cupones disponibles. El gerente médico te puede asignar más.
         </p>
       )}

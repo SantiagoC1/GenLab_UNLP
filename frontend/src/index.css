@@ -78,6 +78,13 @@
 }
 
 @layer base {
+  /* Tailwind v4 borders default to currentColor: use the hairline color unless a class says otherwise */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-hair);
+  }
+
   html {
     color-scheme: light;
     accent-color: var(--color-brand);

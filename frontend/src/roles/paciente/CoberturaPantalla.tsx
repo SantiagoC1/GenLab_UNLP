@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
@@ -62,9 +63,12 @@ export default function CoberturaPantalla() {
         {estudios.isPending && <LoadingBlock />}
         {estudios.isError && <Alert kind="error">{estudios.error.message}</Alert>}
         {obrasSociales.isError && (
-          <Alert kind="error">
+          <ErrorState
+            onRetry={() => void obrasSociales.refetch()}
+            retrying={obrasSociales.isFetching}
+          >
             No se pudo cargar la lista de obras sociales: {obrasSociales.error.message}
-          </Alert>
+          </ErrorState>
         )}
         {elegir.isError && <Alert kind="error">{elegir.error.message}</Alert>}
         {elegir.isSuccess && (

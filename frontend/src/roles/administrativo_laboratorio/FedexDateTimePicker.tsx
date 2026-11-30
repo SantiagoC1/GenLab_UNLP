@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Button } from '../../components/Button'
 
 type Props = {
   value: string
@@ -103,34 +104,34 @@ export default function FedexDateTimePicker({
 
   return (
     <div className="space-y-4">
-      <div className="max-w-sm rounded-xl border border-gray-200 bg-white p-4">
+      <div className="max-w-sm rounded-xl border border-hair bg-panel p-4">
         <div className="mb-4 flex items-center justify-between">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+
             aria-label="Mes anterior"
             disabled={disabled || !canGoPrevious}
             onClick={() => changeMonth(-1)}
-            className="rounded-lg border px-3 py-1 disabled:opacity-30"
           >
             ‹
-          </button>
+          </Button>
 
           <h3 className="font-semibold capitalize">{monthLabel}</h3>
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+
             aria-label="Mes siguiente"
             disabled={disabled}
             onClick={() => changeMonth(1)}
-            className="rounded-lg border px-3 py-1 disabled:opacity-30"
           >
             ›
-          </button>
+          </Button>
         </div>
 
         <div className="grid grid-cols-5 gap-1 text-center">
           {WEEKDAYS.map((weekday) => (
-            <div key={weekday} className="py-2 text-xs font-semibold text-gray-500">
+            <div key={weekday} className="py-2 text-xs font-semibold text-muted">
               {weekday}
             </div>
           ))}
@@ -166,10 +167,10 @@ export default function FedexDateTimePicker({
                   className={[
                     'h-10 w-full rounded-lg text-sm transition-colors',
                     isSelected
-                      ? 'bg-blue-600 font-semibold text-white'
+                      ? 'bg-brand font-semibold text-white'
                       : isUnavailable
-                        ? 'cursor-not-allowed bg-gray-100 text-gray-400'
-                        : 'hover:bg-blue-100',
+                        ? 'cursor-not-allowed bg-panel-2 text-muted'
+                        : 'hover:bg-brand-soft',
                     isHoliday ? 'line-through' : '',
                   ].join(' ')}
                 >
@@ -180,7 +181,7 @@ export default function FedexDateTimePicker({
           })}
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-3 text-xs text-gray-500">
+        <div className="mt-4 flex flex-wrap gap-3 text-xs text-muted">
           <span>Gris: no disponible</span>
           <span className="line-through">Tachado: feriado</span>
         </div>
@@ -196,7 +197,7 @@ export default function FedexDateTimePicker({
           value={selectedTime}
           disabled={disabled || !selectedDate}
           onChange={(event) => onChange(`${selectedDate}T${event.target.value}`)}
-          className="w-full rounded-lg border border-gray-300 bg-white p-3 disabled:bg-gray-100"
+          className="w-full rounded-lg border border-line bg-panel p-3 disabled:bg-panel-2"
         >
           <option value="">Seleccioná un horario</option>
 
@@ -207,7 +208,7 @@ export default function FedexDateTimePicker({
           ))}
         </select>
 
-        <p className="mt-2 text-xs text-gray-500">
+        <p className="mt-2 text-xs text-muted">
           Horarios disponibles: de 9:00 a 18:00, cada 30 minutos.
         </p>
       </div>

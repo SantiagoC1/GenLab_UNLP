@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { api } from '../../lib/api'
 import {
@@ -13,6 +14,8 @@ import {
   type Habilitado,
   type Turno,
 } from '../../lib/turnos'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 interface Cancelacion {
   turno: Turno
@@ -49,12 +52,15 @@ export default function TurnosPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">Mis turnos</h1>
-      <p className="mt-1 text-sm text-slate-500">Escenarios 22 y 23 · M6-RF7, RF8</p>
+      <PageHeader title="Mis turnos" reference="Escenarios 22 y 23 · M6-RF7, RF8" />
 
       <div className="mt-4 space-y-3">
-        {turnos.isPending && <p className="text-sm text-slate-500">Cargando…</p>}
-        {turnos.isError && <Alert kind="error">{turnos.error.message}</Alert>}
+        {turnos.isPending && <LoadingRows rows={3} label="Cargando…" />}
+        {turnos.isError && (
+          <ErrorState onRetry={() => void turnos.refetch()} retrying={turnos.isFetching}>
+            {turnos.error.message}
+          </ErrorState>
+        )}
         {cancelar.isError && <Alert kind="error">{cancelar.error.message}</Alert>}
         {cancelar.isSuccess && (
           <Alert kind="success">
@@ -92,9 +98,9 @@ export default function TurnosPantalla() {
       ))}
 
       {turnos.data?.length === 0 && (
-        <p className="mt-4 text-sm text-slate-500">
+        <p className="mt-4 text-sm text-muted">
           Todavía no sacaste ningún turno.{' '}
-          <Link to="../turno" className="font-medium text-teal-700 underline">
+          <Link to="../turno" className="font-medium text-brand underline">
             Sacar un turno
           </Link>
         </p>
@@ -102,27 +108,28 @@ export default function TurnosPantalla() {
 
       <ul className="mt-6 space-y-4">
         {turnos.data?.map((turno) => (
-          <li key={turno.id} className="max-w-xl rounded-lg border border-slate-200 p-4 text-sm">
+          <li
+            key={turno.id}
+            className="max-w-xl rounded-card border border-hair bg-panel shadow-card p-4 text-sm"
+          >
             <div className="flex justify-between gap-4">
-              <p className="font-medium text-slate-900">Estudio {turno.estudio_id}</p>
-              <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-700">
-                {turno.estado}
-              </span>
+              <p className="font-medium text-ink">Estudio {turno.estudio_id}</p>
+              <span className="rounded bg-panel-2 px-2 py-0.5 text-ink">{turno.estado}</span>
             </div>
             <p className="mt-1">{formatearFechaHora(turno.inicio)}</p>
-            <p className="text-slate-600">
+            <p className="text-muted">
               {turno.laboratorio.nombre} · {turno.laboratorio.direccion}
             </p>
 
             {turno.estado === 'Programado' && !turno.puede_cancelar && (
-              <p className="mt-2 text-slate-500">
+              <p className="mt-2 text-muted">
                 El horario de este turno ya pasó, por eso no se puede cancelar.
               </p>
             )}
 
             {turno.puede_cancelar &&
               (confirmando === turno.id ? (
-                <div className="mt-3 space-y-2 rounded-md bg-slate-50 p-3">
+                <div className="mt-3 space-y-2 rounded-md bg-panel-2 p-3">
                   <p>¿Querés cancelar este turno? No tiene costo y vas a poder sacar uno nuevo.</p>
                   <div className="flex gap-2">
                     <Button loading={cancelar.isPending} onClick={() => cancelar.mutate(turno.id)}>

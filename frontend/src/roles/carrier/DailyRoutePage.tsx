@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 type RouteStop = {
   laboratory_id: number
@@ -62,14 +64,11 @@ export default function DailyRoutePage() {
   }, [selectedDate])
 
   return (
-    <section className="space-y-5 p-6">
-      <header>
-        <h1 className="text-2xl font-semibold">Orden del día</h1>
-
-        <p className="text-sm text-gray-500">
-          Consultá los laboratorios asignados para la fecha seleccionada.
-        </p>
-      </header>
+    <section className="space-y-5">
+      <PageHeader
+        title="Orden del día"
+        description="Consultá los laboratorios asignados para la fecha seleccionada."
+      />
 
       <label className="flex max-w-xs flex-col gap-1 text-sm">
         Fecha
@@ -85,7 +84,7 @@ export default function DailyRoutePage() {
       </label>
 
       {isLoading ? (
-        <p role="status">Cargando recorrido...</p>
+        <LoadingRows rows={3} label="Cargando recorrido..." />
       ) : error ? (
         <p role="alert">{error}</p>
       ) : !dailyRoute?.id ? (
@@ -97,7 +96,7 @@ export default function DailyRoutePage() {
             {dailyRoute.stops.length === 1 ? 'parada' : 'paradas'}
           </p>
 
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-muted">
             El recorrido tiene un orden establecido. Las paradas no se pueden saltear ni reordenar.
           </p>
 
@@ -106,7 +105,7 @@ export default function DailyRoutePage() {
           ) : (
             <ol className="space-y-3">
               {dailyRoute.stops.map((stop) => (
-                <li key={stop.laboratory_id} className="rounded-lg border p-4">
+                <li key={stop.laboratory_id} className="rounded-control bg-panel-2 p-4">
                   <strong>
                     {stop.position}. {stop.laboratory}
                   </strong>
@@ -117,7 +116,7 @@ export default function DailyRoutePage() {
 
                   <p
                     className={`mt-2 text-sm font-medium ${
-                      stop.picked_up_at ? 'text-green-700' : 'text-amber-700'
+                      stop.picked_up_at ? 'text-ok' : 'text-warn'
                     }`}
                   >
                     {stop.picked_up_at ? 'Completado' : 'Sin recolectar'}

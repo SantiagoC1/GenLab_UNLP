@@ -35,14 +35,14 @@ function SymptomList({
       {items.map((symptom) => (
         <li
           key={symptom.code}
-          className="flex items-center gap-2 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+          className="flex items-center gap-2 rounded-md border border-line bg-panel px-2 py-1 text-sm"
         >
           {symptom.term}
           <button
             type="button"
             aria-label={`Quitar ${symptom.term}`}
             onClick={() => onRemove(symptom)}
-            className="rounded px-1 text-slate-600 hover:bg-slate-100"
+            className="rounded px-1 text-muted hover:bg-panel-2"
           >
             ×
           </button>
@@ -108,9 +108,9 @@ export function PathologyForm({ pathology, onSaved, onCancel }: Props) {
         event.preventDefault()
         save()
       }}
-      className="space-y-4 rounded-lg border border-slate-300 bg-slate-50 p-4"
+      className="space-y-4 rounded-lg border border-line bg-panel-2 p-4"
     >
-      <h2 className="text-lg font-semibold text-slate-900">
+      <h2 className="text-lg font-semibold text-ink">
         {editing ? `Editar síntomas de ${pathology.name}` : 'Nueva patología'}
       </h2>
 
@@ -163,7 +163,7 @@ export function PathologyForm({ pathology, onSaved, onCancel }: Props) {
           items={secondary}
           onRemove={removeSecondary}
         />
-        <p id="secondary-help" className="mt-1 text-xs text-slate-500">
+        <p id="secondary-help" className="mt-1 text-xs text-muted">
           Cargá al menos {MIN_SECONDARY_SYMPTOMS} síntomas secundarios.
         </p>
       </div>
@@ -173,7 +173,7 @@ export function PathologyForm({ pathology, onSaved, onCancel }: Props) {
       </p>
 
       {!complete && (
-        <p id="missing-help" className="text-sm text-slate-700">
+        <p id="missing-help" className="text-sm text-ink">
           Para guardar falta: {missing.join(', ')}.
         </p>
       )}
