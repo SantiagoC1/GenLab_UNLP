@@ -69,7 +69,7 @@ function MockNotices({ role }: { role: MockRole }) {
 
   return (
     <>
-      <div className="max-w-md rounded-xl border bg-white p-4">
+      <div className="max-w-md rounded-xl border bg-panel p-4">
         <label htmlFor="notification-actor" className="block text-sm font-medium">
           Usuario de prueba
         </label>
@@ -87,21 +87,24 @@ function MockNotices({ role }: { role: MockRole }) {
           ))}
         </select>
 
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-muted">
           Identidad ficticia compartida con las demás pantallas del simulador.
         </p>
       </div>
 
       {error && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-800">
+        <p
+          role="alert"
+          className="rounded-lg border border-danger-line bg-error-soft p-3 text-error"
+        >
           {error}
         </p>
       )}
 
-      <div className="rounded-xl border bg-white p-5">
+      <div className="rounded-xl border bg-panel p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Avisos pendientes</h2>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-sm">
+          <span className="rounded-full bg-panel-2 px-3 py-1 text-sm">
             {loading ? 'Cargando...' : `${pendingCount} pendiente(s)`}
           </span>
         </div>
@@ -109,17 +112,17 @@ function MockNotices({ role }: { role: MockRole }) {
         {loading && <p>Cargando avisos...</p>}
 
         {!loading && !error && notices.length === 0 && (
-          <p className="text-sm text-slate-600">No tenés avisos pendientes.</p>
+          <p className="text-sm text-muted">No tenés avisos pendientes.</p>
         )}
 
         <div className="space-y-3">
           {notices.map((notice) => (
-            <article key={notice.id} className="rounded-lg border border-slate-200 p-4">
+            <article key={notice.id} className="rounded-lg border border-hair p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="font-semibold">{notice.title}</h3>
-                  <p className="mt-1 text-sm text-slate-600">{notice.message}</p>
-                  <p className="mt-2 text-xs text-slate-500">
+                  <p className="mt-1 text-sm text-muted">{notice.message}</p>
+                  <p className="mt-2 text-xs text-muted">
                     {new Date(notice.created_at).toLocaleString('es-AR')}
                   </p>
                 </div>
@@ -128,7 +131,7 @@ function MockNotices({ role }: { role: MockRole }) {
                   <button
                     type="button"
                     onClick={() => openNotice(notice)}
-                    className="rounded-lg bg-teal-700 px-4 py-2 text-sm text-white hover:bg-teal-800"
+                    className="rounded-lg bg-brand px-4 py-2 text-sm text-white hover:bg-brand-strong"
                   >
                     Abrir estudio #{notice.study_id}
                   </button>
@@ -149,7 +152,7 @@ export default function AvisosPantalla() {
     <section className="space-y-6 p-6">
       <header>
         <h1 className="text-2xl font-semibold">Mis avisos</h1>
-        <p className="mt-2 text-sm text-slate-600">
+        <p className="mt-2 text-sm text-muted">
           Consultá las novedades relacionadas con tus estudios.
         </p>
       </header>
@@ -157,12 +160,12 @@ export default function AvisosPantalla() {
       {isMockRole(rol) ? (
         <MockNotices role={rol} />
       ) : (
-        <p className="rounded-lg border bg-white p-4 text-sm text-slate-600">
+        <p className="rounded-lg border bg-panel p-4 text-sm text-muted">
           No hay avisos simulados configurados para este rol.
         </p>
       )}
 
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-muted">
         Avisos ficticios para desarrollo. La lectura y eliminación de avisos siguen pendientes de
         definición.
       </p>
