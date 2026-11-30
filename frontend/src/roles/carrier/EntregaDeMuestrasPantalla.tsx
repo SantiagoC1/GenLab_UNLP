@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
+import { Alert } from '../../components/Alert'
+import { Button } from '../../components/Button'
+import { Modal } from '../../components/Modal'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 type DeliveryStatus = {
   route_id: number
@@ -120,7 +125,7 @@ export default function EntregaDeMuestrasPantalla() {
   return (
     <section className="space-y-5 p-6">
       <header>
-        <h1 className="text-2xl font-semibold">Entrega de muestras</h1>
+        <PageHeader title="Entrega de muestras" />
 
         <p className="text-sm text-muted">
           Registrá la llegada y entrega de las muestras en el laboratorio central.
@@ -128,7 +133,7 @@ export default function EntregaDeMuestrasPantalla() {
       </header>
 
       {isLoading ? (
-        <p role="status">Cargando información de la entrega...</p>
+        <LoadingRows rows={3} label="Cargando información de la entrega..." />
       ) : deliveryStatus ? (
         <div className="max-w-2xl space-y-4">
           <div className="rounded-lg border bg-panel p-5">
@@ -171,14 +176,14 @@ export default function EntregaDeMuestrasPantalla() {
             )}
 
             {!deliveryStatus.delivered_at && (
-              <button
-                type="button"
+              <Button
                 disabled={!deliveryStatus.can_deliver}
                 onClick={() => setIsModalOpen(true)}
-                className="mt-5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-hair"
+
+                className="mt-5"
               >
                 Confirmar entrega
-              </button>
+              </Button>
             )}
           </div>
 
@@ -191,74 +196,45 @@ export default function EntregaDeMuestrasPantalla() {
         </div>
       ) : null}
 
-      {error && (
-        <p role="alert" className="text-sm text-error">
-          {error}
-        </p>
-      )}
+      {error && <Alert kind="error">{error}</Alert>}
 
-      {success && (
-        <p role="status" className="text-sm text-ok">
-          {success}
-        </p>
-      )}
+      {success && <Alert kind="success">{success}</Alert>}
 
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !isSubmitting) {
-              setIsModalOpen(false)
-            }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delivery-dialog-title"
-            aria-describedby="delivery-dialog-description"
-            className="w-full max-w-md rounded-xl bg-panel p-6 shadow-xl"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && !isSubmitting) {
-                setIsModalOpen(false)
-              }
-            }}
-          >
-            <h2 id="delivery-dialog-title" className="text-xl font-semibold">
-              Confirmar entrega de muestras
-            </h2>
+      <Modal
+        open={Boolean(isModalOpen)}
+        title="Confirmar entrega de muestras"
+        dismissible={!isSubmitting}
+        onClose={() => setIsModalOpen(false)}
+        actions={
+          <>
+            <Button
+              variant="secondary"
 
-            <p id="delivery-dialog-description" className="mt-3 text-sm text-muted">
+              disabled={isSubmitting}
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancelar
+            </Button>
+
+            <Button disabled={isSubmitting} onClick={handleDelivery}>
+              {isSubmitting ? 'Registrando...' : 'Confirmar entrega'}
+            </Button>
+          </>
+        }
+      >
+        {isModalOpen && (
+          <div className="space-y-3">
+            <p className="text-sm text-muted">
               ¿Confirmás que llegaste al laboratorio central y entregaste todas las muestras
               recolectadas durante el recorrido?
             </p>
 
-            <p className="mt-4 text-sm text-muted">
+            <p className="text-sm text-muted">
               Una vez registrada, la entrega no podrá confirmarse nuevamente.
             </p>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => setIsModalOpen(false)}
-                className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-ink hover:bg-panel-2 disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={handleDelivery}
-                className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-strong disabled:opacity-50"
-              >
-                {isSubmitting ? 'Registrando...' : 'Confirmar entrega'}
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </section>
   )
 }

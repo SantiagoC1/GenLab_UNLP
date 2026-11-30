@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 type RouteStop = {
   laboratory_id: number
@@ -64,7 +66,7 @@ export default function DailyRoutePage() {
   return (
     <section className="space-y-5 p-6">
       <header>
-        <h1 className="text-2xl font-semibold">Orden del día</h1>
+        <PageHeader title="Orden del día" />
 
         <p className="text-sm text-muted">
           Consultá los laboratorios asignados para la fecha seleccionada.
@@ -85,7 +87,7 @@ export default function DailyRoutePage() {
       </label>
 
       {isLoading ? (
-        <p role="status">Cargando recorrido...</p>
+        <LoadingRows rows={3} label="Cargando recorrido..." />
       ) : error ? (
         <p role="alert">{error}</p>
       ) : !dailyRoute?.id ? (
