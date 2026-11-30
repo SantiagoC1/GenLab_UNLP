@@ -17,10 +17,13 @@ from app.modules.presupuesto_pago import repositorio as estudios
 from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
 from app.modules.presupuesto_pago.repositorio_supabase import RepositorioEstudiosSupabase
 from app.modules.turnos import remuestreos
+from app.modules.turnos import repositorio as turnos
 from app.modules.turnos.remuestreos import (
     RepositorioRemuestreosEnMemoria,
     RepositorioRemuestreosSupabase,
 )
+from app.modules.turnos.repositorio_memoria import RepositorioTurnosEnMemoria
+from app.modules.turnos.repositorio_supabase import RepositorioTurnosSupabase
 
 CASES = [
     (estudios.obtener_repositorio, RepositorioEstudiosEnMemoria, RepositorioEstudiosSupabase),
@@ -30,6 +33,7 @@ CASES = [
         RepositorioRemuestreosEnMemoria,
         RepositorioRemuestreosSupabase,
     ),
+    (turnos.obtener_repositorio, RepositorioTurnosEnMemoria, RepositorioTurnosSupabase),
     (cupones.obtener_repositorio_medicos, RepositorioMedicosEnMemoria, RepositorioMedicosSupabase),
     (
         cupones.obtener_repositorio_pacientes,
