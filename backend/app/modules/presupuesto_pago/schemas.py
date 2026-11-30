@@ -112,10 +112,10 @@ class ConfirmarPagoMercadoPagoEntrada(BaseModel):
 class ConfirmacionPagoSalida(BaseModel):
     """What happened with the payment when the patient came back from Mercado Pago."""
 
-    resultado: Literal["aprobado", "pendiente", "rechazado"]
+    resultado: Literal["aprobado", "pendiente", "rechazado", "sin_pago"]
     estudio_id: int
     estado_estudio: EstadoEstudio
-    estado_mp: str
+    estado_mp: str | None = None
     detalle_mp: str | None = None
     importe_original_usd: int | None = None
     importe_usd: int | None = None

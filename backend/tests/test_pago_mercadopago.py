@@ -499,3 +499,166 @@ def test_the_conditions_use_the_coupon_applied_and_refuse_a_study_that_cannot_be
     estudios.cambiar_estado(1, EstadoEstudio.PAGADO, datetime.now(UTC))
     assert client.get(f"{PAY}/1/pago-mercadopago").status_code == 409
     assert client.get(f"{PAY}/3/pago-mercadopago").status_code == 404
+
+
+# --- "Ya pagué": the payment is searched by the reference of the study -------------------------
+
+
+def check(client, estudio=1):
+    return client.post(f"{PAY}/{estudio}/pago-mercadopago/consultar")
+
+
+def test_checking_finds_the_approved_payment_and_records_it_like_the_confirmation(client, entorno):
+    estudios, _, avisos, mercadopago = entorno
+    mercadopago.add_payment("1001", installments=3, installment_amount="333.33")
+    avisos.enviados.clear()
+
+    r = check(client)
+
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["resultado"], body["estado_estudio"], body["estado_mp"]) == (
+        "aprobado",
+        "Pagado",
+        "approved",
+    )
+    assert (body["cuotas"], body["valor_cuota"], body["moneda"]) == (3, 333.33, "ARS")
+    assert body["mp_payment_id"] == "1001"
+    assert estudios.obtener(1).estado == EstadoEstudio.PAGADO
+    (asiento,) = estudios.asientos
+    assert (asiento.cuotas, asiento.valor_cuota, asiento.mp_payment_id) == (3, 333.33, "1001")
+    assert mercadopago.searches == ["genlab-study-1"]
+    assert len(avisos.para(LUCIA)) == 1
+
+
+def test_checking_with_a_coupon_marks_it_used(client, entorno):
+    _, cupones, _, mercadopago = entorno
+    client.post(f"{PAY}/1/cupon", json={"codigo": "CUP-0001"})
+    mercadopago.add_payment("1001", amount="800.00", installments=1, installment_amount=None)
+
+    assert check(client).json()["resultado"] == "aprobado"
+    assert cupones.obtener("CUP-0001").estado == "Usado"
+
+
+def test_checking_uses_the_most_recent_payment(client, entorno):
+    estudios, _, _, mercadopago = entorno
+    mercadopago.add_payment("1001", status="rejected")
+    mercadopago.add_payment("1002", status="approved")
+
+    body = check(client).json()
+
+    assert (body["resultado"], body["mp_payment_id"]) == ("aprobado", "1002")
+    assert estudios.obtener(1).estado == EstadoEstudio.PAGADO
+
+
+@pytest.mark.parametrize("status", ["pending", "in_process"])
+def test_checking_a_pending_payment_records_nothing(client, entorno, status):
+    estudios, _, _, mercadopago = entorno
+    mercadopago.add_payment("1001", status=status)
+
+    body = check(client).json()
+
+    assert (body["resultado"], body["estado_mp"]) == ("pendiente", status)
+    assert estudios.asientos == []
+    assert estudios.obtener(1).estado == EstadoEstudio.CREADO
+
+
+@pytest.mark.parametrize("status", ["rejected", "cancelled"])
+def test_checking_a_rejected_payment_records_nothing_and_the_patient_can_try_again(
+    client, entorno, status
+):
+    estudios, _, _, mercadopago = entorno
+    mercadopago.add_payment("1001", status=status, detail="cc_rejected_insufficient_amount")
+
+    body = check(client).json()
+
+    assert body["resultado"] == "rechazado"
+    assert body["detalle_mp"] == "cc_rejected_insufficient_amount"
+    assert estudios.asientos == []
+    assert checkout(client).status_code == 201
+
+
+def test_checking_without_a_payment_yet_is_not_an_error(client, entorno):
+    estudios, _, avisos, mercadopago = entorno
+    mercadopago.add_payment("2001", reference="genlab-study-2")  # a payment of another study
+    avisos.enviados.clear()
+
+    r = check(client)
+
+    assert r.status_code == 200
+    body = r.json()
+    assert (body["resultado"], body["estudio_id"], body["estado_estudio"]) == (
+        "sin_pago",
+        1,
+        "Creado",
+    )
+    assert estudios.asientos == [] and avisos.enviados == []
+
+
+def test_checking_twice_does_not_repeat_anything(client, entorno):
+    estudios, _, avisos, mercadopago = entorno
+    mercadopago.add_payment("1001")
+    avisos.enviados.clear()
+
+    first, second = check(client), check(client)
+
+    assert first.json()["resultado"] == second.json()["resultado"] == "aprobado"
+    assert second.json()["paciente_avisado"] is False
+    assert len(estudios.asientos) == 1 and len(avisos.para(LUCIA)) == 1
+
+
+def test_checking_after_the_confirmation_does_not_repeat_it_either(client, entorno):
+    estudios, _, _, mercadopago = entorno
+    mercadopago.add_payment("1001")
+    confirm(client)
+
+    assert check(client).json()["resultado"] == "aprobado"
+    assert len(estudios.asientos) == 1
+
+
+@pytest.mark.parametrize("amount,currency", [("999.00", "ARS"), ("1000.00", "USD")])
+def test_checking_a_payment_with_another_amount_or_currency_records_nothing(
+    client, entorno, amount, currency
+):
+    estudios, _, _, mercadopago = entorno
+    mercadopago.add_payment("1001", amount=amount, currency=currency)
+
+    r = check(client)
+
+    assert r.status_code == 409
+    assert r.json()["code"] == "monto_no_coincide"
+    assert estudios.asientos == []
+
+
+def test_checking_the_study_of_someone_else_looks_like_a_missing_one(client, entorno):
+    estudios, _, _, mercadopago = entorno
+    mercadopago.add_payment("1001", reference="genlab-study-3")
+
+    r = check(client, estudio=3)
+
+    assert r.status_code == 404
+    assert estudios.asientos == []
+    assert mercadopago.searches == []  # not even asked to Mercado Pago
+
+
+def test_checking_a_study_that_does_not_exist_is_a_404(client, entorno):
+    assert check(client, estudio=999).status_code == 404
+
+
+def test_when_mercado_pago_is_down_checking_records_nothing(client, entorno):
+    estudios, _, _, mercadopago = entorno
+    mercadopago.add_payment("1001")
+    mercadopago.fail_search = True
+
+    r = check(client)
+
+    assert r.status_code == 503
+    assert estudios.asientos == []
+    assert estudios.obtener(1).estado == EstadoEstudio.CREADO
+
+
+def test_only_the_patient_can_check(client, entorno, login_as):
+    for rol in (Rol.ADMINISTRATIVO_LABORATORIO, Rol.MEDICO_TRATANTE, Rol.GERENTE_MEDICO):
+        login_as(rol, email=LUCIA)
+        assert check(client).status_code == 403
+    assert entorno[3].searches == []

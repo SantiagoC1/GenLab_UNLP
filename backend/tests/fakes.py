@@ -55,6 +55,8 @@ class MercadoPagoFalso(MercadoPagoIntegracion):
         self.queries: list[str] = []
         self.fail_create = False
         self.fail_get = False
+        self.fail_search = False
+        self.searches: list[str] = []
 
     def create_preference(self, **kwargs) -> dict:
         if self.fail_create:
@@ -73,6 +75,13 @@ class MercadoPagoFalso(MercadoPagoIntegracion):
         if payment_id not in self.payments:
             raise PagoNoEncontrado("Mercado Pago no tiene ese pago.")
         return dict(self.payments[payment_id])
+
+    def search_payments(self, external_reference: str) -> list[dict]:
+        self.searches.append(external_reference)
+        if self.fail_search:
+            raise MercadoPagoError("Mercado Pago respondió 500.")
+        found = [p for p in self.payments.values() if p["external_reference"] == external_reference]
+        return [dict(p) for p in reversed(found)]  # newest first: the last one added
 
     def add_payment(
         self,

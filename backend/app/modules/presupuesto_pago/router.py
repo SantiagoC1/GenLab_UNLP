@@ -199,6 +199,18 @@ def confirmar_pago_mercadopago(
     return servicio.confirmar(usuario["email"], datos.payment_id, usuario["id"])
 
 
+@router.post("/mis-estudios/{estudio_id}/pago-mercadopago/consultar")
+def consultar_pago_mercadopago(
+    estudio_id: int, usuario: UsuarioPaciente, servicio: ServicioMercadoPago
+) -> ConfirmacionPagoSalida:
+    """ "Ya pagué": busca el pago del estudio en Mercado Pago por su referencia y lo confirma.
+
+    Sirve cuando Mercado Pago no devuelve al paciente a la plataforma (en desarrollo local descarta
+    las back_urls). Si todavía no hay pago, devuelve `resultado: "sin_pago"` y no registra nada.
+    """
+    return servicio.consultar(usuario["email"], estudio_id, usuario["id"])
+
+
 @router.post("/mis-estudios/{estudio_id}/cupon")
 def aplicar_cupon(
     estudio_id: int,
