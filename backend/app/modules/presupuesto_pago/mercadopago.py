@@ -122,7 +122,27 @@ class MercadoPagoServicio:
     def confirmar(
         self, contacto: str, payment_id: str, usuario_id: str | None = None
     ) -> ConfirmacionPagoSalida:
-        pago = self._consultar(payment_id)
+        return self._registrar(contacto, self._consultar(payment_id), usuario_id)
+
+    def consultar(
+        self, contacto: str, estudio_id: int, usuario_id: str | None = None
+    ) -> ConfirmacionPagoSalida:
+        """ "Ya pagué": the patient did not come back with a payment id (Mercado Pago drops local
+        back_urls), so the payments of the study are searched by its reference and the newest one
+        goes through the same confirmation as when the patient comes back."""
+        # Someone else's study looks the same as a missing one, before anything is asked to MP.
+        estudio = self.paciente.estudio_del_paciente(contacto, estudio_id)
+        pagos = self._buscar(reference_of(estudio_id))
+        if not pagos:
+            return ConfirmacionPagoSalida(
+                resultado="sin_pago", estudio_id=estudio.id, estado_estudio=estudio.estado
+            )
+        return self._registrar(contacto, pagos[0], usuario_id)
+
+    def _registrar(
+        self, contacto: str, pago: dict, usuario_id: str | None
+    ) -> ConfirmacionPagoSalida:
+        """Validates a payment of Mercado Pago and, if approved, records it. Idempotent."""
         estudio = self._estudio_del_pago(contacto, pago)
 
         # The same payment confirmed again (a reload, a second tab): nothing is repeated.
@@ -201,6 +221,13 @@ class MercadoPagoServicio:
             ) from None
         except Exception as error:
             self._registrar_fallo("consultar el pago", error)
+            raise InvalidIntegration(INTEGRACION_MERCADOPAGO) from None
+
+    def _buscar(self, referencia: str) -> list[dict]:
+        try:
+            return self.cliente.search_payments(referencia)
+        except Exception as error:
+            self._registrar_fallo("buscar los pagos", error)
             raise InvalidIntegration(INTEGRACION_MERCADOPAGO) from None
 
     def _estudio_del_pago(self, contacto: str, pago: dict) -> EstudioParaPresupuesto:

@@ -22,13 +22,14 @@ export interface Checkout extends CondicionesDePago {
   preference_id: string
 }
 
-export type ResultadoDelPago = 'aprobado' | 'pendiente' | 'rechazado'
+/** `sin_pago`: Mercado Pago todavía no tiene ningún pago de ese estudio (solo al consultar). */
+export type ResultadoDelPago = 'aprobado' | 'pendiente' | 'rechazado' | 'sin_pago'
 
 export interface ConfirmacionDePago {
   resultado: ResultadoDelPago
   estudio_id: number
   estado_estudio: string
-  estado_mp: string
+  estado_mp: string | null
   detalle_mp: string | null
   importe_original_usd: number | null
   importe_usd: number | null
@@ -91,6 +92,26 @@ export function useConfirmarPago(paymentId: string | null) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     staleTime: Infinity,
+  })
+}
+
+/**
+ * "Ya pagué": cuando Mercado Pago no devolvió al paciente a la plataforma (en desarrollo local
+ * descarta las back_urls), busca el pago del estudio y lo confirma igual que al volver.
+ */
+export function useConsultarPago() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (estudioId: number) =>
+      api<ConfirmacionDePago>(
+        `/presupuesto_pago/mis-estudios/${estudioId}/pago-mercadopago/consultar`,
+        { method: 'POST' },
+      ),
+    onSuccess: () => {
+      // The study may be Pagado now, and the coupon used.
+      void queryClient.invalidateQueries({ queryKey: MIS_ESTUDIOS_KEY })
+      void queryClient.invalidateQueries({ queryKey: ['cupones', 'asignados'] })
+    },
   })
 }
 

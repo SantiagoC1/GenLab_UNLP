@@ -233,3 +233,184 @@ describe('Pagar con Mercado Pago: ir a pagar', () => {
     expect(enlaces[0]).toHaveAttribute('href', '/paciente/pagar-con-mercadopago')
   })
 })
+
+describe('Pagar con Mercado Pago: "Ya pagué, consultar mi pago"', () => {
+  const CONSULTAR = 'POST /presupuesto_pago/mis-estudios/1/pago-mercadopago/consultar'
+  const BASE = {
+    estudio_id: 1,
+    estado_estudio: 'Creado',
+    estado_mp: null,
+    detalle_mp: null,
+    importe_original_usd: null,
+    importe_usd: null,
+    cupon: null,
+    metodo: null,
+    cuotas: null,
+    valor_cuota: null,
+    moneda: null,
+    mp_payment_id: null,
+    pagado_en: null,
+    paciente_avisado: false,
+  }
+  const APROBADO = {
+    ...BASE,
+    resultado: 'aprobado',
+    estado_estudio: 'Pagado',
+    estado_mp: 'approved',
+    importe_original_usd: 590,
+    importe_usd: 590,
+    metodo: 'mercadopago_credit_card',
+    cuotas: 3,
+    valor_cuota: 196666.67,
+    moneda: 'ARS',
+    mp_payment_id: '1001',
+    paciente_avisado: true,
+  }
+
+  function abrir(respuesta: Record<string, unknown> | (() => Record<string, unknown>)) {
+    const mock = mockApi({
+      [ESTUDIOS]: { body: [CREADO] },
+      [CONDICIONES]: { body: CONDICIONES_SIN_CUPON },
+      [CONSULTAR]: () => {
+        const cuerpo = typeof respuesta === 'function' ? respuesta() : respuesta
+        return { body: cuerpo }
+      },
+    })
+    renderApp(PATH)
+    return mock
+  }
+
+  const consultar = () => screen.findByRole('button', { name: 'Ya pagué, consultar mi pago' })
+
+  it('muestra el botón secundario junto a pagar', async () => {
+    abrir(APROBADO)
+
+    expect(await consultar()).toBeEnabled()
+    expect(screen.getByText(/no volviste a la plataforma/)).toBeVisible()
+  })
+
+  it('aprobado: muestra el plan de cuotas y avisa con un toast', async () => {
+    const mock = abrir(APROBADO)
+    const user = userEvent.setup()
+
+    await user.click(await consultar())
+
+    expect(await screen.findByText(/Pago aprobado\. Tu estudio 1 está Pagado/)).toBeVisible()
+    expect(screen.getByText(/^3 cuotas de/)).toHaveTextContent('196.666,67')
+    expect(screen.getByText('Tarjeta de crédito')).toBeVisible()
+    expect(screen.getByText('1001')).toBeVisible()
+    expect(screen.getByText('Pago aprobado. Registramos tu pago.')).toBeVisible()
+    expect(mock).toHaveBeenCalledWith(
+      expect.stringContaining('/mis-estudios/1/pago-mercadopago/consultar'),
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('pendiente: dice que no se registró nada y deja volver a consultar', async () => {
+    let respuesta: Record<string, unknown> = {
+      ...BASE,
+      resultado: 'pendiente',
+      estado_mp: 'in_process',
+      mp_payment_id: '1001',
+    }
+    abrir(() => respuesta)
+    const user = userEvent.setup()
+
+    await user.click(await consultar())
+    expect(await screen.findByText(/Tu pago está pendiente de acreditación/)).toBeVisible()
+    expect(screen.getByText(/Todavía no se registró ningún pago/)).toBeVisible()
+
+    respuesta = APROBADO
+    await user.click(screen.getByRole('button', { name: 'Volver a consultar' }))
+    expect(await screen.findByText(/Pago aprobado\. Tu estudio 1 está Pagado/)).toBeVisible()
+  })
+
+  it('rechazado: explica el motivo y deja reintentar el pago', async () => {
+    abrir({
+      ...BASE,
+      resultado: 'rechazado',
+      estado_mp: 'rejected',
+      detalle_mp: 'cc_rejected_insufficient_amount',
+      mp_payment_id: '1001',
+    })
+    const user = userEvent.setup()
+
+    await user.click(await consultar())
+
+    expect(await screen.findByText(/La tarjeta no tiene fondos suficientes/)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Reintentar el pago' }))
+    expect(screen.queryByText(/La tarjeta no tiene fondos suficientes/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pagar con Mercado Pago' })).toBeEnabled()
+  })
+
+  it('sin pago todavía: dice que no lo encontró y no es un error', async () => {
+    abrir({ ...BASE, resultado: 'sin_pago' })
+    const user = userEvent.setup()
+
+    await user.click(await consultar())
+
+    expect(await screen.findByText(/Todavía no encontramos tu pago/)).toBeVisible()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Volver a consultar' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Pagar con Mercado Pago' })).toBeEnabled()
+  })
+
+  it('si falla la consulta muestra el error y deja reintentar sin perder nada', async () => {
+    let pedidos = 0
+    mockApi({
+      [ESTUDIOS]: { body: [CREADO] },
+      [CONDICIONES]: { body: CONDICIONES_SIN_CUPON },
+      [CONSULTAR]: () => {
+        pedidos += 1
+        return pedidos === 1
+          ? { status: 503, body: { detalle: 'No pudimos hablar con Mercado Pago.' } }
+          : { body: APROBADO }
+      },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await consultar())
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No pudimos hablar con Mercado Pago.',
+    )
+    expect(screen.getByRole('button', { name: 'Pagar con Mercado Pago' })).toBeEnabled()
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar la consulta' }))
+    expect(await screen.findByText(/Pago aprobado\. Tu estudio 1 está Pagado/)).toBeVisible()
+  })
+
+  it('deshabilita el botón mientras consulta y no consulta dos veces', async () => {
+    let terminar: (respuesta: Response) => void = () => {}
+    let consultas = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const { pathname } = new URL(String(input), 'http://localhost')
+        if (init?.method === 'POST' && pathname.endsWith('/consultar')) {
+          consultas += 1
+          return new Promise<Response>((resolver) => {
+            terminar = resolver
+          })
+        }
+        const cuerpo = pathname.endsWith('/pago-mercadopago') ? CONDICIONES_SIN_CUPON : [CREADO]
+        return Promise.resolve(new Response(JSON.stringify(cuerpo)))
+      }),
+    )
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await consultar())
+
+    const boton = screen.getByRole('button', { name: 'Ya pagué, consultar mi pago' })
+    expect(boton).toBeDisabled()
+    expect(boton).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByText('Consultando tu pago en Mercado Pago…')).toBeVisible()
+    await user.click(boton)
+    expect(consultas).toBe(1)
+
+    terminar(new Response(JSON.stringify({ ...BASE, resultado: 'sin_pago' })))
+    expect(await screen.findByText(/Todavía no encontramos tu pago/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Ya pagué, consultar mi pago' })).toBeEnabled()
+  })
+})

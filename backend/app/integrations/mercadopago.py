@@ -60,6 +60,14 @@ class MercadoPagoIntegracion(ABC):
         `payment_method_id` y `payment_type_id`.
         """
 
+    @abstractmethod
+    def search_payments(self, external_reference: str) -> list[dict]:
+        """Busca los pagos de una referencia externa, el más reciente primero.
+
+        Es lo que usa el paciente cuando Mercado Pago no lo devolvió a la plataforma (en desarrollo
+        local descarta las back_urls). Cada pago tiene los mismos datos que `get_payment`.
+        """
+
 
 def _decimal(value) -> Decimal | None:
     return None if value is None else Decimal(str(value))
@@ -193,6 +201,20 @@ class MercadoPagoReal(MercadoPagoIntegracion):
             raise self._failure(response)
         return normalize_payment(response.json())
 
+    def search_payments(self, external_reference: str) -> list[dict]:
+        response = self._request(
+            "GET",
+            "/v1/payments/search",
+            params={
+                "external_reference": external_reference,
+                "sort": "date_created",
+                "criteria": "desc",
+            },
+        )
+        if response.status_code != 200:
+            raise self._failure(response)
+        return [normalize_payment(item) for item in response.json().get("results") or []]
+
 
 # Pagos que creó el simulador, para poder consultarlos después.
 _PAGOS: dict[str, dict] = {}
@@ -245,6 +267,11 @@ class MercadoPagoSimulador(MercadoPagoIntegracion):
         if pago is None:
             raise PagoNoEncontrado("El simulador no tiene ese pago.")
         return dict(pago)
+
+    def search_payments(self, external_reference: str) -> list[dict]:
+        # The ids grow with the creation order: the newest comes first.
+        found = [dict(p) for p in _PAGOS.values() if p["external_reference"] == external_reference]
+        return list(reversed(found))
 
 
 def obtener_mercadopago() -> MercadoPagoIntegracion:

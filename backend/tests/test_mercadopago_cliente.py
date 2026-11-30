@@ -349,3 +349,65 @@ def test_the_real_client_is_used_with_the_token(monkeypatch):
     )
 
     assert isinstance(obtener_mercadopago(), MercadoPagoReal)
+
+
+# --- search by external reference ("Ya pagué") ---------------------------------------------------
+
+
+def test_the_payments_of_a_reference_are_searched_newest_first():
+    client, seen = client_with(
+        lambda request: httpx.Response(
+            200,
+            json={"results": [{**PAYMENT, "id": 2, "status": "pending"}, {**PAYMENT, "id": 1}]},
+        )
+    )
+
+    payments = client.search_payments("genlab-study-4")
+
+    assert (seen[0].method, seen[0].url.path) == ("GET", "/v1/payments/search")
+    assert dict(seen[0].url.params) == {
+        "external_reference": "genlab-study-4",
+        "sort": "date_created",
+        "criteria": "desc",
+    }
+    assert [p["id"] for p in payments] == ["2", "1"]
+    assert payments[0]["status"] == "pending"
+    assert payments[1]["amount"] == Decimal("1000")
+
+
+def test_a_search_without_results_is_an_empty_list():
+    client, _ = client_with(lambda request: httpx.Response(200, json={"results": []}))
+    assert client.search_payments("genlab-study-4") == []
+    client, _ = client_with(lambda request: httpx.Response(200, json={}))
+    assert client.search_payments("genlab-study-4") == []
+
+
+def test_a_failed_search_is_an_error_that_logs_the_status_and_not_the_token(caplog):
+    client, _ = client_with(lambda request: httpx.Response(500, json={"message": "boom"}))
+
+    with caplog.at_level("WARNING", logger="genlab.mercadopago"):
+        with pytest.raises(MercadoPagoError) as error:
+            client.search_payments("genlab-study-4")
+
+    assert "500" in caplog.text and "/v1/payments/search" in caplog.text
+    assert TOKEN not in caplog.text and TOKEN not in str(error.value)
+
+
+def test_the_simulator_searches_its_payments_by_reference_newest_first():
+    reiniciar_simulador()
+    simulator = MercadoPagoSimulador()
+    for reference in ("genlab-study-4", "genlab-study-5", "genlab-study-4"):
+        simulator.create_preference(
+            external_reference=reference,
+            title="x",
+            amount=Decimal("600.00"),
+            currency_id="ARS",
+            max_installments=6,
+            back_urls=BACK_URLS,
+        )
+
+    found = simulator.search_payments("genlab-study-4")
+
+    assert [p["id"] for p in found] == ["SIM-000003", "SIM-000001"]
+    assert simulator.search_payments("genlab-study-9") == []
+    reiniciar_simulador()
