@@ -128,12 +128,12 @@ export default function AltaUsuarioPantalla() {
           <div
             role="table"
             aria-label="Usuarios"
-            className="lg:overflow-hidden lg:rounded-card lg:border lg:border-line-soft lg:bg-surface"
+            className="lg:overflow-hidden lg:rounded-card lg:border lg:border-line-soft lg:bg-panel"
           >
             <div role="rowgroup" className="sr-only lg:not-sr-only">
               <div
                 role="row"
-                className="hidden bg-page text-sm text-ink-soft lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)]"
+                className="hidden bg-bg text-sm text-ink-soft lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)]"
               >
                 {columns.map((c) => (
                   <div key={c} role="columnheader" className="px-3 py-2 font-medium">
@@ -155,7 +155,7 @@ export default function AltaUsuarioPantalla() {
                   <div
                     key={u.id}
                     role="row"
-                    className="mb-3 rounded-card border border-line-soft bg-surface p-3 text-sm shadow-card lg:mb-0 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)] lg:items-center lg:rounded-none lg:border-0 lg:border-t lg:p-0 lg:shadow-none"
+                    className="mb-3 rounded-card border border-line-soft bg-panel p-3 text-sm shadow-card lg:mb-0 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)] lg:items-center lg:rounded-none lg:border-0 lg:border-t lg:p-0 lg:shadow-none"
                   >
                     {cells.map((value, i) => (
                       <div
