@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { isDevAuth } from '../lib/session'
 import { initialScreen } from '../roles/pantallas'
 import { useRol } from '../roles/rol-context'
 import { ETIQUETA_ROL, ROLES, type Rol } from '../roles/roles'
@@ -7,7 +8,7 @@ import { ETIQUETA_ROL, ROLES, type Rol } from '../roles/roles'
 export function SelectorDeRol() {
   const { rol, setRol, session } = useRol()
   const navegar = useNavigate()
-  if (!import.meta.env.DEV || session) return null
+  if (!isDevAuth() || session) return null
 
   const cambiar = (nuevo: Rol) => {
     setRol(nuevo)

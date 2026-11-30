@@ -77,6 +77,17 @@ Comandos útiles:
 
 Antes de la primera ejecución, completá en `.env` lo que necesites. Las claves (por ejemplo las de los modelos de IA del chatbot) nunca se suben al repositorio.
 
+### Modo desarrollo sin login (`DEV_AUTH`)
+
+Con `DEV_AUTH=true` el backend acepta el encabezado `X-Dev-Role` en lugar del login y carga datos de demostración. El frontend, en `npm run dev`, lo acompaña con el selector «DEV · rol» y manda esos encabezados. `VITE_DEV_AUTH` controla el lado del frontend y **tiene que coincidir con `DEV_AUTH` del backend**:
+
+| `DEV_AUTH` (backend) | `VITE_DEV_AUTH` (frontend) | Resultado |
+|---|---|---|
+| `true` | sin definir o `true` | Selector de rol, sin login |
+| `false` | `false` | Login real: sin sesión se redirige a `/ingresar` |
+
+Si el backend tiene `DEV_AUTH=false` y el frontend no, las pantallas protegidas se abren sin sesión y la API responde 401. Un build de producción nunca muestra el selector ni manda `X-Dev-*`.
+
 ## Estructura del repositorio
 
 ```
