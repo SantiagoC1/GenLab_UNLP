@@ -19,7 +19,11 @@ function renderizar(ruta: string) {
 }
 
 describe('App', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+    // A local .env.local may set it; these tests start from "unset" unless they say otherwise.
+    vi.stubEnv('VITE_DEV_AUTH', undefined)
+  })
   afterEach(() => vi.unstubAllEnvs())
 
   it('muestra el menú del rol paciente por defecto', () => {
