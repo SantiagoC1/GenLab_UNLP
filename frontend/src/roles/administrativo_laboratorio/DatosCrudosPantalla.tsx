@@ -146,7 +146,7 @@ export default function DatosCrudosPantalla() {
         <div>
           <h1 className="text-2xl font-semibold">Cargar datos crudos de un estudio</h1>
 
-          <p className="mt-2 text-sm text-gray-600">
+          <p className="mt-2 text-sm text-muted">
             Adjuntá los datos recibidos desde Corea a un estudio que se encuentre en viaje a Corea.
           </p>
         </div>
@@ -167,7 +167,7 @@ export default function DatosCrudosPantalla() {
       {error && (
         <p
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+          className="rounded-lg border border-danger-line bg-error-soft p-3 text-sm text-error"
         >
           {error}
         </p>
@@ -176,7 +176,7 @@ export default function DatosCrudosPantalla() {
       {success && (
         <p
           role="status"
-          className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800"
+          className="rounded-lg border border-success-line bg-ok-soft p-3 text-sm text-ok"
         >
           {success}
         </p>
@@ -185,14 +185,14 @@ export default function DatosCrudosPantalla() {
       {isLoading ? (
         <p role="status">Cargando estudios...</p>
       ) : studies.length === 0 ? (
-        <div className="rounded-xl border bg-white p-5">
+        <div className="rounded-xl border bg-panel p-5">
           <p className="font-medium">No hay estudios pendientes de carga.</p>
-          <p className="mt-2 text-sm text-gray-600">
+          <p className="mt-2 text-sm text-muted">
             Los estudios aparecerán aquí cuando FedEx haya confirmado el retiro de sus lotes.
           </p>
         </div>
       ) : (
-        <div className="max-w-2xl space-y-5 rounded-xl border bg-white p-6">
+        <div className="max-w-2xl space-y-5 rounded-xl border bg-panel p-6">
           <div>
             <label htmlFor="raw-data-study" className="block text-sm font-medium">
               Estudio
@@ -231,7 +231,7 @@ export default function DatosCrudosPantalla() {
 
           {selectedStudy && (
             <>
-              <div className="space-y-2 rounded-lg bg-gray-50 p-4 text-sm">
+              <div className="space-y-2 rounded-lg bg-panel-2 p-4 text-sm">
                 <p>
                   <strong>Estudio:</strong> #{selectedStudy.id}
                 </p>
@@ -243,7 +243,7 @@ export default function DatosCrudosPantalla() {
                 </p>
 
                 {selectedStudy.pompe_urgent && (
-                  <p className="font-semibold text-red-700">Prioridad Pompe urgente</p>
+                  <p className="font-semibold text-error">Prioridad Pompe urgente</p>
                 )}
               </div>
 
@@ -260,7 +260,7 @@ export default function DatosCrudosPantalla() {
                   className="mt-2 block w-full rounded-lg border p-3 text-sm"
                 />
 
-                <p className="mt-2 text-xs text-gray-500">
+                <p className="mt-2 text-xs text-muted">
                   Seleccioná el archivo recibido desde Corea correspondiente a este estudio.
                 </p>
               </div>
@@ -280,7 +280,7 @@ export default function DatosCrudosPantalla() {
                 type="button"
                 disabled={!selectedFile || selectedFile.size === 0 || isUploading}
                 onClick={openConfirmation}
-                className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg bg-brand px-5 py-3 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Cargar datos crudos
               </button>
@@ -290,23 +290,23 @@ export default function DatosCrudosPantalla() {
       )}
 
       {isModalOpen && selectedStudy && selectedFile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="raw-data-dialog-title"
-            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+            className="w-full max-w-md rounded-xl bg-panel p-6 shadow-xl"
           >
             <h2 id="raw-data-dialog-title" className="text-xl font-semibold">
               Confirmar carga de datos crudos
             </h2>
 
-            <p className="mt-4 text-sm text-gray-600">
+            <p className="mt-4 text-sm text-muted">
               ¿Confirmás que el archivo <strong>{selectedFile.name}</strong> corresponde al estudio{' '}
               <strong>#{selectedStudy.id}</strong>?
             </p>
 
-            <p className="mt-3 text-sm text-gray-600">
+            <p className="mt-3 text-sm text-muted">
               Al confirmar, el estudio pasará a «En el área de bioinformática».
             </p>
 
@@ -324,7 +324,7 @@ export default function DatosCrudosPantalla() {
                 type="button"
                 disabled={isUploading}
                 onClick={() => void handleUpload()}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+                className="rounded-lg bg-brand px-4 py-2 text-sm text-white disabled:opacity-50"
               >
                 {isUploading ? 'Cargando...' : 'Confirmar carga'}
               </button>

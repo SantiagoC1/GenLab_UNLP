@@ -25,14 +25,14 @@ function formatDateTime(value: string): string {
 
 function getStatusClasses(state: string): string {
   if (state === 'Autorizado') {
-    return 'bg-green-100 text-green-800'
+    return 'bg-ok-soft text-ok'
   }
 
   if (state === 'Cerrado') {
-    return 'bg-amber-100 text-amber-800'
+    return 'bg-warn-soft text-warn'
   }
 
-  return 'bg-gray-100 text-gray-700'
+  return 'bg-panel-2 text-ink'
 }
 
 export default function LotesPantalla() {
@@ -72,7 +72,7 @@ export default function LotesPantalla() {
         <div>
           <h1 className="text-2xl font-semibold">Lotes de estudios</h1>
 
-          <p className="mt-1 text-sm text-gray-500">
+          <p className="mt-1 text-sm text-muted">
             Consultá el estado de los lotes y sus autorizaciones del Ministerio de Salud.
           </p>
         </div>
@@ -85,7 +85,7 @@ export default function LotesPantalla() {
             void loadBatches()
           }}
           disabled={isLoading}
-          className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+          className="rounded-lg border border-line px-4 py-2 text-sm font-medium hover:bg-panel-2 disabled:opacity-50"
         >
           Actualizar
         </button>
@@ -94,30 +94,30 @@ export default function LotesPantalla() {
       {isLoading && <p role="status">Cargando lotes...</p>}
 
       {error && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-error">
           {error}
         </p>
       )}
 
       {!isLoading && !error && batches.length === 0 && (
-        <div className="rounded-lg border bg-white p-6">
-          <p className="text-gray-600">Todavía no se registraron lotes de estudios.</p>
+        <div className="rounded-lg border bg-panel p-6">
+          <p className="text-muted">Todavía no se registraron lotes de estudios.</p>
         </div>
       )}
 
       {!isLoading && batches.length > 0 && (
         <div className="grid gap-4">
           {batches.map((batch) => (
-            <article key={batch.id} className="rounded-xl border bg-white p-5 shadow-sm">
+            <article key={batch.id} className="rounded-xl border bg-panel p-5 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-semibold">Lote #{batch.id}</h2>
                   {batch.is_urgent && (
-                    <span className="mt-2 inline-flex rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-800">
+                    <span className="mt-2 inline-flex rounded-full bg-error-soft px-3 py-1 text-xs font-semibold text-error">
                       Pompe urgente
                     </span>
                   )}
-                  <p className="mt-1 text-sm text-gray-600">{batch.study_count} de 10 estudios</p>
+                  <p className="mt-1 text-sm text-muted">{batch.study_count} de 10 estudios</p>
                 </div>
 
                 <span
@@ -127,9 +127,9 @@ export default function LotesPantalla() {
                 </span>
               </div>
 
-              <div className="mt-4 space-y-2 text-sm text-gray-600">
+              <div className="mt-4 space-y-2 text-sm text-muted">
                 {batch.is_urgent && (
-                  <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                  <p className="rounded-lg border border-danger-line bg-error-soft p-3 text-sm text-error">
                     Este lote se cerró anticipadamente porque contiene un estudio con prioridad
                     Pompe urgente. Requiere el permiso del Ministerio de Salud y atención
                     prioritaria para programar su retiro.
@@ -147,20 +147,20 @@ export default function LotesPantalla() {
                 )}
 
                 {batch.state === 'Cerrado' && (
-                  <p className="text-amber-700">
+                  <p className="text-warn">
                     El lote está cerrado, pero todavía no cuenta con un permiso del Ministerio.
                   </p>
                 )}
 
                 {batch.state === 'Autorizado' && (
-                  <p className="text-green-700">
+                  <p className="text-ok">
                     El Ministerio devolvió un permiso simulado. El lote cumple la condición de
                     autorización para programar su retiro.
                   </p>
                 )}
 
                 {batch.authorization_error && (
-                  <p role="alert" className="text-red-700">
+                  <p role="alert" className="text-error">
                     {batch.authorization_error}
                   </p>
                 )}
@@ -172,7 +172,7 @@ export default function LotesPantalla() {
                     <a
                       href={`${API_URL}/logistics/batches/${batch.id}/csv`}
                       download
-                      className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                      className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-ink hover:bg-panel-2"
                     >
                       Descargar CSV
                     </a>
@@ -182,7 +182,7 @@ export default function LotesPantalla() {
                     <a
                       href={`${API_URL}/logistics/batches/${batch.id}/permit`}
                       download
-                      className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                      className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-strong"
                     >
                       Descargar permiso PDF
                     </a>
