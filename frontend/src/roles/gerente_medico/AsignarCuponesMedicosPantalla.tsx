@@ -142,7 +142,7 @@ export default function AsignarCuponesMedicosPantalla() {
           <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {sinAsignar.map((c) => (
               <li key={c.codigo}>
-                <label className="flex items-center gap-2 rounded-lg border border-hair p-3 text-sm">
+                <label className="flex items-center gap-2 rounded-card border border-hair bg-panel shadow-card p-3 text-sm">
                   <input
                     type="checkbox"
                     checked={elegidos.includes(c.codigo)}
