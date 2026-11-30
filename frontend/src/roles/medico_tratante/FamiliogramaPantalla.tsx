@@ -20,6 +20,7 @@ import {
 import { isValidDni, usePatientByDni, type Patient } from '../../lib/patients'
 import { usePathologies } from '../../lib/pathologies'
 import type { Errors } from '../../lib/validation'
+import { PageHeader } from '../../components/PageHeader'
 
 /**
  * Carga de familiares y familiograma del paciente. El médico busca al paciente por DNI (o llega
@@ -52,7 +53,7 @@ export default function FamiliogramaPantalla() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Familiograma del paciente</h1>
+      <PageHeader title="Familiograma del paciente" />
 
       <form onSubmit={search} className="flex flex-wrap items-end gap-3" noValidate>
         <div className="w-full sm:w-64">
@@ -157,7 +158,7 @@ function RelativesEditor({ patient, initial }: EditorProps) {
           ref={errorSummary}
           tabIndex={-1}
           role="alert"
-          className="rounded-control border border-danger-line bg-danger-soft px-3 py-2 text-sm text-error"
+          className="rounded-control border border-danger-line bg-error-soft px-3 py-2 text-sm text-error"
         >
           {errorCount === 1
             ? 'Hay 1 familiar para corregir.'

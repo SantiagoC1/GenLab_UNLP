@@ -15,6 +15,8 @@ import {
   type CreatedStudy,
   type StudyGene,
 } from '../../lib/studies'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 /**
  * Alta del estudio: el médico busca al paciente, elige las patologías, revisa los genes que
@@ -93,7 +95,7 @@ export default function AltaEstudioPantalla() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Dar de alta el estudio</h1>
+      <PageHeader title="Dar de alta el estudio" />
 
       <form onSubmit={search} className="flex flex-wrap items-end gap-3" noValidate>
         <div className="w-full sm:w-64">
@@ -140,7 +142,7 @@ export default function AltaEstudioPantalla() {
             <legend className="text-sm font-medium text-ink">
               Diagnóstico presuntivo (patologías lisosomales)
             </legend>
-            {pathologies.isPending && <p className="text-sm text-muted">Cargando…</p>}
+            {pathologies.isPending && <LoadingRows rows={3} label="Cargando…" />}
             {pathologies.isError && (
               <p className="text-sm text-error">{errorMessage(pathologies.error)}</p>
             )}

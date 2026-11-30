@@ -25,6 +25,8 @@ import {
 } from '../../lib/patients'
 import { usePathologies } from '../../lib/pathologies'
 import type { Errors } from '../../lib/validation'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 /**
  * Busca al paciente por DNI y, si no existe, lo da de alta. Cada error se asocia a su campo con
@@ -97,7 +99,7 @@ export default function AltaPacientePantalla() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Dar de alta al paciente</h1>
+      <PageHeader title="Dar de alta al paciente" />
 
       <form onSubmit={search} className="flex flex-wrap items-end gap-3" noValidate>
         <div className="w-full sm:w-64">
@@ -272,7 +274,7 @@ export default function AltaPacientePantalla() {
             <legend className="text-sm font-medium text-ink">
               Diagnóstico presuntivo (patologías lisosomales)
             </legend>
-            {pathologies.isPending && <p className="text-sm text-muted">Cargando…</p>}
+            {pathologies.isPending && <LoadingRows rows={3} label="Cargando…" />}
             {pathologies.isError && (
               <p className="text-sm text-error">{errorMessage(pathologies.error)}</p>
             )}

@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react'
 import { api, ApiError, json } from '../../lib/api'
 import { useSearchParams } from 'react-router-dom'
 import { useMockActor } from '../../lib/mockIdentity'
+import { FIELD_CLASS } from '../../components/TextField'
+import { TD_CLASS, TH_CLASS } from '../../components/Table'
+import { Alert } from '../../components/Alert'
+import { Button } from '../../components/Button'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 type ResultSummary = {
   study_id: number
@@ -302,15 +308,14 @@ export default function ResultadoPantalla() {
   }
 
   return (
-    <section className="space-y-6 p-6">
-      <header>
-        <h1 className="text-2xl font-semibold">Resultado del estudio</h1>
-        <p className="mt-2 text-sm text-muted">
-          Escenarios 37 y 39 · M8-RF6 y M8-RF8. Consultá resultados y solicitá un reanálisis.
-        </p>
-      </header>
+    <section className="space-y-6">
+      <PageHeader
+        title="Resultado del estudio"
+        reference="Escenarios 37 y 39 · M8-RF6 y M8-RF8"
+        description="Consultá resultados y solicitá un reanálisis."
+      />
 
-      <div className="max-w-md rounded-xl border bg-panel p-4">
+      <div className="max-w-md rounded-card border border-hair bg-panel shadow-card p-4">
         <label htmlFor="result-doctor" className="block text-sm font-medium">
           Médico tratante de prueba
         </label>
@@ -319,7 +324,7 @@ export default function ResultadoPantalla() {
           value={doctorId}
           disabled={busy}
           onChange={(event) => setDoctorId(event.target.value)}
-          className="mt-2 w-full rounded-lg border p-3"
+          className={FIELD_CLASS}
         >
           {DOCTORS.map((doctor) => (
             <option key={doctor.id} value={doctor.id}>
@@ -329,25 +334,14 @@ export default function ResultadoPantalla() {
         </select>
       </div>
 
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-danger-line bg-error-soft p-3 text-error"
-        >
-          {error}
-        </p>
-      )}
+      {error && <Alert kind="error">{error}</Alert>}
 
-      {success && (
-        <p role="status" className="rounded-lg border border-success-line bg-ok-soft p-3 text-ok">
-          {success}
-        </p>
-      )}
+      {success && <Alert kind="success">{success}</Alert>}
 
-      <div className="rounded-xl border bg-panel p-5">
+      <div className="rounded-card border border-hair bg-panel shadow-card p-5">
         <h2 className="mb-4 text-lg font-semibold">Resultados disponibles</h2>
 
-        {loading && <p>Cargando...</p>}
+        {loading && <LoadingRows rows={3} label="Cargando..." />}
 
         {!loading && results.length === 0 && !error && (
           <p className="text-sm text-muted">No hay resultados disponibles para este médico.</p>
@@ -357,7 +351,7 @@ export default function ResultadoPantalla() {
           {results.map((result) => (
             <div
               key={result.study_id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-panel-2 p-3"
             >
               <div>
                 <p className="font-medium">Estudio #{result.study_id}</p>
@@ -368,14 +362,14 @@ export default function ResultadoPantalla() {
                 </p>
               </div>
 
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+
                 disabled={busy || loading}
                 onClick={() => void viewResult(result.study_id)}
-                className="rounded-lg border px-4 py-2 disabled:opacity-50"
               >
                 Ver resultado
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -383,7 +377,7 @@ export default function ResultadoPantalla() {
 
       {selected && (
         <>
-          <div className="space-y-4 rounded-xl border bg-panel p-5">
+          <div className="space-y-4 rounded-card border border-hair bg-panel shadow-card p-5">
             <h2 className="text-lg font-semibold">
               Resultado original del estudio #{selected.study_id}
             </h2>
@@ -403,17 +397,17 @@ export default function ResultadoPantalla() {
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b">
-                      <th className="p-3">Gen</th>
-                      <th className="p-3">Variante</th>
-                      <th className="p-3">Clasificación</th>
+                      <th className={TH_CLASS}>Gen</th>
+                      <th className={TH_CLASS}>Variante</th>
+                      <th className={TH_CLASS}>Clasificación</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(selected.variants ?? []).map((variant) => (
                       <tr key={`${variant.gene}:${variant.variant}`} className="border-b">
-                        <td className="p-3">{variant.gene}</td>
-                        <td className="p-3">{variant.variant}</td>
-                        <td className="p-3">{variant.classification}</td>
+                        <td className={TD_CLASS}>{variant.gene}</td>
+                        <td className={TD_CLASS}>{variant.variant}</td>
+                        <td className={TD_CLASS}>{variant.classification}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -421,16 +415,12 @@ export default function ResultadoPantalla() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => void downloadPdf(selected.study_id)}
-              className="rounded-lg bg-brand px-4 py-2 text-white"
-            >
+            <Button onClick={() => void downloadPdf(selected.study_id)}>
               Descargar PDF original
-            </button>
+            </Button>
           </div>
 
-          <div className="space-y-4 rounded-xl border bg-panel p-5">
+          <div className="space-y-4 rounded-card border border-hair bg-panel shadow-card p-5">
             <h2 className="text-lg font-semibold">Solicitar reanálisis</h2>
 
             <p className="text-sm text-muted">
@@ -439,7 +429,7 @@ export default function ResultadoPantalla() {
             </p>
 
             {request ? (
-              <div className="space-y-2 rounded-lg border p-4">
+              <div className="space-y-2 rounded-control bg-panel-2 p-4">
                 <p className="font-medium">Solicitud #{request.id} registrada</p>
                 <p className="text-sm">
                   <strong>Patología:</strong> {request.pathology}
@@ -471,7 +461,7 @@ export default function ResultadoPantalla() {
                       setPreview(null)
                       setSuccess('')
                     }}
-                    className="mt-2 w-full rounded-lg border p-3"
+                    className={FIELD_CLASS}
                   >
                     <option value="">Seleccionar patología</option>
                     {pathologies.map((item) => (
@@ -482,17 +472,17 @@ export default function ResultadoPantalla() {
                   </select>
                 </div>
 
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+
                   disabled={!pathology || busy}
                   onClick={() => void previewReanalysis()}
-                  className="rounded-lg border px-4 py-2 disabled:opacity-50"
                 >
                   Consultar genes
-                </button>
+                </Button>
 
                 {preview && (
-                  <div className="space-y-3 rounded-lg border p-4">
+                  <div className="space-y-3 rounded-control bg-panel-2 p-4">
                     <p className="text-sm">
                       <strong>Genes de la nueva patología:</strong>{' '}
                       {preview.candidate_genes.join(', ')}
@@ -525,14 +515,12 @@ export default function ResultadoPantalla() {
                       </p>
                     )}
 
-                    <button
-                      type="button"
+                    <Button
                       disabled={!preview.can_request || busy}
                       onClick={() => void submitReanalysis()}
-                      className="rounded-lg bg-brand px-4 py-2 text-white disabled:opacity-50"
                     >
                       Confirmar solicitud de reanálisis
-                    </button>
+                    </Button>
                   </div>
                 )}
               </>
