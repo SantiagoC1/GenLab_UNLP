@@ -10,8 +10,9 @@ from app.modules.presupuesto_pago.repositorio import obtener_repositorio
 from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
 from app.modules.turnos import reglas
 from app.modules.turnos.reglas import ARG
-from app.modules.turnos.repositorio import CANCELADO, RepositorioTurnosEnMemoria
+from app.modules.turnos.repositorio import CANCELADO
 from app.modules.turnos.repositorio import obtener_repositorio as obtener_repositorio_turnos
+from app.modules.turnos.repositorio_memoria import RepositorioTurnosEnMemoria
 from tests.fakes import AvisosEspia
 
 LUCIA = "lucia.fernandez@example.com"

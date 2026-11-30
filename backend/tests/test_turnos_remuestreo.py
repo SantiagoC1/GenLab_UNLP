@@ -11,8 +11,8 @@ from app.modules.presupuesto_pago.repositorio import obtener_repositorio
 from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
 from app.modules.turnos import reglas
 from app.modules.turnos.reglas import ARG, MOTIVO_ADN, MOTIVO_CALIDAD, MOTIVOS_REMUESTREO
-from app.modules.turnos.repositorio import RepositorioTurnosEnMemoria
 from app.modules.turnos.repositorio import obtener_repositorio as obtener_repositorio_turnos
+from app.modules.turnos.repositorio_memoria import RepositorioTurnosEnMemoria
 from app.modules.turnos.schemas import RemuestreoAdministrativoEntrada
 from app.modules.turnos.servicio import (
     CAUSAS_DE_REMUESTREO,

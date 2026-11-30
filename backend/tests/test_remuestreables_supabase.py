@@ -1,7 +1,7 @@
 """Asking for a resampling, end to end on the database repositories (the fake Supabase client).
 
-No repository is overridden, except the appointments (not persisted yet): the studies, the
-resamplings and the history of the states go through the real wiring.
+No repository is overridden: the studies, the appointments, the resamplings and the history of
+the states go through the real wiring.
 """
 
 import pytest
@@ -10,8 +10,6 @@ from app.core.enums import Rol
 from app.integrations.avisos import obtener_avisos
 from app.main import app
 from app.modules.turnos import remuestreos as modulo_remuestreos
-from app.modules.turnos.repositorio import RepositorioTurnosEnMemoria
-from app.modules.turnos.repositorio import obtener_repositorio as obtener_repositorio_turnos
 from tests.fake_supabase import FakeSupabase
 from tests.fakes import AvisosEspia
 
@@ -72,7 +70,6 @@ def db(monkeypatch):
     # The repository of the resamplings is created once: every test needs one on its own client.
     monkeypatch.setattr(modulo_remuestreos, "_supabase", None)
     app.dependency_overrides.pop(modulo_remuestreos.obtener_repositorio, None)
-    app.dependency_overrides[obtener_repositorio_turnos] = lambda: RepositorioTurnosEnMemoria()
     return fake
 
 
