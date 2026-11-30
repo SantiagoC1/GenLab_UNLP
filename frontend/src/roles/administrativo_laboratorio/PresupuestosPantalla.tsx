@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../../lib/api'
 import { Alert } from '../../components/Alert'
+import { useToast } from '../../components/toast-context'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
 import { Button } from '../../components/Button'
@@ -25,6 +26,7 @@ const RAIZ = '/presupuesto_pago'
 
 export default function PresupuestosPantalla() {
   const queryClient = useQueryClient()
+  const { notify } = useToast()
   const [seleccionado, setSeleccionado] = useState<number | null>(null)
 
   const bandeja = useQuery({
@@ -41,6 +43,7 @@ export default function PresupuestosPantalla() {
   const emitir = useMutation({
     mutationFn: (id: number) => api(`${RAIZ}/estudios/${id}/presupuesto`, { method: 'POST' }),
     onSuccess: () => {
+      notify('Presupuesto emitido. El paciente recibió un aviso.')
       setSeleccionado(null)
       return queryClient.invalidateQueries({ queryKey: ['presupuestos'] })
     },
@@ -50,11 +53,6 @@ export default function PresupuestosPantalla() {
     <section>
       <PageHeader title="Emitir el presupuesto" reference="Escenario 11 · M4-RF1" />
 
-      {emitir.isSuccess && (
-        <Alert kind="success" className="mt-4">
-          Presupuesto emitido. El paciente recibió un aviso.
-        </Alert>
-      )}
       {emitir.isError && (
         <Alert kind="error" className="mt-4">
           {emitir.error.message}

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { FIELD_CLASS } from '../../components/TextField'
 import { api, json } from '../../lib/api'
@@ -82,7 +83,11 @@ export default function AutorizacionesPantalla() {
         <div>
           <h2 className="font-medium text-ink">Autorizaciones pendientes</h2>
           {bandeja.isPending && <LoadingRows rows={3} label="Cargando…" />}
-          {bandeja.isError && <Alert kind="error">{bandeja.error.message}</Alert>}
+          {bandeja.isError && (
+            <ErrorState onRetry={() => void bandeja.refetch()} retrying={bandeja.isFetching}>
+              {bandeja.error.message}
+            </ErrorState>
+          )}
           {bandeja.data?.length === 0 && (
             <p className="mt-2 text-sm text-muted">No hay autorizaciones pendientes.</p>
           )}
