@@ -9,6 +9,8 @@ import { api, json } from '../../lib/api'
 import type { Cupon } from '../../lib/cupones'
 import { downloadFile } from '../../lib/download'
 import { MIS_ESTUDIOS_KEY, useMisEstudios } from '../../lib/presupuesto'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 interface Pago {
   estudio_id: number
@@ -100,11 +102,10 @@ export default function PagoPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Pagar el estudio</h1>
-      <p className="mt-1 text-sm text-muted">Escenarios 13 y 14 · M4-RF5, RF6</p>
+      <PageHeader title="Pagar el estudio" reference="Escenarios 13 y 14 · M4-RF5, RF6" />
 
       <div className="mt-4 space-y-3">
-        {estudios.isPending && <p className="text-sm text-muted">Cargando…</p>}
+        {estudios.isPending && <LoadingRows rows={3} label="Cargando…" />}
         {estudios.isError && <Alert kind="error">{estudios.error.message}</Alert>}
         {pagar.isError && <Alert kind="error">{pagar.error.message}</Alert>}
         {pagar.isSuccess && (
@@ -157,7 +158,7 @@ export default function PagoPantalla() {
             <p>Incluye la extracción y el turno.</p>
           </div>
 
-          <fieldset className="space-y-3 rounded-lg border border-hair p-3">
+          <fieldset className="space-y-3 rounded-card border border-hair bg-panel shadow-card p-3">
             <legend className="px-1 text-sm font-medium text-ink">Cupón de descuento</legend>
             <form
               className="flex items-end gap-2"
@@ -251,7 +252,10 @@ export default function PagoPantalla() {
           <h2 className="font-medium text-ink">Mis cupones de descuento</h2>
           <ul className="mt-2 grid gap-3 sm:grid-cols-2">
             {cupones.data.map((cupon) => (
-              <li key={cupon.codigo} className="flex gap-3 rounded-lg border border-hair p-3">
+              <li
+                key={cupon.codigo}
+                className="flex gap-3 rounded-card border border-hair bg-panel shadow-card p-3"
+              >
                 {cupon.qr && (
                   <img src={cupon.qr} alt={`QR del cupón ${cupon.codigo}`} className="h-16 w-16" />
                 )}

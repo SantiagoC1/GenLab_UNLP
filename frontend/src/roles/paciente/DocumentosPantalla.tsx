@@ -2,10 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { api } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
 import { MIS_TURNOS_KEY, formatearFechaHora, type Turno } from '../../lib/turnos'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 export default function DocumentosPantalla() {
   const [error, setError] = useState<string | null>(null)
@@ -24,14 +27,18 @@ export default function DocumentosPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl">
-        Orden de extracción y consentimiento informado
-      </h1>
-      <p className="mt-1 text-sm text-muted">Escenario 21 · M6-RF6</p>
+      <PageHeader
+        title="Orden de extracción y consentimiento informado"
+        reference="Escenario 21 · M6-RF6"
+      />
 
       <div className="mt-4 space-y-3">
-        {turnos.isPending && <p className="text-sm text-muted">Cargando…</p>}
-        {turnos.isError && <Alert kind="error">{turnos.error.message}</Alert>}
+        {turnos.isPending && <LoadingRows rows={3} label="Cargando…" />}
+        {turnos.isError && (
+          <ErrorState onRetry={() => void turnos.refetch()} retrying={turnos.isFetching}>
+            {turnos.error.message}
+          </ErrorState>
+        )}
         {error && <Alert kind="error">{error}</Alert>}
       </div>
 
@@ -46,7 +53,10 @@ export default function DocumentosPantalla() {
 
       <ul className="mt-6 space-y-4">
         {vigentes.map((turno) => (
-          <li key={turno.id} className="max-w-xl rounded-lg border border-hair p-4 text-sm">
+          <li
+            key={turno.id}
+            className="max-w-xl rounded-card border border-hair bg-panel shadow-card p-4 text-sm"
+          >
             <p className="font-medium text-ink">Estudio {turno.estudio_id}</p>
             <p>{formatearFechaHora(turno.inicio)}</p>
             <p className="text-muted">

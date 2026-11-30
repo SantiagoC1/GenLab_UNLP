@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { MapaLaboratorios } from '../../components/MapaLaboratorios'
 import { SelectField } from '../../components/SelectField'
@@ -19,6 +20,8 @@ import {
   type Laboratorio,
   type Turno,
 } from '../../lib/turnos'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 interface TurnosLibres {
   laboratorio_id: number
@@ -90,12 +93,22 @@ export default function TurnoPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Sacar turno de extracción</h1>
-      <p className="mt-1 text-sm text-muted">Escenario 20 · M6-RF1 a RF5</p>
+      <PageHeader title="Sacar turno de extracción" reference="Escenario 20 · M6-RF1 a RF5" />
 
       <div className="mt-4 space-y-3">
-        {habilitados.isError && <Alert kind="error">{habilitados.error.message}</Alert>}
-        {laboratorios.isError && <Alert kind="error">{laboratorios.error.message}</Alert>}
+        {habilitados.isError && (
+          <ErrorState onRetry={() => void habilitados.refetch()} retrying={habilitados.isFetching}>
+            {habilitados.error.message}
+          </ErrorState>
+        )}
+        {laboratorios.isError && (
+          <ErrorState
+            onRetry={() => void laboratorios.refetch()}
+            retrying={laboratorios.isFetching}
+          >
+            {laboratorios.error.message}
+          </ErrorState>
+        )}
         {reservar.isError && <Alert kind="error">{reservar.error.message}</Alert>}
         {reservar.isSuccess && (
           <Alert kind="success">
@@ -164,7 +177,7 @@ export default function TurnoPantalla() {
           <div className="space-y-4">
             <div>
               <h2 className="font-medium text-ink">Laboratorios de extracción</h2>
-              {laboratorios.isPending && <p className="mt-2 text-sm text-muted">Cargando…</p>}
+              {laboratorios.isPending && <LoadingRows rows={3} label="Cargando…" />}
               <ul className="mt-2 max-h-64 divide-y divide-hair overflow-y-auto rounded-lg border border-hair">
                 {visibles.map((lab) => (
                   <li key={lab.id}>
@@ -203,20 +216,19 @@ export default function TurnoPantalla() {
                     }}
                   />
                 </div>
-                {libres.isPending && <p className="text-sm text-muted">Cargando turnos…</p>}
-                {libres.isError && <Alert kind="error">{libres.error.message}</Alert>}
+                {libres.isPending && <LoadingRows rows={3} label="Cargando turnos…" />}
+                {libres.isError && (
+                  <ErrorState onRetry={() => void libres.refetch()} retrying={libres.isFetching}>
+                    {libres.error.message}
+                  </ErrorState>
+                )}
                 {libres.data?.motivo && <p className="text-sm text-muted">{libres.data.motivo}</p>}
                 <ul className="flex flex-wrap gap-2">
                   {libres.data?.turnos.map((turno) => (
                     <li key={turno}>
-                      <button
-                        type="button"
-                        aria-pressed={inicio === turno}
-                        onClick={() => setInicio(turno)}
-                        className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-panel-2 aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-white"
-                      >
+                      <Button aria-pressed={inicio === turno} onClick={() => setInicio(turno)}>
                         {formatearHora(turno)}
-                      </button>
+                      </Button>
                     </li>
                   ))}
                 </ul>

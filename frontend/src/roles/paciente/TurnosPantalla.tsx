@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { api } from '../../lib/api'
 import {
@@ -13,6 +14,8 @@ import {
   type Habilitado,
   type Turno,
 } from '../../lib/turnos'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 interface Cancelacion {
   turno: Turno
@@ -49,12 +52,15 @@ export default function TurnosPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Mis turnos</h1>
-      <p className="mt-1 text-sm text-muted">Escenarios 22 y 23 · M6-RF7, RF8</p>
+      <PageHeader title="Mis turnos" reference="Escenarios 22 y 23 · M6-RF7, RF8" />
 
       <div className="mt-4 space-y-3">
-        {turnos.isPending && <p className="text-sm text-muted">Cargando…</p>}
-        {turnos.isError && <Alert kind="error">{turnos.error.message}</Alert>}
+        {turnos.isPending && <LoadingRows rows={3} label="Cargando…" />}
+        {turnos.isError && (
+          <ErrorState onRetry={() => void turnos.refetch()} retrying={turnos.isFetching}>
+            {turnos.error.message}
+          </ErrorState>
+        )}
         {cancelar.isError && <Alert kind="error">{cancelar.error.message}</Alert>}
         {cancelar.isSuccess && (
           <Alert kind="success">
@@ -102,7 +108,10 @@ export default function TurnosPantalla() {
 
       <ul className="mt-6 space-y-4">
         {turnos.data?.map((turno) => (
-          <li key={turno.id} className="max-w-xl rounded-lg border border-hair p-4 text-sm">
+          <li
+            key={turno.id}
+            className="max-w-xl rounded-card border border-hair bg-panel shadow-card p-4 text-sm"
+          >
             <div className="flex justify-between gap-4">
               <p className="font-medium text-ink">Estudio {turno.estudio_id}</p>
               <span className="rounded bg-panel-2 px-2 py-0.5 text-ink">{turno.estado}</span>

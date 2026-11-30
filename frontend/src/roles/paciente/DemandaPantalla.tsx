@@ -5,6 +5,8 @@ import { Button } from '../../components/Button'
 import { SelectField } from '../../components/SelectField'
 import { api } from '../../lib/api'
 import { MIS_ESTUDIOS_KEY, useMisEstudios } from '../../lib/presupuesto'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 interface DemandaEnviada {
   estudio_id: number
@@ -45,13 +47,13 @@ export default function DemandaPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl">
-        Solicitar la reautorización con una demanda
-      </h1>
-      <p className="mt-1 text-sm text-muted">Escenario 19 · M4-RF8</p>
+      <PageHeader
+        title="Solicitar la reautorización con una demanda"
+        reference="Escenario 19 · M4-RF8"
+      />
 
       <div className="mt-4 space-y-3">
-        {estudios.isPending && <p className="text-sm text-muted">Cargando…</p>}
+        {estudios.isPending && <LoadingRows rows={3} label="Cargando…" />}
         {estudios.isError && <Alert kind="error">{estudios.error.message}</Alert>}
         {enviar.isError && <Alert kind="error">{enviar.error.message}</Alert>}
         {enviar.isSuccess && (
@@ -84,7 +86,7 @@ export default function DemandaPantalla() {
               ))}
             </SelectField>
           )}
-          <div className="rounded-lg border border-hair p-4">
+          <div className="rounded-card border border-hair bg-panel shadow-card p-4">
             <p>
               La obra social <strong>{cobertura.obra_social}</strong> rechazó el estudio{' '}
               {estudio.id}.
