@@ -57,10 +57,10 @@ export default function AsignarCuponPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
+      <h1 className="text-xl font-semibold text-ink sm:text-2xl">
         Asignar un cupón de descuento al paciente
       </h1>
-      <p className="mt-1 text-sm text-slate-500">Escenario 17 · M5-RF3, RF4</p>
+      <p className="mt-1 text-sm text-muted">Escenario 17 · M5-RF3, RF4</p>
 
       <div className="mt-4 space-y-3">
         {misCupones.isError && <Alert kind="error">{misCupones.error.message}</Alert>}
@@ -75,11 +75,11 @@ export default function AsignarCuponPantalla() {
         )}
       </div>
 
-      <p className="mt-4 text-sm text-slate-700">
+      <p className="mt-4 text-sm text-ink">
         Cupones disponibles: <strong>{misCupones.data?.cantidad ?? '…'}</strong>
       </p>
       {sinCupones && (
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-muted">
           No tenés cupones disponibles. El gerente médico te puede asignar más.
         </p>
       )}

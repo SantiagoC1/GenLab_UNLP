@@ -93,7 +93,7 @@ export default function AltaEstudioPantalla() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">Dar de alta el estudio</h1>
+      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Dar de alta el estudio</h1>
 
       <form onSubmit={search} className="flex flex-wrap items-end gap-3" noValidate>
         <div className="w-full sm:w-64">
@@ -132,17 +132,17 @@ export default function AltaEstudioPantalla() {
 
       {patient && !created && (
         <form onSubmit={submit} noValidate className="space-y-4">
-          <p className="text-sm text-slate-800">
+          <p className="text-sm text-ink">
             Paciente: {patient.first_name} {patient.last_name} (DNI {patient.dni})
           </p>
 
           <fieldset>
-            <legend className="text-sm font-medium text-slate-800">
+            <legend className="text-sm font-medium text-ink">
               Diagnóstico presuntivo (patologías lisosomales)
             </legend>
-            {pathologies.isPending && <p className="text-sm text-slate-600">Cargando…</p>}
+            {pathologies.isPending && <p className="text-sm text-muted">Cargando…</p>}
             {pathologies.isError && (
-              <p className="text-sm text-red-700">{errorMessage(pathologies.error)}</p>
+              <p className="text-sm text-error">{errorMessage(pathologies.error)}</p>
             )}
             <div className="mt-1 flex flex-wrap gap-4">
               {pathologies.data?.map((pathology) => (
@@ -168,18 +168,18 @@ export default function AltaEstudioPantalla() {
           </label>
 
           <div aria-live="polite" className="space-y-2">
-            <h2 className="text-sm font-medium text-slate-800">Genes a analizar</h2>
+            <h2 className="text-sm font-medium text-ink">Genes a analizar</h2>
             {pathologyIds.length === 0 && (
-              <p className="text-sm text-slate-600">Elegí al menos una patología.</p>
+              <p className="text-sm text-muted">Elegí al menos una patología.</p>
             )}
-            {genesQuery.isFetching && <p className="text-sm text-slate-600">Buscando los genes…</p>}
+            {genesQuery.isFetching && <p className="text-sm text-muted">Buscando los genes…</p>}
             {genesQuery.isError && <Alert kind="error">{errorMessage(genesQuery.error)}</Alert>}
             {shownGenes.length > 0 && (
               <ul aria-label="Genes a analizar" className="flex flex-wrap gap-2">
                 {shownGenes.map((item) => (
                   <li
                     key={item.gene}
-                    className="flex items-center gap-2 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+                    className="flex items-center gap-2 rounded-md border border-line bg-panel px-2 py-1 text-sm"
                   >
                     {item.gene} · {ORIGIN_LABELS[item.origin]}
                     {item.origin === 'manual' && (
@@ -189,7 +189,7 @@ export default function AltaEstudioPantalla() {
                         onClick={() =>
                           setManualGenes(manualGenes.filter((gene) => gene !== item.gene))
                         }
-                        className="rounded px-1 text-slate-600 hover:bg-slate-100"
+                        className="rounded px-1 text-muted hover:bg-panel-2"
                       >
                         ×
                       </button>

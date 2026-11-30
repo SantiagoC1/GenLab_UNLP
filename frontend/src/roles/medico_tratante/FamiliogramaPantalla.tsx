@@ -157,7 +157,7 @@ function RelativesEditor({ patient, initial }: EditorProps) {
           ref={errorSummary}
           tabIndex={-1}
           role="alert"
-          className="rounded-control border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger"
+          className="rounded-control border border-danger-line bg-danger-soft px-3 py-2 text-sm text-error"
         >
           {errorCount === 1
             ? 'Hay 1 familiar para corregir.'
@@ -213,7 +213,7 @@ function RelativesEditor({ patient, initial }: EditorProps) {
               </ul>
             </Alert>
           )}
-          <div className="overflow-auto rounded-control border border-line bg-white p-2">
+          <div className="overflow-auto rounded-control border border-line bg-panel p-2">
             <img
               src={`data:image/svg+xml;base64,${tree.data.svg_base64}`}
               alt={`Familiograma de ${patient.first_name} ${patient.last_name}`}

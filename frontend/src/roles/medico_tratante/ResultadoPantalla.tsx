@@ -305,12 +305,12 @@ export default function ResultadoPantalla() {
     <section className="space-y-6 p-6">
       <header>
         <h1 className="text-2xl font-semibold">Resultado del estudio</h1>
-        <p className="mt-2 text-sm text-gray-600">
+        <p className="mt-2 text-sm text-muted">
           Escenarios 37 y 39 · M8-RF6 y M8-RF8. Consultá resultados y solicitá un reanálisis.
         </p>
       </header>
 
-      <div className="max-w-md rounded-xl border bg-white p-4">
+      <div className="max-w-md rounded-xl border bg-panel p-4">
         <label htmlFor="result-doctor" className="block text-sm font-medium">
           Médico tratante de prueba
         </label>
@@ -330,27 +330,27 @@ export default function ResultadoPantalla() {
       </div>
 
       {error && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-800">
+        <p
+          role="alert"
+          className="rounded-lg border border-danger-line bg-error-soft p-3 text-error"
+        >
           {error}
         </p>
       )}
 
       {success && (
-        <p
-          role="status"
-          className="rounded-lg border border-green-200 bg-green-50 p-3 text-green-800"
-        >
+        <p role="status" className="rounded-lg border border-success-line bg-ok-soft p-3 text-ok">
           {success}
         </p>
       )}
 
-      <div className="rounded-xl border bg-white p-5">
+      <div className="rounded-xl border bg-panel p-5">
         <h2 className="mb-4 text-lg font-semibold">Resultados disponibles</h2>
 
         {loading && <p>Cargando...</p>}
 
         {!loading && results.length === 0 && !error && (
-          <p className="text-sm text-gray-600">No hay resultados disponibles para este médico.</p>
+          <p className="text-sm text-muted">No hay resultados disponibles para este médico.</p>
         )}
 
         <div className="space-y-2">
@@ -361,7 +361,7 @@ export default function ResultadoPantalla() {
             >
               <div>
                 <p className="font-medium">Estudio #{result.study_id}</p>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-muted">
                   {result.negative
                     ? 'Sin variantes registradas'
                     : `${result.variant_count} variante(s) registrada(s)`}
@@ -383,7 +383,7 @@ export default function ResultadoPantalla() {
 
       {selected && (
         <>
-          <div className="space-y-4 rounded-xl border bg-white p-5">
+          <div className="space-y-4 rounded-xl border bg-panel p-5">
             <h2 className="text-lg font-semibold">
               Resultado original del estudio #{selected.study_id}
             </h2>
@@ -424,16 +424,16 @@ export default function ResultadoPantalla() {
             <button
               type="button"
               onClick={() => void downloadPdf(selected.study_id)}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-white"
+              className="rounded-lg bg-brand px-4 py-2 text-white"
             >
               Descargar PDF original
             </button>
           </div>
 
-          <div className="space-y-4 rounded-xl border bg-white p-5">
+          <div className="space-y-4 rounded-xl border bg-panel p-5">
             <h2 className="text-lg font-semibold">Solicitar reanálisis</h2>
 
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-muted">
               Seleccioná una nueva patología sospechada. Se reutilizarán los datos crudos originales
               y se excluirán los genes previamente analizados.
             </p>
@@ -514,13 +514,13 @@ export default function ResultadoPantalla() {
                     </p>
 
                     {!preview.pending_genes.length && (
-                      <p className="text-sm text-amber-700">
+                      <p className="text-sm text-warn">
                         No hay genes nuevos. No se puede solicitar este reanálisis.
                       </p>
                     )}
 
                     {preview.has_pending_request && (
-                      <p className="text-sm text-amber-700">
+                      <p className="text-sm text-warn">
                         Ya existe una solicitud para este estudio.
                       </p>
                     )}
@@ -529,7 +529,7 @@ export default function ResultadoPantalla() {
                       type="button"
                       disabled={!preview.can_request || busy}
                       onClick={() => void submitReanalysis()}
-                      className="rounded-lg bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
+                      className="rounded-lg bg-brand px-4 py-2 text-white disabled:opacity-50"
                     >
                       Confirmar solicitud de reanálisis
                     </button>
@@ -538,7 +538,7 @@ export default function ResultadoPantalla() {
               </>
             )}
 
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-muted">
               Simulación de desarrollo. Las asociaciones entre patologías y genes son ficticias y no
               tienen validez clínica.
             </p>
