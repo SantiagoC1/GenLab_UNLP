@@ -4,9 +4,9 @@ from datetime import UTC, datetime
 from app.core.enums import Rol
 from app.core.errors import BusinessRuleError, InvalidIntegration
 from app.documentos import qr as qr_code
-from app.documentos.pdf import Line, build_pdf
 from app.integrations.avisos import AvisosIntegracion
 from app.integrations.cupones import CuponesError, CuponesIntegracion
+from app.modules.cupones.documento import documento_pdf, qr_de
 from app.modules.cupones.repositorio import (
     Cupon,
     Medico,
@@ -26,13 +26,6 @@ from app.modules.cupones.schemas import (
 INTEGRACION = "cupones"
 CANAL_AVISO = "email"
 VIGENTE = "Vigente"
-
-
-def qr_de(codigo: str) -> list[list[bool]] | None:
-    try:
-        return qr_code.encode(codigo)
-    except ValueError:
-        return None
 
 
 class CuponesServicio:
@@ -214,20 +207,3 @@ class CuponesServicio:
             medico=cupon.medico,
             paciente=cupon.paciente,
         )
-
-
-def documento_pdf(cupon: Cupon) -> bytes:
-    return build_pdf(
-        [
-            Line("GenLab - Cupón de descuento", 20),
-            Line(f"Código: {cupon.codigo}", 12, gap=24),
-            Line(f"Descuento: {cupon.descuento}%", 12),
-            Line(f"Estado: {cupon.estado}", 12),
-            Line(
-                "Presentá este cupón al pagar tu estudio: adjuntá este PDF o ingresá el código.",
-                10,
-                gap=16,
-            ),
-        ],
-        qr=qr_de(cupon.codigo),
-    )
