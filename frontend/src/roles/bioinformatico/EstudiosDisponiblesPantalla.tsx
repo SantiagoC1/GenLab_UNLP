@@ -162,30 +162,25 @@ export default function EstudiosDisponiblesPantalla() {
   }
 
   return (
-    <section className="space-y-6 p-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <PageHeader title="Estudios disponibles" />
+    <section className="space-y-6">
+      <PageHeader
+        title="Estudios disponibles"
+        description="Consultá los estudios recibidos desde Corea y seleccioná uno para comenzar su análisis."
+        actions={
+          <Button
+            variant="secondary"
+            disabled={isLoading || isTaking}
+            onClick={() => {
+              setIsLoading(true)
+              void loadStudies(analystId)
+            }}
+          >
+            Actualizar
+          </Button>
+        }
+      />
 
-          <p className="mt-2 text-sm text-muted">
-            Consultá los estudios recibidos desde Corea y seleccioná uno para comenzar su análisis.
-          </p>
-        </div>
-
-        <Button
-          variant="secondary"
-
-          disabled={isLoading || isTaking}
-          onClick={() => {
-            setIsLoading(true)
-            void loadStudies(analystId)
-          }}
-        >
-          Actualizar
-        </Button>
-      </header>
-
-      <div className="max-w-sm rounded-xl border bg-panel p-4">
+      <div className="max-w-sm rounded-card border border-hair bg-panel shadow-card p-4">
         <label htmlFor="analyst-selector" className="block text-sm font-medium">
           Bioinformático de prueba
         </label>
@@ -226,11 +221,11 @@ export default function EstudiosDisponiblesPantalla() {
         {isLoading ? (
           <LoadingRows rows={3} label="Cargando estudios..." />
         ) : studies.length === 0 ? (
-          <div className="rounded-xl border bg-panel p-5">
+          <div className="rounded-card border border-hair bg-panel shadow-card p-5">
             No hay estudios disponibles para tomar.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border bg-panel">
+          <div className="overflow-x-auto rounded-card border border-hair bg-panel shadow-card">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr>
@@ -276,11 +271,11 @@ export default function EstudiosDisponiblesPantalla() {
         <h2 className="text-lg font-semibold">Mis estudios asignados</h2>
 
         {assignedStudies.length === 0 ? (
-          <div className="rounded-xl border bg-panel p-5 text-sm">
+          <div className="rounded-card border border-hair bg-panel shadow-card p-5 text-sm">
             Este bioinformático todavía no tiene estudios asignados.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border bg-panel">
+          <div className="overflow-x-auto rounded-card border border-hair bg-panel shadow-card">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr>

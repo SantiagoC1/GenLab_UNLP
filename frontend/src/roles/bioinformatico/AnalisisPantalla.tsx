@@ -283,16 +283,13 @@ export default function AnalisisPantalla() {
   const selectedOption = options.find((item) => item.variant === selectedVariant)
 
   return (
-    <section className="space-y-6 p-6">
-      <header>
-        <PageHeader title="Registrar variantes y finalizar el análisis" />
-        <p className="mt-2 text-sm text-muted">
-          Registrá los hallazgos del análisis realizado fuera de GenLab. Los genes y variantes
-          mostrados son datos simulados.
-        </p>
-      </header>
+    <section className="space-y-6">
+      <PageHeader
+        title="Registrar variantes y finalizar el análisis"
+        description="Registrá los hallazgos del análisis realizado fuera de GenLab. Los genes y variantes mostrados son datos simulados."
+      />
 
-      <div className="max-w-md rounded-xl border bg-panel p-4">
+      <div className="max-w-md rounded-card border border-hair bg-panel shadow-card p-4">
         <label htmlFor="analysis-analyst" className="block text-sm font-medium">
           Bioinformático de prueba
         </label>
@@ -315,7 +312,7 @@ export default function AnalisisPantalla() {
 
       {message && <Alert kind="success">{message}</Alert>}
 
-      <div className="rounded-xl border bg-panel p-5">
+      <div className="rounded-card border border-hair bg-panel shadow-card p-5">
         <h2 className="mb-4 text-lg font-semibold">Mis estudios en análisis</h2>
 
         {loading && <LoadingRows rows={3} label="Cargando..." />}
@@ -341,7 +338,7 @@ export default function AnalisisPantalla() {
       </div>
 
       {studyId !== null && !completion && (
-        <div className="space-y-5 rounded-xl border bg-panel p-5">
+        <div className="space-y-5 rounded-card border border-hair bg-panel shadow-card p-5">
           <h2 className="text-lg font-semibold">Análisis del estudio #{studyId}</h2>
 
           <div className="grid gap-4 md:grid-cols-2">
@@ -446,7 +443,7 @@ export default function AnalisisPantalla() {
       )}
 
       {completion && studyId !== null && (
-        <div className="space-y-3 rounded-xl border bg-panel p-5">
+        <div className="space-y-3 rounded-card border border-hair bg-panel shadow-card p-5">
           <h2 className="text-lg font-semibold">Resultado disponible — Estudio #{studyId}</h2>
           <p>
             {completion.negative
