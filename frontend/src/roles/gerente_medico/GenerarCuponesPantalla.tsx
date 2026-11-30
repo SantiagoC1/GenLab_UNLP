@@ -33,10 +33,8 @@ export default function GenerarCuponesPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
-        Generar cupones de descuento
-      </h1>
-      <p className="mt-1 text-sm text-slate-500">Escenario 15 · M5-RF1, RF5</p>
+      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Generar cupones de descuento</h1>
+      <p className="mt-1 text-sm text-muted">Escenario 15 · M5-RF1, RF5</p>
 
       <form
         className="mt-6 grid max-w-xl gap-4 sm:grid-cols-2"
@@ -79,26 +77,26 @@ export default function GenerarCuponesPantalla() {
         {errorPdf && <Alert kind="error">{errorPdf}</Alert>}
       </div>
 
-      <h2 className="mt-8 font-medium text-slate-900">Cupones</h2>
-      {cupones.isPending && <p className="mt-2 text-sm text-slate-500">Cargando…</p>}
+      <h2 className="mt-8 font-medium text-ink">Cupones</h2>
+      {cupones.isPending && <p className="mt-2 text-sm text-muted">Cargando…</p>}
       {cupones.isError && <Alert kind="error">{cupones.error.message}</Alert>}
       {cupones.data?.length === 0 && (
-        <p className="mt-2 text-sm text-slate-500">Todavía no hay cupones generados.</p>
+        <p className="mt-2 text-sm text-muted">Todavía no hay cupones generados.</p>
       )}
       <ul className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {cupones.data?.map((cupon) => (
-          <li key={cupon.codigo} className="flex gap-3 rounded-lg border border-slate-200 p-3">
+          <li key={cupon.codigo} className="flex gap-3 rounded-lg border border-hair p-3">
             {cupon.qr && (
               <img src={cupon.qr} alt={`QR del cupón ${cupon.codigo}`} className="h-20 w-20" />
             )}
             <div className="min-w-0 text-sm">
-              <p className="font-semibold text-slate-900">{cupon.codigo}</p>
+              <p className="font-semibold text-ink">{cupon.codigo}</p>
               <p>
                 {cupon.descuento}% · {cupon.estado}
               </p>
               <button
                 type="button"
-                className="mt-1 text-teal-700 underline"
+                className="mt-1 text-brand underline"
                 onClick={() => {
                   setErrorPdf(null)
                   downloadFile(cupon.pdf_url, `cupon-${cupon.codigo}.pdf`).catch((error: Error) =>

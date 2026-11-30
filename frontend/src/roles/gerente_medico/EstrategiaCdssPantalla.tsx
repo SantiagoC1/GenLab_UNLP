@@ -19,7 +19,7 @@ export default function EstrategiaCdssPantalla() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">Estrategia del CDSS</h1>
+      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Estrategia del CDSS</h1>
 
       {current.isPending && <Alert>Cargando la estrategia…</Alert>}
 
@@ -43,13 +43,13 @@ export default function EstrategiaCdssPantalla() {
           className="space-y-4"
         >
           <fieldset className="space-y-3">
-            <legend className="text-sm font-medium text-slate-800">
+            <legend className="text-sm font-medium text-ink">
               Cómo elige la patología el sistema de soporte a la decisión
             </legend>
             {CDSS_STRATEGIES.map((strategy) => (
               <label
                 key={strategy.value}
-                className="flex cursor-pointer items-start gap-3 rounded-md border border-slate-300 bg-white p-3"
+                className="flex cursor-pointer items-start gap-3 rounded-md border border-line bg-panel p-3"
               >
                 <input
                   type="radio"
@@ -63,8 +63,8 @@ export default function EstrategiaCdssPantalla() {
                   className="mt-1"
                 />
                 <span>
-                  <span className="block text-sm font-medium text-slate-900">{strategy.label}</span>
-                  <span className="block text-sm text-slate-600">{strategy.description}</span>
+                  <span className="block text-sm font-medium text-ink">{strategy.label}</span>
+                  <span className="block text-sm text-muted">{strategy.description}</span>
                 </span>
               </label>
             ))}

@@ -58,10 +58,10 @@ export default function AsignarCuponesMedicosPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
+      <h1 className="text-xl font-semibold text-ink sm:text-2xl">
         Asignar cupones al médico tratante
       </h1>
-      <p className="mt-1 text-sm text-slate-500">Escenario 16 · M5-RF2</p>
+      <p className="mt-1 text-sm text-muted">Escenario 16 · M5-RF2</p>
 
       <form
         className="mt-6 flex max-w-xl items-end gap-3"
@@ -85,9 +85,9 @@ export default function AsignarCuponesMedicosPantalla() {
 
       {medicos.isError && <Alert kind="error">{medicos.error.message}</Alert>}
       {medicos.data?.length === 0 && (
-        <p className="mt-3 text-sm text-slate-500">No se encontró ningún médico.</p>
+        <p className="mt-3 text-sm text-muted">No se encontró ningún médico.</p>
       )}
-      <ul className="mt-3 max-w-xl divide-y divide-slate-200 rounded-lg border border-slate-200 empty:hidden">
+      <ul className="mt-3 max-w-xl divide-y divide-hair rounded-lg border border-hair empty:hidden">
         {medicos.data?.map((m) => (
           <li key={m.contacto}>
             <button
@@ -97,10 +97,10 @@ export default function AsignarCuponesMedicosPantalla() {
                 asignar.reset()
                 setMedico(m)
               }}
-              className="flex w-full justify-between p-3 text-left text-sm hover:bg-slate-50 aria-pressed:bg-slate-100"
+              className="flex w-full justify-between p-3 text-left text-sm hover:bg-panel-2 aria-pressed:bg-panel-2"
             >
               <span>{m.nombre}</span>
-              <span className="text-slate-500">{m.matricula}</span>
+              <span className="text-muted">{m.matricula}</span>
             </button>
           </li>
         ))}
@@ -108,15 +108,15 @@ export default function AsignarCuponesMedicosPantalla() {
 
       {medico && (
         <div className="mt-6">
-          <h2 className="font-medium text-slate-900">Cupones Vigentes para {medico.nombre}</h2>
+          <h2 className="font-medium text-ink">Cupones Vigentes para {medico.nombre}</h2>
           {cupones.isError && <Alert kind="error">{cupones.error.message}</Alert>}
           {sinAsignar.length === 0 && (
-            <p className="mt-2 text-sm text-slate-500">No hay cupones Vigentes sin asignar.</p>
+            <p className="mt-2 text-sm text-muted">No hay cupones Vigentes sin asignar.</p>
           )}
           <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {sinAsignar.map((c) => (
               <li key={c.codigo}>
-                <label className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm">
+                <label className="flex items-center gap-2 rounded-lg border border-hair p-3 text-sm">
                   <input
                     type="checkbox"
                     checked={elegidos.includes(c.codigo)}
