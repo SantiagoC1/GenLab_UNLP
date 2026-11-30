@@ -2,9 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { EmptyState } from '../../components/EmptyState'
+import { ErrorState } from '../../components/ErrorState'
+import { LoadingRows } from '../../components/Skeleton'
+import { useToast } from '../../components/toast-context'
 import { TextField } from '../../components/TextField'
 import { api, json } from '../../lib/api'
 import { CUPONES_KEY, type Cupon } from '../../lib/cupones'
+import { PageHeader } from '../../components/PageHeader'
 
 interface Medico {
   contacto: string
@@ -20,6 +25,7 @@ interface Asignacion {
 
 export default function AsignarCuponesMedicosPantalla() {
   const queryClient = useQueryClient()
+  const { notify } = useToast()
   const [texto, setTexto] = useState('')
   const [buscado, setBuscado] = useState('')
   const [medico, setMedico] = useState<Medico | null>(null)
@@ -38,7 +44,14 @@ export default function AsignarCuponesMedicosPantalla() {
   const asignar = useMutation({
     mutationFn: (datos: { contacto_medico: string; codigos: string[] }) =>
       api<Asignacion>('/cupones/asignar-a-medico', { method: 'POST', ...json(datos) }),
-    onSuccess: () => {
+    onSuccess: (asignacion) => {
+      notify(
+        `Se asignaron ${asignacion.codigos.length} cupones a ${asignacion.medico.nombre}.${
+          asignacion.medico_avisado
+            ? ' El médico recibió un aviso.'
+            : ' No se pudo avisar al médico.'
+        }`,
+      )
       setElegidos([])
       return queryClient.invalidateQueries({ queryKey: CUPONES_KEY })
     },
@@ -58,10 +71,7 @@ export default function AsignarCuponesMedicosPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl">
-        Asignar cupones al médico tratante
-      </h1>
-      <p className="mt-1 text-sm text-muted">Escenario 16 · M5-RF2</p>
+      <PageHeader title="Asignar cupones al médico tratante" reference="Escenario 16 · M5-RF2" />
 
       <form
         className="mt-6 flex max-w-xl items-end gap-3"
@@ -83,9 +93,17 @@ export default function AsignarCuponesMedicosPantalla() {
         </Button>
       </form>
 
-      {medicos.isError && <Alert kind="error">{medicos.error.message}</Alert>}
+      {medicos.isError && (
+        <ErrorState onRetry={() => void medicos.refetch()} retrying={medicos.isFetching}>
+          {medicos.error.message}
+        </ErrorState>
+      )}
+      {medicos.isFetching && <LoadingRows rows={2} label="Buscando médicos…" />}
       {medicos.data?.length === 0 && (
-        <p className="mt-3 text-sm text-muted">No se encontró ningún médico.</p>
+        <EmptyState>
+          <p>No se encontró ningún médico.</p>
+          <p className="mt-1">Probá con otro nombre o matrícula.</p>
+        </EmptyState>
       )}
       <ul className="mt-3 max-w-xl divide-y divide-hair rounded-lg border border-hair empty:hidden">
         {medicos.data?.map((m) => (
@@ -109,9 +127,17 @@ export default function AsignarCuponesMedicosPantalla() {
       {medico && (
         <div className="mt-6">
           <h2 className="font-medium text-ink">Cupones Vigentes para {medico.nombre}</h2>
-          {cupones.isError && <Alert kind="error">{cupones.error.message}</Alert>}
-          {sinAsignar.length === 0 && (
-            <p className="mt-2 text-sm text-muted">No hay cupones Vigentes sin asignar.</p>
+          {cupones.isPending && <LoadingRows rows={2} label="Cargando cupones…" />}
+          {cupones.isError && (
+            <ErrorState onRetry={() => void cupones.refetch()} retrying={cupones.isFetching}>
+              {cupones.error.message}
+            </ErrorState>
+          )}
+          {cupones.data && sinAsignar.length === 0 && (
+            <EmptyState>
+              <p>No hay cupones Vigentes sin asignar.</p>
+              <p className="mt-1">Generá nuevos cupones desde «Generar cupones».</p>
+            </EmptyState>
           )}
           <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {sinAsignar.map((c) => (
@@ -131,14 +157,6 @@ export default function AsignarCuponesMedicosPantalla() {
           </ul>
           <div className="mt-4 space-y-3">
             {asignar.isError && <Alert kind="error">{asignar.error.message}</Alert>}
-            {asignar.isSuccess && (
-              <Alert kind="success">
-                Se asignaron {asignar.data.codigos.length} cupones a {asignar.data.medico.nombre}.
-                {asignar.data.medico_avisado
-                  ? ' El médico recibió un aviso.'
-                  : ' No se pudo avisar al médico.'}
-              </Alert>
-            )}
             <Button
               loading={asignar.isPending}
               disabled={elegidos.length === 0}

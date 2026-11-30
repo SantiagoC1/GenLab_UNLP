@@ -50,7 +50,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            role={t.kind === 'error' ? 'alert' : undefined}
+            role={t.kind === 'error' ? 'alert' : 'status'}
             className={`pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-control border px-3 py-2.5 text-sm shadow-float ${
               t.leaving ? 'animate-toast-out' : 'animate-toast-in'
             } ${KIND_CLASS[t.kind]}`}

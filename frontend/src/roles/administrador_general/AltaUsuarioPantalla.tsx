@@ -3,6 +3,8 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
+import { EmptyState } from '../../components/EmptyState'
+import { ErrorState } from '../../components/ErrorState'
 import { PageContainer } from '../../components/PageContainer'
 import { PageHeader } from '../../components/PageHeader'
 import { LoadingBlock } from '../../components/Skeleton'
@@ -121,14 +123,24 @@ export default function AltaUsuarioPantalla() {
 
         <h2 className="pt-2 text-subtitle font-semibold text-ink">Usuarios</h2>
         {users.isPending && <LoadingBlock />}
-        {users.isError && <Alert kind="error">{users.error.message}</Alert>}
-        {users.data && (
+        {users.isError && (
+          <ErrorState onRetry={() => void users.refetch()} retrying={users.isFetching}>
+            {users.error.message}
+          </ErrorState>
+        )}
+        {users.data?.length === 0 && (
+          <EmptyState>
+            <p>Todavía no hay usuarios.</p>
+            <p className="mt-1">Creá el primero con «Nuevo usuario».</p>
+          </EmptyState>
+        )}
+        {users.data && users.data.length > 0 && (
           // Below 768px each row becomes a stacked card (label and value); the roles keep the
           // table semantics for screen readers.
           <div
             role="table"
             aria-label="Usuarios"
-            className="lg:overflow-hidden lg:rounded-card lg:border lg:border-line-soft lg:bg-panel"
+            className="lg:overflow-hidden lg:rounded-card lg:border lg:border-hair lg:bg-panel"
           >
             <div role="rowgroup" className="sr-only lg:not-sr-only">
               <div
@@ -155,7 +167,7 @@ export default function AltaUsuarioPantalla() {
                   <div
                     key={u.id}
                     role="row"
-                    className="mb-3 rounded-card border border-line-soft bg-panel p-3 text-sm shadow-card lg:mb-0 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)] lg:items-center lg:rounded-none lg:border-0 lg:border-t lg:p-0 lg:shadow-none"
+                    className="mb-3 rounded-card border border-hair bg-panel p-3 text-sm shadow-card lg:mb-0 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)] lg:items-center lg:rounded-none lg:border-0 lg:border-t lg:p-0 lg:shadow-none"
                   >
                     {cells.map((value, i) => (
                       <div

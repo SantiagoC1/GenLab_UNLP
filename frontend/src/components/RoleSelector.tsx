@@ -17,7 +17,7 @@ export function SelectorDeRol() {
   }
 
   return (
-    <label className="block rounded-control border border-warning-line bg-warning-soft p-2 text-xs text-warn">
+    <label className="block rounded-control border border-warning-line bg-warn-soft p-2 text-xs text-warn">
       <span className="mb-1 block font-semibold">DEV · rol</span>
       <select
         aria-label="Rol de desarrollo"

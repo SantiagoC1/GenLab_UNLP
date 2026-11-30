@@ -1,9 +1,14 @@
 import { useState } from 'react'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
+import { EmptyState } from '../../components/EmptyState'
+import { ErrorState } from '../../components/ErrorState'
+import { LoadingRows } from '../../components/Skeleton'
 import { PathologyForm } from '../../components/PathologyForm'
 import { ApiError } from '../../lib/api'
 import { usePathologies, type Pathology } from '../../lib/pathologies'
+import { PageHeader } from '../../components/PageHeader'
 
 type Mode = { kind: 'idle' } | { kind: 'creating' } | { kind: 'editing'; id: number }
 
@@ -25,7 +30,7 @@ export default function PatologiasPantalla() {
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-ink sm:text-2xl">Patologías lisosomales</h1>
+        <PageHeader title="Patologías lisosomales" />
         {mode.kind !== 'creating' && (
           <Button onClick={() => open({ kind: 'creating' })}>Nueva patología</Button>
         )}
@@ -37,20 +42,22 @@ export default function PatologiasPantalla() {
         <PathologyForm onSaved={finish} onCancel={() => setMode({ kind: 'idle' })} />
       )}
 
-      {pathologies.isPending && <Alert>Cargando patologías…</Alert>}
+      {pathologies.isPending && <LoadingRows rows={3} label="Cargando patologías…" />}
 
       {pathologies.isError && (
-        <Alert kind="error">
+        <ErrorState onRetry={() => void pathologies.refetch()} retrying={pathologies.isFetching}>
           {pathologies.error instanceof ApiError
             ? pathologies.error.message
-            : 'No pudimos cargar las patologías. Revisá tu conexión.'}{' '}
-          <Button variant="secondary" onClick={() => pathologies.refetch()}>
-            Reintentar
-          </Button>
-        </Alert>
+            : 'No pudimos cargar las patologías. Revisá tu conexión.'}
+        </ErrorState>
       )}
 
-      {pathologies.data?.length === 0 && <Alert>Todavía no hay patologías cargadas.</Alert>}
+      {pathologies.data?.length === 0 && (
+        <EmptyState>
+          <p>Todavía no hay patologías cargadas.</p>
+          <p className="mt-1">Creá la primera con «Nueva patología».</p>
+        </EmptyState>
+      )}
 
       <ul className="space-y-4">
         {pathologies.data?.map((pathology) => (
@@ -62,7 +69,7 @@ export default function PatologiasPantalla() {
                 onCancel={() => setMode({ kind: 'idle' })}
               />
             ) : (
-              <article className="rounded-lg border border-line bg-panel p-4">
+              <Card>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-baseline gap-2">
                     <h2 className="text-lg font-semibold text-ink">{pathology.name}</h2>
@@ -86,7 +93,7 @@ export default function PatologiasPantalla() {
                   <span className="font-medium">Síntomas secundarios:</span>{' '}
                   {pathology.secondary.map((symptom) => symptom.term).join(', ') || 'Sin definir'}
                 </p>
-              </article>
+              </Card>
             )}
           </li>
         ))}

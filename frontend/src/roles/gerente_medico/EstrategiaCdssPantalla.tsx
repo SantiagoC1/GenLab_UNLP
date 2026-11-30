@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { ErrorState } from '../../components/ErrorState'
+import { LoadingRows } from '../../components/Skeleton'
 import { ApiError } from '../../lib/api'
 import {
   CDSS_STRATEGIES,
@@ -8,6 +10,7 @@ import {
   useSaveCdssStrategy,
   type CdssStrategy,
 } from '../../lib/pathologies'
+import { PageHeader } from '../../components/PageHeader'
 
 export default function EstrategiaCdssPantalla() {
   const current = useCdssStrategy()
@@ -19,19 +22,16 @@ export default function EstrategiaCdssPantalla() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Estrategia del CDSS</h1>
+      <PageHeader title="Estrategia del CDSS" />
 
-      {current.isPending && <Alert>Cargando la estrategia…</Alert>}
+      {current.isPending && <LoadingRows rows={3} label="Cargando la estrategia…" />}
 
       {current.isError && (
-        <Alert kind="error">
+        <ErrorState onRetry={() => void current.refetch()} retrying={current.isFetching}>
           {current.error instanceof ApiError
             ? current.error.message
-            : 'No pudimos cargar la estrategia. Revisá tu conexión.'}{' '}
-          <Button variant="secondary" onClick={() => current.refetch()}>
-            Reintentar
-          </Button>
-        </Alert>
+            : 'No pudimos cargar la estrategia. Revisá tu conexión.'}
+        </ErrorState>
       )}
 
       {current.data && (
