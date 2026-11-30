@@ -257,7 +257,7 @@ export default function DatosCrudosPantalla() {
                   type="file"
                   disabled={isUploading}
                   onChange={handleFileChange}
-                  className="mt-2 block w-full rounded-lg border p-3 text-sm"
+                  className="mt-2 block w-full rounded-control bg-panel-2 p-3 text-sm"
                 />
 
                 <p className="mt-2 text-xs text-muted">
@@ -266,7 +266,7 @@ export default function DatosCrudosPantalla() {
               </div>
 
               {selectedFile && (
-                <div className="rounded-lg border p-3 text-sm">
+                <div className="rounded-control bg-panel-2 p-3 text-sm">
                   <p>
                     <strong>Archivo:</strong> {selectedFile.name}
                   </p>

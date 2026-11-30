@@ -114,7 +114,7 @@ export default function AutorizacionesPantalla() {
 
         {estudio && (
           <form
-            className="space-y-4 rounded-lg border border-hair p-4 text-sm"
+            className="space-y-4 rounded-card border border-hair bg-panel shadow-card p-4 text-sm"
             onSubmit={(event) => {
               event.preventDefault()
               if (!faltaMotivo) registrar.mutate(estudio.estudio_id)

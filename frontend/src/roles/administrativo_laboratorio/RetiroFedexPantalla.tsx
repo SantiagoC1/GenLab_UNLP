@@ -198,7 +198,7 @@ export default function RetiroFedexPantalla() {
 
       {!isLoading && batches.length > 0 && (
         <div className="space-y-4">
-          <div className="max-w-xl rounded-xl border bg-panel p-5">
+          <div className="max-w-xl rounded-card border border-hair bg-panel shadow-card p-5">
             <label htmlFor="fedex-batch" className="block text-sm font-medium">
               Seleccionar lote
             </label>
@@ -211,7 +211,7 @@ export default function RetiroFedexPantalla() {
                 setError('')
                 setSuccess('')
               }}
-              className="mt-2 w-full rounded-lg border p-2"
+              className="mt-2 w-full rounded-control bg-panel-2 p-2"
             >
               <option value="">Elegí un lote</option>
               {batches.map((batch) => (

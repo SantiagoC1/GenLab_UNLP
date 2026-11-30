@@ -105,7 +105,7 @@ export default function PresupuestosPantalla() {
               </Alert>
             )}
             {detalle.data && (
-              <div className="mt-2 rounded-lg border border-hair p-4 text-sm">
+              <div className="mt-2 rounded-card border border-hair bg-panel shadow-card p-4 text-sm">
                 <p>
                   Paciente: <strong>{detalle.data.paciente}</strong>
                 </p>
