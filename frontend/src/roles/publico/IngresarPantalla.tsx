@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { PageHeader } from '../../components/PageHeader'
 import { TextField } from '../../components/TextField'
 import { login, toSession, verifyCode, type SessionResponse } from '../../lib/access'
 import { initialScreen } from '../pantallas'
@@ -65,7 +66,7 @@ export default function IngresarPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">Ingresar al sistema</h1>
+      <PageHeader title="Ingresar al sistema" />
 
       {!asksForCode ? (
         <form onSubmit={submitCredentials} className="mt-6 space-y-4">
@@ -89,9 +90,9 @@ export default function IngresarPantalla() {
           <Button type="submit" loading={credentials.isPending}>
             Ingresar
           </Button>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted">
             ¿No tenés cuenta?{' '}
-            <Link to="/registro" className="text-teal-700 underline">
+            <Link to="/registro" className="text-brand underline">
               Registrate
             </Link>
           </p>

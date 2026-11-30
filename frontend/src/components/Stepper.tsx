@@ -19,7 +19,7 @@ export function Stepper({ steps, current }: Props) {
               <span
                 className={`flex size-7 items-center justify-center rounded-full border text-xs font-semibold ${
                   state === 'todo'
-                    ? 'border-line bg-surface text-muted'
+                    ? 'border-line bg-panel text-muted'
                     : 'border-brand bg-brand text-white'
                 }`}
               >

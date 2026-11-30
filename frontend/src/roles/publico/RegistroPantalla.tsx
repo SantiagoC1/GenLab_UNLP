@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { PageHeader } from '../../components/PageHeader'
 import { PersonFields } from '../../components/PersonFields'
 import { TextField } from '../../components/TextField'
 import { getCatalogs, register, toSession } from '../../lib/access'
@@ -57,7 +58,7 @@ export default function RegistroPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">Registrarse</h1>
+      <PageHeader title="Registrarse" />
 
       <form onSubmit={submit} noValidate className="mt-6 space-y-4">
         {signUp.error && <Alert kind="error">{signUp.error.message}</Alert>}
@@ -83,9 +84,9 @@ export default function RegistroPantalla() {
         <Button type="submit" loading={signUp.isPending}>
           Registrarme
         </Button>
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted">
           ¿Ya tenés cuenta?{' '}
-          <Link to="/ingresar" className="text-teal-700 underline">
+          <Link to="/ingresar" className="text-brand underline">
             Ingresá
           </Link>
         </p>

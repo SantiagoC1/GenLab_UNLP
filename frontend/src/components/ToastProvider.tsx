@@ -66,7 +66,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               aria-label="Cerrar aviso"
               onClick={() => dismiss(t.id)}
-              className="press -my-1.5 -mr-1.5 flex min-h-11 min-w-11 items-center justify-center rounded-control text-lg leading-none hover:bg-black/5"
+              className="press -my-1.5 -mr-1.5 flex min-h-11 min-w-11 items-center justify-center rounded-control text-lg leading-none hover:bg-ink/5"
             >
               <span aria-hidden="true">×</span>
             </button>

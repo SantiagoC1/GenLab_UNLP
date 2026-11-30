@@ -90,9 +90,7 @@ export function PersonFields({ values, errors, roles, catalogs, onChange }: Prop
                 </label>
               ))}
             </div>
-            {errors.specialties && (
-              <p className="mt-1 text-xs text-red-700">{errors.specialties}</p>
-            )}
+            {errors.specialties && <p className="mt-1 text-xs text-error">{errors.specialties}</p>}
           </fieldset>
         </>
       )}

@@ -24,6 +24,12 @@ export default function App() {
           path={`/${ruta}`}
           element={
             <main className="mx-auto max-w-md p-4 sm:p-8">
+              <img
+                src="/brand/01_horizontal_light_transparente.svg"
+                alt="GenLab, genética y biotecnología"
+                width="200"
+                className="mb-8 h-auto w-48"
+              />
               <Pantalla />
             </main>
           }

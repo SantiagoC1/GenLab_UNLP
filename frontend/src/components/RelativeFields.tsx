@@ -47,7 +47,7 @@ export function RelativeFields({
     })
 
   return (
-    <fieldset className="space-y-4 rounded-control border border-line bg-surface p-4">
+    <fieldset className="space-y-4 rounded-control border border-line bg-panel p-4">
       <legend className="px-1 text-sm font-semibold text-ink">Familiar {number}</legend>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -71,7 +71,7 @@ export function RelativeFields({
             ))}
           </select>
           {errors.kinshipId && (
-            <p id={kinshipErrorId} className="mt-1 text-sm text-danger">
+            <p id={kinshipErrorId} className="mt-1 text-sm text-error">
               {errors.kinshipId}
             </p>
           )}
@@ -129,7 +129,7 @@ export function RelativeFields({
           ))}
         </div>
         {errors.sex && (
-          <p id={sexErrorId} className="mt-1 text-sm text-danger">
+          <p id={sexErrorId} className="mt-1 text-sm text-error">
             {errors.sex}
           </p>
         )}
@@ -173,7 +173,7 @@ export function RelativeFields({
             {form.symptoms.map((symptom) => (
               <li
                 key={symptom.code}
-                className="flex items-center gap-2 rounded-control border border-line bg-surface px-2 py-1 text-sm text-ink"
+                className="flex items-center gap-2 rounded-control border border-line bg-panel px-2 py-1 text-sm text-ink"
               >
                 {symptom.term}
                 <button
@@ -184,7 +184,7 @@ export function RelativeFields({
                       symptoms: form.symptoms.filter((item) => item.code !== symptom.code),
                     })
                   }
-                  className="rounded px-1 text-muted hover:bg-page"
+                  className="rounded px-1 text-muted hover:bg-bg"
                 >
                   ×
                 </button>

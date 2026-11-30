@@ -30,7 +30,7 @@ export function MapaLaboratorios({ laboratorios, seleccionado, onElegir }: Props
       viewBox={`0 0 ${ANCHO} ${ALTO}`}
       role="group"
       aria-label="Mapa de laboratorios de extracción"
-      className="mx-auto h-auto w-full max-w-xs rounded-lg border border-slate-200 bg-sky-50"
+      className="mx-auto h-auto w-full max-w-xs rounded-lg border border-hair bg-info-soft"
     >
       {laboratorios.map((lab) => {
         const { x, y } = proyectar(lab)
@@ -56,7 +56,7 @@ export function MapaLaboratorios({ laboratorios, seleccionado, onElegir }: Props
               cx={x}
               cy={y}
               r={activo ? 7 : 4}
-              className={activo ? 'fill-teal-700 stroke-white' : 'fill-slate-500 stroke-white'}
+              className={activo ? 'fill-brand stroke-white' : 'fill-muted stroke-white'}
               strokeWidth={1}
             />
           </g>

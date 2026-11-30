@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router-dom'
 import { ChangePasswordForm } from '../../components/ChangePasswordForm'
+import { PageHeader } from '../../components/PageHeader'
 import { isDevAuth } from '../../lib/session'
 import { useRol } from '../rol-context'
 
@@ -10,11 +11,10 @@ export default function ChangePasswordScreen() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">Cambiar la contraseña</h1>
-      <p className="mt-1 text-sm text-slate-500">
-        Para seguir tenés que reemplazar la contraseña inicial. Si el paciente es menor de edad, lo
-        hace su padre o madre.
-      </p>
+      <PageHeader
+        title="Cambiar la contraseña"
+        description="Para seguir tenés que reemplazar la contraseña inicial. Si el paciente es menor de edad, lo hace su padre o madre."
+      />
       <ChangePasswordForm />
     </section>
   )
