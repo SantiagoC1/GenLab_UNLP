@@ -8,6 +8,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { Card } from '../../components/Card'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
+import { FIELD_CLASS } from '../../components/TextField'
 
 type PendingStudy = {
   id: number
@@ -215,7 +216,7 @@ export default function DatosCrudosPantalla() {
                   fileInput.value = ''
                 }
               }}
-              className="mt-2 w-full rounded-lg border p-3"
+              className={FIELD_CLASS}
             >
               <option value="">Seleccioná un estudio</option>
 
