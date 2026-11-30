@@ -90,12 +90,12 @@ export default function ResultadoPantalla() {
     <section className="space-y-6 p-6">
       <header>
         <h1 className="text-2xl font-semibold">Descargar el resultado del estudio</h1>
-        <p className="mt-2 text-sm text-gray-600">
+        <p className="mt-2 text-sm text-muted">
           Descargá los resultados disponibles desde la plataforma.
         </p>
       </header>
 
-      <div className="max-w-md rounded-xl border bg-white p-4">
+      <div className="max-w-md rounded-xl border bg-panel p-4">
         <label htmlFor="result-patient" className="block text-sm font-medium">
           Paciente de prueba
         </label>
@@ -114,18 +114,21 @@ export default function ResultadoPantalla() {
       </div>
 
       {error && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-800">
+        <p
+          role="alert"
+          className="rounded-lg border border-danger-line bg-error-soft p-3 text-error"
+        >
           {error}
         </p>
       )}
 
-      <div className="rounded-xl border bg-white p-5">
+      <div className="rounded-xl border bg-panel p-5">
         <h2 className="mb-4 text-lg font-semibold">Mis resultados disponibles</h2>
 
         {loading && <p>Cargando...</p>}
 
         {!loading && results.length === 0 && (
-          <p className="text-sm text-gray-600">Todavía no hay resultados disponibles.</p>
+          <p className="text-sm text-muted">Todavía no hay resultados disponibles.</p>
         )}
 
         <div className="space-y-3">
@@ -133,19 +136,19 @@ export default function ResultadoPantalla() {
             <div
               key={result.study_id}
               className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 ${
-                result.study_id === requestedStudyId ? 'border-teal-600 bg-teal-50' : ''
+                result.study_id === requestedStudyId ? 'border-brand bg-brand-soft' : ''
               }`}
             >
               <div>
                 <p className="font-medium">Estudio #{result.study_id}</p>
-                <p className="text-sm text-gray-600">Resultado disponible</p>
+                <p className="text-sm text-muted">Resultado disponible</p>
               </div>
 
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => void downloadPdf(result.study_id)}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
+                className="rounded-lg bg-brand px-4 py-2 text-white disabled:opacity-50"
               >
                 Descargar PDF
               </button>

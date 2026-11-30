@@ -45,13 +45,13 @@ export default function DemandaPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
+      <h1 className="text-xl font-semibold text-ink sm:text-2xl">
         Solicitar la reautorización con una demanda
       </h1>
-      <p className="mt-1 text-sm text-slate-500">Escenario 19 · M4-RF8</p>
+      <p className="mt-1 text-sm text-muted">Escenario 19 · M4-RF8</p>
 
       <div className="mt-4 space-y-3">
-        {estudios.isPending && <p className="text-sm text-slate-500">Cargando…</p>}
+        {estudios.isPending && <p className="text-sm text-muted">Cargando…</p>}
         {estudios.isError && <Alert kind="error">{estudios.error.message}</Alert>}
         {enviar.isError && <Alert kind="error">{enviar.error.message}</Alert>}
         {enviar.isSuccess && (
@@ -63,7 +63,7 @@ export default function DemandaPantalla() {
       </div>
 
       {estudios.data && !estudio && (
-        <p className="mt-4 text-sm text-slate-500">No tenés estudios Rechazados.</p>
+        <p className="mt-4 text-sm text-muted">No tenés estudios Rechazados.</p>
       )}
 
       {estudio && cobertura && (
@@ -84,13 +84,13 @@ export default function DemandaPantalla() {
               ))}
             </SelectField>
           )}
-          <div className="rounded-lg border border-slate-200 p-4">
+          <div className="rounded-lg border border-hair p-4">
             <p>
               La obra social <strong>{cobertura.obra_social}</strong> rechazó el estudio{' '}
               {estudio.id}.
             </p>
-            <p className="mt-2 text-slate-500">Motivo del rechazo</p>
-            <p className="font-medium text-slate-900">{cobertura.motivo_rechazo}</p>
+            <p className="mt-2 text-muted">Motivo del rechazo</p>
+            <p className="font-medium text-ink">{cobertura.motivo_rechazo}</p>
           </div>
 
           {cobertura.demanda_enviada ? (
@@ -107,7 +107,7 @@ export default function DemandaPantalla() {
               }}
             >
               <div>
-                <label htmlFor="demanda" className="block font-medium text-slate-800">
+                <label htmlFor="demanda" className="block font-medium text-ink">
                   PDF de la demanda
                 </label>
                 <input

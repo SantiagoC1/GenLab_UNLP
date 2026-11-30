@@ -90,10 +90,8 @@ export default function TurnoPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
-        Sacar turno de extracción
-      </h1>
-      <p className="mt-1 text-sm text-slate-500">Escenario 20 · M6-RF1 a RF5</p>
+      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Sacar turno de extracción</h1>
+      <p className="mt-1 text-sm text-muted">Escenario 20 · M6-RF1 a RF5</p>
 
       <div className="mt-4 space-y-3">
         {habilitados.isError && <Alert kind="error">{habilitados.error.message}</Alert>}
@@ -113,7 +111,7 @@ export default function TurnoPantalla() {
       </div>
 
       {habilitados.data && habilitados.data.length === 0 && !reservar.isSuccess && (
-        <p className="mt-4 text-sm text-slate-500">
+        <p className="mt-4 text-sm text-muted">
           No tenés estudios habilitados para sacar turno. Un estudio puede sacar turno cuando está
           Pagado o Autorizado.
         </p>
@@ -165,19 +163,19 @@ export default function TurnoPantalla() {
 
           <div className="space-y-4">
             <div>
-              <h2 className="font-medium text-slate-900">Laboratorios de extracción</h2>
-              {laboratorios.isPending && <p className="mt-2 text-sm text-slate-500">Cargando…</p>}
-              <ul className="mt-2 max-h-64 divide-y divide-slate-200 overflow-y-auto rounded-lg border border-slate-200">
+              <h2 className="font-medium text-ink">Laboratorios de extracción</h2>
+              {laboratorios.isPending && <p className="mt-2 text-sm text-muted">Cargando…</p>}
+              <ul className="mt-2 max-h-64 divide-y divide-hair overflow-y-auto rounded-lg border border-hair">
                 {visibles.map((lab) => (
                   <li key={lab.id}>
                     <button
                       type="button"
                       aria-pressed={laboratorio?.id === lab.id}
                       onClick={() => elegirLaboratorio(lab)}
-                      className="block w-full p-3 text-left text-sm hover:bg-slate-50 aria-pressed:bg-slate-100"
+                      className="block w-full p-3 text-left text-sm hover:bg-panel-2 aria-pressed:bg-panel-2"
                     >
                       <span className="font-medium">{lab.nombre}</span>
-                      <span className="block text-slate-500">
+                      <span className="block text-muted">
                         {lab.direccion}
                         {lab.proximo_turno
                           ? ` · Próximo turno: ${formatearFechaHora(lab.proximo_turno)}`
@@ -191,7 +189,7 @@ export default function TurnoPantalla() {
 
             {laboratorio && (
               <div className="space-y-3">
-                <h2 className="font-medium text-slate-900">Turnos de {laboratorio.nombre}</h2>
+                <h2 className="font-medium text-ink">Turnos de {laboratorio.nombre}</h2>
                 <div className="max-w-xs">
                   <TextField
                     label="Día"
@@ -205,11 +203,9 @@ export default function TurnoPantalla() {
                     }}
                   />
                 </div>
-                {libres.isPending && <p className="text-sm text-slate-500">Cargando turnos…</p>}
+                {libres.isPending && <p className="text-sm text-muted">Cargando turnos…</p>}
                 {libres.isError && <Alert kind="error">{libres.error.message}</Alert>}
-                {libres.data?.motivo && (
-                  <p className="text-sm text-slate-600">{libres.data.motivo}</p>
-                )}
+                {libres.data?.motivo && <p className="text-sm text-muted">{libres.data.motivo}</p>}
                 <ul className="flex flex-wrap gap-2">
                   {libres.data?.turnos.map((turno) => (
                     <li key={turno}>
@@ -217,7 +213,7 @@ export default function TurnoPantalla() {
                         type="button"
                         aria-pressed={inicio === turno}
                         onClick={() => setInicio(turno)}
-                        className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 aria-pressed:border-teal-700 aria-pressed:bg-teal-700 aria-pressed:text-white"
+                        className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-panel-2 aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-white"
                       >
                         {formatearHora(turno)}
                       </button>

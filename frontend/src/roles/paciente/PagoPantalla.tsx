@@ -100,11 +100,11 @@ export default function PagoPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">Pagar el estudio</h1>
-      <p className="mt-1 text-sm text-slate-500">Escenarios 13 y 14 · M4-RF5, RF6</p>
+      <h1 className="text-xl font-semibold text-ink sm:text-2xl">Pagar el estudio</h1>
+      <p className="mt-1 text-sm text-muted">Escenarios 13 y 14 · M4-RF5, RF6</p>
 
       <div className="mt-4 space-y-3">
-        {estudios.isPending && <p className="text-sm text-slate-500">Cargando…</p>}
+        {estudios.isPending && <p className="text-sm text-muted">Cargando…</p>}
         {estudios.isError && <Alert kind="error">{estudios.error.message}</Alert>}
         {pagar.isError && <Alert kind="error">{pagar.error.message}</Alert>}
         {pagar.isSuccess && (
@@ -121,7 +121,7 @@ export default function PagoPantalla() {
       </div>
 
       {estudios.data && !estudio && !pagar.isSuccess && (
-        <p className="mt-4 text-sm text-slate-500">No tenés estudios para pagar.</p>
+        <p className="mt-4 text-sm text-muted">No tenés estudios para pagar.</p>
       )}
 
       {estudio && (
@@ -140,7 +140,7 @@ export default function PagoPantalla() {
             </SelectField>
           )}
 
-          <div className="text-sm text-slate-700">
+          <div className="text-sm text-ink">
             {aplicado ? (
               <>
                 <p>
@@ -157,8 +157,8 @@ export default function PagoPantalla() {
             <p>Incluye la extracción y el turno.</p>
           </div>
 
-          <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3">
-            <legend className="px-1 text-sm font-medium text-slate-800">Cupón de descuento</legend>
+          <fieldset className="space-y-3 rounded-lg border border-hair p-3">
+            <legend className="px-1 text-sm font-medium text-ink">Cupón de descuento</legend>
             <form
               className="flex items-end gap-2"
               onSubmit={(event) => {
@@ -183,7 +183,7 @@ export default function PagoPantalla() {
               </Button>
             </form>
             <div>
-              <label htmlFor="cupon-pdf" className="block text-sm font-medium text-slate-800">
+              <label htmlFor="cupon-pdf" className="block text-sm font-medium text-ink">
                 O adjuntá el PDF del cupón
               </label>
               <input
@@ -236,7 +236,7 @@ export default function PagoPantalla() {
                 </option>
               ))}
             </SelectField>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-muted">
               El pago es simulado: no se cobra nada, pero queda asentado en el registro financiero.
             </p>
             <Button type="submit" loading={pagar.isPending}>
@@ -248,15 +248,15 @@ export default function PagoPantalla() {
 
       {cupones.data && cupones.data.length > 0 && (
         <div className="mt-8">
-          <h2 className="font-medium text-slate-900">Mis cupones de descuento</h2>
+          <h2 className="font-medium text-ink">Mis cupones de descuento</h2>
           <ul className="mt-2 grid gap-3 sm:grid-cols-2">
             {cupones.data.map((cupon) => (
-              <li key={cupon.codigo} className="flex gap-3 rounded-lg border border-slate-200 p-3">
+              <li key={cupon.codigo} className="flex gap-3 rounded-lg border border-hair p-3">
                 {cupon.qr && (
                   <img src={cupon.qr} alt={`QR del cupón ${cupon.codigo}`} className="h-16 w-16" />
                 )}
                 <div className="text-sm">
-                  <p className="font-semibold text-slate-900">{cupon.codigo}</p>
+                  <p className="font-semibold text-ink">{cupon.codigo}</p>
                   <p>
                     {cupon.descuento}% de descuento · {cupon.estado}
                   </p>
@@ -264,7 +264,7 @@ export default function PagoPantalla() {
                     {estudio && cupon.estado === 'Vigente' && (
                       <button
                         type="button"
-                        className="text-teal-700 underline"
+                        className="text-brand underline"
                         onClick={() => aplicar(cupon.codigo)}
                       >
                         Usar este cupón
@@ -272,7 +272,7 @@ export default function PagoPantalla() {
                     )}
                     <button
                       type="button"
-                      className="text-teal-700 underline"
+                      className="text-brand underline"
                       onClick={() => {
                         downloadFile(cupon.pdf_url, `cupon-${cupon.codigo}.pdf`).catch(() => {})
                       }}
