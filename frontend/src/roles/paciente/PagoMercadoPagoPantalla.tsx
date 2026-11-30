@@ -1,19 +1,23 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { EmptyState } from '../../components/EmptyState'
+import { ErrorState } from '../../components/ErrorState'
 import { PageContainer } from '../../components/PageContainer'
 import { PageHeader } from '../../components/PageHeader'
 import { SelectField } from '../../components/SelectField'
 import { LoadingBlock } from '../../components/Skeleton'
+import { useToast } from '../../components/toast-context'
 import { errorMessage } from '../../lib/api'
 import {
   formatearMonto,
   useCondicionesDePago,
+  useConsultarPago,
   useIrAPagarConMercadoPago,
 } from '../../lib/mercadopago'
 import { useMisEstudios } from '../../lib/presupuesto'
+import { ResultadoDelPago } from './ResultadoDelPago'
 
 /**
  * Antes de ir a pagar con Mercado Pago (M4-RF5): el importe, las cuotas y el medio de pago. Las
@@ -31,6 +35,17 @@ export default function PagoMercadoPagoPantalla() {
   const estudio = pagables.find((e) => e.id === (estudioId ?? pagables[0]?.id))
   const condiciones = useCondicionesDePago(estudio?.id)
   const pagar = useIrAPagarConMercadoPago()
+  const consultar = useConsultarPago()
+  const navigate = useNavigate()
+  const { notify } = useToast()
+
+  // "Ya pagué": look the payment up in Mercado Pago when it did not send the patient back.
+  const consultarPago = (id: number) =>
+    consultar.mutate(id, {
+      onSuccess: (pago) => {
+        if (pago.resultado === 'aprobado') notify('Pago aprobado. Registramos tu pago.')
+      },
+    })
 
   return (
     <PageContainer>
@@ -50,7 +65,18 @@ export default function PagoMercadoPagoPantalla() {
           </Button>
         </div>
       )}
-      {estudios.data && !estudio && (
+      {consultar.data && (
+        <div className="mb-6">
+          <ResultadoDelPago
+            pago={consultar.data}
+            onReintentar={() => consultar.reset()}
+            onConsultar={() => consultarPago(consultar.data.estudio_id)}
+            consultando={consultar.isPending}
+            onVerEstudios={() => navigate('/paciente/estudios')}
+          />
+        </div>
+      )}
+      {estudios.data && !estudio && !consultar.data && (
         <EmptyState>No tenés estudios para pagar con Mercado Pago.</EmptyState>
       )}
 
@@ -62,6 +88,7 @@ export default function PagoMercadoPagoPantalla() {
               value={estudio.id}
               onChange={(e) => {
                 pagar.reset()
+                consultar.reset()
                 setEstudioId(Number(e.target.value))
               }}
             >
@@ -154,6 +181,33 @@ export default function PagoMercadoPagoPantalla() {
                 Te llevamos a Mercado Pago…
               </p>
             )}
+
+            <div className="space-y-3 border-t border-hair pt-4">
+              <p className="text-muted">
+                ¿Ya pagaste en Mercado Pago y no volviste a la plataforma? Consultá tu pago.
+              </p>
+              {consultar.isError && (
+                <ErrorState
+                  onRetry={() => consultarPago(estudio.id)}
+                  retrying={consultar.isPending}
+                  retryLabel="Reintentar la consulta"
+                >
+                  {errorMessage(consultar.error)}
+                </ErrorState>
+              )}
+              <Button
+                variant="secondary"
+                onClick={() => consultarPago(estudio.id)}
+                loading={consultar.isPending}
+              >
+                Ya pagué, consultar mi pago
+              </Button>
+              {consultar.isPending && (
+                <p role="status" className="text-sm text-muted">
+                  Consultando tu pago en Mercado Pago…
+                </p>
+              )}
+            </div>
           </section>
         </div>
       )}
