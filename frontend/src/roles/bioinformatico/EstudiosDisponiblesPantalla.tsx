@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError, json } from '../../lib/api'
+import { Button } from '../../components/Button'
+import { Modal } from '../../components/Modal'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
+import { Alert } from '../../components/Alert'
+import { FIELD_CLASS } from '../../components/TextField'
+import { TD_CLASS, TH_CLASS } from '../../components/Table'
 
 type AvailableStudy = {
   id: number
@@ -158,24 +165,24 @@ export default function EstudiosDisponiblesPantalla() {
     <section className="space-y-6 p-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Estudios disponibles</h1>
+          <PageHeader title="Estudios disponibles" />
 
           <p className="mt-2 text-sm text-muted">
             Consultá los estudios recibidos desde Corea y seleccioná uno para comenzar su análisis.
           </p>
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+
           disabled={isLoading || isTaking}
           onClick={() => {
             setIsLoading(true)
             void loadStudies(analystId)
           }}
-          className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
         >
           Actualizar
-        </button>
+        </Button>
       </header>
 
       <div className="max-w-sm rounded-xl border bg-panel p-4">
@@ -195,7 +202,7 @@ export default function EstudiosDisponiblesPantalla() {
             setSuccess('')
             setIsLoading(true)
           }}
-          className="mt-2 w-full rounded-lg border p-3"
+          className={FIELD_CLASS}
         >
           {ANALYSTS.map((analyst) => (
             <option key={analyst.id} value={analyst.id}>
@@ -209,29 +216,15 @@ export default function EstudiosDisponiblesPantalla() {
         </p>
       </div>
 
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-danger-line bg-error-soft p-3 text-sm text-error"
-        >
-          {error}
-        </p>
-      )}
+      {error && <Alert kind="error">{error}</Alert>}
 
-      {success && (
-        <p
-          role="status"
-          className="rounded-lg border border-success-line bg-ok-soft p-3 text-sm text-ok"
-        >
-          {success}
-        </p>
-      )}
+      {success && <Alert kind="success">{success}</Alert>}
 
       <div className="space-y-4">
         <h2 className="text-lg font-semibold">Pendientes de asignación</h2>
 
         {isLoading ? (
-          <p>Cargando estudios...</p>
+          <LoadingRows rows={3} label="Cargando estudios..." />
         ) : studies.length === 0 ? (
           <div className="rounded-xl border bg-panel p-5">
             No hay estudios disponibles para tomar.
@@ -239,37 +232,37 @@ export default function EstudiosDisponiblesPantalla() {
         ) : (
           <div className="overflow-x-auto rounded-xl border bg-panel">
             <table className="w-full text-left text-sm">
-              <thead className="bg-panel-2">
+              <thead>
                 <tr>
-                  <th className="p-4">Estudio</th>
-                  <th className="p-4">Lote</th>
-                  <th className="p-4">Prioridad</th>
-                  <th className="p-4">Llegada</th>
-                  <th className="p-4">Acción</th>
+                  <th className={TH_CLASS}>Estudio</th>
+                  <th className={TH_CLASS}>Lote</th>
+                  <th className={TH_CLASS}>Prioridad</th>
+                  <th className={TH_CLASS}>Llegada</th>
+                  <th className={TH_CLASS}>Acción</th>
                 </tr>
               </thead>
 
               <tbody>
                 {studies.map((study) => (
                   <tr key={study.id} className="border-t">
-                    <td className="p-4 font-medium">#{study.id}</td>
-                    <td className="p-4">#{study.batch_id}</td>
-                    <td className="p-4">
+                    <td className={`${TD_CLASS} font-medium`}>#{study.id}</td>
+                    <td className={TD_CLASS}>#{study.batch_id}</td>
+                    <td className={TD_CLASS}>
                       {study.pompe_urgent ? (
                         <span className="font-semibold text-error">Pompe urgente</span>
                       ) : (
                         'Normal'
                       )}
                     </td>
-                    <td className="p-4">{formatDate(study.arrived_at)}</td>
-                    <td className="p-4">
-                      <button
-                        type="button"
+                    <td className={TD_CLASS}>{formatDate(study.arrived_at)}</td>
+                    <td className={TD_CLASS}>
+                      <Button
+                        variant="secondary"
+
                         onClick={() => void openStudy(study)}
-                        className="rounded-lg border px-3 py-2 font-medium"
                       >
                         Ver genes y tomar
-                      </button>
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -289,22 +282,22 @@ export default function EstudiosDisponiblesPantalla() {
         ) : (
           <div className="overflow-x-auto rounded-xl border bg-panel">
             <table className="w-full text-left text-sm">
-              <thead className="bg-panel-2">
+              <thead>
                 <tr>
-                  <th className="p-4">Estudio</th>
-                  <th className="p-4">Lote</th>
-                  <th className="p-4">Estado</th>
-                  <th className="p-4">Asignado el</th>
+                  <th className={TH_CLASS}>Estudio</th>
+                  <th className={TH_CLASS}>Lote</th>
+                  <th className={TH_CLASS}>Estado</th>
+                  <th className={TH_CLASS}>Asignado el</th>
                 </tr>
               </thead>
 
               <tbody>
                 {assignedStudies.map((assignment) => (
                   <tr key={assignment.study_id} className="border-t">
-                    <td className="p-4 font-medium">#{assignment.study_id}</td>
-                    <td className="p-4">#{assignment.batch_id}</td>
-                    <td className="p-4">En análisis</td>
-                    <td className="p-4">{formatDate(assignment.assigned_at)}</td>
+                    <td className={`${TD_CLASS} font-medium`}>#{assignment.study_id}</td>
+                    <td className={TD_CLASS}>#{assignment.batch_id}</td>
+                    <td className={TD_CLASS}>En análisis</td>
+                    <td className={TD_CLASS}>{formatDate(assignment.assigned_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -313,32 +306,53 @@ export default function EstudiosDisponiblesPantalla() {
         )}
       </div>
 
-      {selectedStudy && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="study-dialog-title"
-            className="w-full max-w-lg rounded-xl bg-panel p-6 shadow-xl"
-          >
-            <h2 id="study-dialog-title" className="text-xl font-semibold">
-              Estudio #{selectedStudy.id}
-            </h2>
+      <Modal
+        open={Boolean(selectedStudy)}
+        title={selectedStudy ? `Estudio #${selectedStudy.id}` : ''}
+        dismissible={!isTaking}
+        onClose={() => {
+          setSelectedStudy(null)
+          setGenes(null)
+        }}
+        actions={
+          <>
+            <Button
+              variant="secondary"
 
-            <p className="mt-3 text-sm">
+              disabled={isTaking}
+              onClick={() => {
+                setSelectedStudy(null)
+                setGenes(null)
+              }}
+            >
+              Cancelar
+            </Button>
+
+            <Button
+              disabled={isTaking || isLoadingGenes || !genes}
+              onClick={() => void handleTakeStudy()}
+            >
+              {isTaking ? 'Asignando...' : 'Confirmar asignación'}
+            </Button>
+          </>
+        }
+      >
+        {selectedStudy && (
+          <div className="space-y-3">
+            <p className="text-sm">
               <strong>Patología sospechada:</strong> {selectedStudy.pathology}
             </p>
 
             {selectedStudy.pompe_urgent && (
-              <p className="mt-2 font-semibold text-error">Prioridad Pompe urgente</p>
+              <p className="font-semibold text-error">Prioridad Pompe urgente</p>
             )}
 
-            <h3 className="mt-5 font-semibold">Genes para el análisis</h3>
+            <h3 className="font-semibold">Genes para el análisis</h3>
 
             {isLoadingGenes ? (
-              <p className="mt-2 text-sm">Consultando genes...</p>
+              <p className="text-sm">Consultando genes...</p>
             ) : genes ? (
-              <div className="mt-3 space-y-3">
+              <div className="space-y-3">
                 <ul className="list-inside list-disc text-sm">
                   {genes.genes.map((gene) => (
                     <li key={gene}>{gene}</li>
@@ -350,40 +364,17 @@ export default function EstudiosDisponiblesPantalla() {
                 </p>
               </div>
             ) : (
-              <p className="mt-2 text-sm">No se pudo obtener la lista de genes.</p>
+              <p className="text-sm">No se pudo obtener la lista de genes.</p>
             )}
 
-            <p className="mt-4 text-sm text-muted">
+            <p className="text-sm text-muted">
               Si confirmás, el estudio quedará asignado a{' '}
               <strong>{ANALYSTS.find((analyst) => analyst.id === analystId)?.name}</strong> y dejará
               de estar disponible para otros bioinformáticos.
             </p>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={isTaking}
-                onClick={() => {
-                  setSelectedStudy(null)
-                  setGenes(null)
-                }}
-                className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                disabled={isTaking || isLoadingGenes || !genes}
-                onClick={() => void handleTakeStudy()}
-                className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-              >
-                {isTaking ? 'Asignando...' : 'Confirmar asignación'}
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </section>
   )
 }
