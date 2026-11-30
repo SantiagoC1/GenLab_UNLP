@@ -3,6 +3,11 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { isMockRole, MOCK_ACTORS, useMockActor, type MockRole } from '../../lib/mockIdentity'
 import { useRol } from '../rol-context'
+import { Button } from '../../components/Button'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
+import { Alert } from '../../components/Alert'
+import { FIELD_CLASS } from '../../components/TextField'
 
 type Notice = {
   id: string
@@ -78,7 +83,7 @@ function MockNotices({ role }: { role: MockRole }) {
           id="notification-actor"
           value={actorId}
           onChange={(event) => setActorId(event.target.value)}
-          className="mt-2 w-full rounded-lg border p-3"
+          className={FIELD_CLASS}
         >
           {MOCK_ACTORS[role].map((actor) => (
             <option key={actor.id} value={actor.id}>
@@ -92,14 +97,7 @@ function MockNotices({ role }: { role: MockRole }) {
         </p>
       </div>
 
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg border border-danger-line bg-error-soft p-3 text-error"
-        >
-          {error}
-        </p>
-      )}
+      {error && <Alert kind="error">{error}</Alert>}
 
       <div className="rounded-xl border bg-panel p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -109,7 +107,7 @@ function MockNotices({ role }: { role: MockRole }) {
           </span>
         </div>
 
-        {loading && <p>Cargando avisos...</p>}
+        {loading && <LoadingRows rows={3} label="Cargando avisos..." />}
 
         {!loading && !error && notices.length === 0 && (
           <p className="text-sm text-muted">No tenés avisos pendientes.</p>
@@ -128,13 +126,9 @@ function MockNotices({ role }: { role: MockRole }) {
                 </div>
 
                 {notice.destination && (
-                  <button
-                    type="button"
-                    onClick={() => openNotice(notice)}
-                    className="rounded-lg bg-brand px-4 py-2 text-sm text-white hover:bg-brand-strong"
-                  >
+                  <Button onClick={() => openNotice(notice)}>
                     Abrir estudio #{notice.study_id}
-                  </button>
+                  </Button>
                 )}
               </div>
             </article>
@@ -151,7 +145,7 @@ export default function AvisosPantalla() {
   return (
     <section className="space-y-6 p-6">
       <header>
-        <h1 className="text-2xl font-semibold">Mis avisos</h1>
+        <PageHeader title="Mis avisos" />
         <p className="mt-2 text-sm text-muted">
           Consultá las novedades relacionadas con tus estudios.
         </p>
