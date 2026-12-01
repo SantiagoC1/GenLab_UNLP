@@ -56,10 +56,14 @@ def ping() -> dict[str, str]:
     return {"modulo": "cupones"}
 
 
-@router.post("/generar", status_code=201, dependencies=[Depends(exigir_gerente)])
-def generar_cupones(datos: GenerarCuponesEntrada, servicio: Servicio) -> list[CuponSalida]:
+@router.post("/generar", status_code=201)
+def generar_cupones(
+    datos: GenerarCuponesEntrada,
+    usuario: Annotated[dict, Depends(exigir_gerente)],
+    servicio: Servicio,
+) -> list[CuponSalida]:
     """Pide los cupones al módulo de cupones y los devuelve Vigentes, con su PDF y su QR."""
-    return servicio.generar(datos.descuento, datos.cantidad)
+    return servicio.generar(datos.descuento, datos.cantidad, usuario["id"])
 
 
 @router.get("", dependencies=[Depends(exigir_gerente)])
@@ -75,10 +79,14 @@ def buscar_medicos(
     return servicio.buscar_medicos(q)
 
 
-@router.post("/asignar-a-medico", dependencies=[Depends(exigir_gerente)])
-def asignar_a_medico(datos: AsignarAMedicoEntrada, servicio: Servicio) -> AsignacionSalida:
+@router.post("/asignar-a-medico")
+def asignar_a_medico(
+    datos: AsignarAMedicoEntrada,
+    usuario: Annotated[dict, Depends(exigir_gerente)],
+    servicio: Servicio,
+) -> AsignacionSalida:
     """Asigna cupones Vigentes al médico tratante y le avisa."""
-    return servicio.asignar_a_medico(datos.contacto_medico, datos.codigos)
+    return servicio.asignar_a_medico(datos.contacto_medico, datos.codigos, usuario["id"])
 
 
 @router.get("/mis-cupones")
@@ -103,7 +111,9 @@ def asignar_a_paciente(
     servicio: Servicio,
 ) -> AsignacionAPacienteSalida:
     """Lo descuenta de los disponibles del médico y lo publica en la vista del paciente."""
-    return servicio.asignar_a_paciente(usuario["email"], datos.contacto_paciente, datos.codigo)
+    return servicio.asignar_a_paciente(
+        usuario["email"], datos.contacto_paciente, datos.codigo, usuario["id"]
+    )
 
 
 @router.get("/asignados")

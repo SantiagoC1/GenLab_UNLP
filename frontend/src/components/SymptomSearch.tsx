@@ -95,14 +95,14 @@ export function SymptomSearch({
         {offered && offered.length > 0 && (
           <ul
             aria-label="Resultados de la búsqueda"
-            className="divide-y divide-slate-200 rounded-md border border-slate-300 bg-white"
+            className="divide-y divide-hair rounded-md border border-line bg-panel"
           >
             {offered.map((item) => (
               <li key={item.code}>
                 <button
                   type="button"
                   onClick={() => choose(item)}
-                  className="block w-full px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-100"
+                  className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-panel-2"
                 >
                   {item.term}
                 </button>

@@ -8,8 +8,8 @@ from app.core.enums import EstadoEstudio
 from app.core.errors import BusinessRuleError, InvalidIntegration
 from app.documentos.pdf import MAX_UPLOAD_BYTES, is_pdf
 from app.integrations.avisos import AvisosIntegracion
-from app.integrations.cupones import CuponesIntegracion
-from app.integrations.obras_sociales import ObrasSocialesIntegracion
+from app.integrations.cupones import CuponesError, CuponesIntegracion
+from app.integrations.obras_sociales import ObrasSocialesError, ObrasSocialesIntegracion
 from app.modules.cupones.repositorio import RepositorioCupones
 from app.modules.presupuesto_pago.repositorio import (
     PENDIENTE,
@@ -46,6 +46,19 @@ CANAL_AVISO = "email"
 METODO_PAGO_SIMULADO = "simulado"
 
 
+def llamar_obras_sociales(operacion, *args, **kwargs):
+    """Calls the obras sociales module. What it refuses is a domain error with its own message;
+    a module that does not answer is 503 (M10-RF3)."""
+    try:
+        return operacion(*args, **kwargs)
+    except ObrasSocialesError as error:
+        raise BusinessRuleError(
+            error.message, status_code=error.status_code, code=error.code
+        ) from None
+    except Exception:
+        raise InvalidIntegration(INTEGRACION_OBRAS_SOCIALES) from None
+
+
 def avisar(avisos: AvisosIntegracion, destinatario: str, mensaje: str) -> bool:
     """A failing notice never undoes the operation that triggered it."""
     try:
@@ -74,17 +87,20 @@ class PacienteServicio:
     def listar_estudios(self, contacto: str) -> list[EstudioDelPacienteSalida]:
         return [self._salida(e) for e in self.repositorio.listar_de_paciente(contacto)]
 
-    def listar_obras_sociales(self) -> list[ObraSocialSalida]:
-        try:
-            items = self.obras_sociales.listar_obras_sociales()
-        except Exception:
-            raise InvalidIntegration(INTEGRACION_OBRAS_SOCIALES) from None
-        return [ObraSocialSalida(nombre=i["nombre"], cobertura=i["cobertura"]) for i in items]
+    def listar_obras_sociales(self, buscar: str | None = None) -> list[ObraSocialSalida]:
+        items = llamar_obras_sociales(self.obras_sociales.listar_obras_sociales, buscar=buscar)
+        return [
+            ObraSocialSalida(id=o.id, nombre=o.nombre, cobertura=round(o.porcentaje)) for o in items
+        ]
 
     # --- M4-RF3 and M4-RF4: choose the social security coverage -----------------------------
 
     def elegir_cobertura(
-        self, contacto: str, estudio_id: int, obra_social: str
+        self,
+        contacto: str,
+        estudio_id: int,
+        obra_social: str | None = None,
+        obra_social_id: str | None = None,
     ) -> EstudioDelPacienteSalida:
         estudio = self.estudio_del_paciente(contacto, estudio_id)
         self._exigir_presupuesto_sin_resolver(estudio)
@@ -96,7 +112,17 @@ class PacienteServicio:
                 code="cobertura_ya_elegida",
             )
 
-        elegida = next((o for o in self.listar_obras_sociales() if o.nombre == obra_social), None)
+        # The id of the module is what identifies the obra social; the name is only the way
+        # the screens that do not send the id yet still work.
+        lista = llamar_obras_sociales(self.obras_sociales.listar_obras_sociales)
+        elegida = next(
+            (
+                o
+                for o in lista
+                if (o.id == obra_social_id if obra_social_id else o.nombre == obra_social)
+            ),
+            None,
+        )
         if elegida is None:
             raise BusinessRuleError(
                 "Tu obra social no figura en la lista: solo podés pagar de forma particular.",
@@ -104,57 +130,46 @@ class PacienteServicio:
             )
 
         ahora = datetime.now(UTC)
-        try:
-            identificador = self.obras_sociales.dar_de_alta_estudio(
-                f"Estudio {estudio.id} - {estudio.paciente}", ahora.date().isoformat()
-            )
-        except Exception:
-            raise InvalidIntegration(INTEGRACION_OBRAS_SOCIALES) from None
+        solicitud = llamar_obras_sociales(
+            self.obras_sociales.crear_solicitud,
+            elegida.id,
+            estudio.paciente,
+            ahora.date().isoformat(),
+            estudio.id,
+        )
 
         cobertura = Cobertura(
             obra_social=elegida.nombre,
-            porcentaje=elegida.cobertura,
-            identificador_externo=identificador,
+            porcentaje=round(elegida.porcentaje),
+            identificador_externo=solicitud.id,
             elegida_en=ahora,
+            obra_social_id=elegida.id,
+            url_autorizar=solicitud.url_autorizar,
+            url_rechazar=solicitud.url_rechazar,
         )
         # The study stays in Creado until the administrative user records the answer.
         return self._salida(self.repositorio.guardar_cobertura(estudio.id, cobertura))
 
     # --- M4-RF5 and M4-RF9: private payment, simulated --------------------------------------
 
-    def pagar(self, contacto: str, estudio_id: int, metodo: str) -> PagoSalida:
+    def pagar(
+        self, contacto: str, estudio_id: int, metodo: str, usuario_id: str | None = None
+    ) -> PagoSalida:
         estudio = self.estudio_del_paciente(contacto, estudio_id)
-        self._exigir_pago_posible(estudio)
+        self.exigir_pago_posible(estudio)
 
-        original = estudio.presupuesto_importe_usd
-        importe = original
-        codigo = None
-        if estudio.cupon_aplicado is not None:
-            # The coupon may have been used or expired since it was applied: ask again.
-            cupon = self._validar_cupon(estudio.cupon_aplicado.codigo)
-            if cupon["estado"] != VIGENTE:
-                self.repositorio.guardar_cupon_aplicado(estudio.id, None)
-                raise BusinessRuleError(
-                    f"El cupón {cupon['codigo']} ya no está Vigente ({cupon['estado']}): "
-                    "se mantiene el importe original.",
-                    code="cupon_no_vigente",
-                )
-            codigo = cupon["codigo"]
-            importe = importe_con_descuento(original, cupon["descuento"])
+        original, importe, codigo = self.preparar_cobro(estudio)
 
         informado = False
         if codigo is not None:
-            # M4-RF6: the use is reported to the coupons module. Nothing is recorded if it fails.
-            try:
-                self.cupones.marcar_cupon_usado(codigo)
-            except Exception:
-                raise InvalidIntegration(INTEGRACION_CUPONES) from None
-            self.repositorio_cupones.marcar_usado(codigo)
+            self.informar_uso_del_cupon(codigo)
             informado = True
 
         ahora = datetime.now(UTC)
         # Nothing is recorded before this point, so leaving without paying changes nothing.
-        self.repositorio.cambiar_estado(estudio.id, EstadoEstudio.PAGADO, ahora)
+        estudio = self.repositorio.cambiar_estado(
+            estudio.id, EstadoEstudio.PAGADO, ahora, usuario_id
+        )
         asiento = self.repositorio.registrar_asiento(estudio, importe, metodo, ahora, codigo)
         avisado = avisar(
             self.avisos,
@@ -173,11 +188,47 @@ class PacienteServicio:
             paciente_avisado=avisado,
         )
 
+    def preparar_cobro(self, estudio: EstudioParaPresupuesto) -> tuple[int, int, str | None]:
+        """What the study costs: the budget, what is charged and the coupon that gives the discount.
+
+        Returns `(original_usd, amount_usd, coupon_code)`. The coupon may have been used or
+        expired since it was applied, so the coupons module is asked again.
+        """
+        original = estudio.presupuesto_importe_usd
+        if original is None:
+            raise BusinessRuleError("El estudio todavía no tiene el presupuesto emitido.")
+        if estudio.cupon_aplicado is None:
+            return original, original, None
+        cupon = self._validar_cupon(estudio.cupon_aplicado.codigo)
+        if cupon["estado"] != VIGENTE:
+            self.repositorio.guardar_cupon_aplicado(estudio.id, None)
+            raise BusinessRuleError(
+                f"El cupón {cupon['codigo']} ya no está Vigente ({cupon['estado']}): "
+                "se mantiene el importe original.",
+                code="cupon_no_vigente",
+            )
+        return original, importe_con_descuento(original, cupon["descuento"]), cupon["codigo"]
+
+    def informar_uso_del_cupon(self, codigo: str) -> None:
+        """M4-RF6: the use is reported to the coupons module. Nothing is recorded if it fails."""
+        conocido = self.repositorio_cupones.obtener(codigo)
+        try:
+            self.cupones.marcar_cupon_usado(
+                codigo, None if conocido is None else conocido.paciente_id
+            )
+        except CuponesError as error:
+            raise BusinessRuleError(
+                error.message, status_code=error.status_code, code=error.code
+            ) from None
+        except Exception:
+            raise InvalidIntegration(INTEGRACION_CUPONES) from None
+        self.repositorio_cupones.marcar_usado(codigo)
+
     # --- M4-RF6: apply a discount coupon ------------------------------------------------------
 
     def aplicar_cupon(self, contacto: str, estudio_id: int, codigo: str) -> CuponAplicadoSalida:
         estudio = self.estudio_del_paciente(contacto, estudio_id)
-        self._exigir_pago_posible(estudio)
+        self.exigir_pago_posible(estudio)
         codigo = codigo.strip()
 
         conocido = self.repositorio_cupones.obtener(codigo)
@@ -242,6 +293,15 @@ class PacienteServicio:
             )
         self.exigir_pdf(contenido)
 
+        # The module first: if it refuses (not rejected there, one already open, too big) nothing
+        # is stored here. It answers with the same two URLs, which are kept.
+        if cobertura.identificador_externo:
+            solicitud = llamar_obras_sociales(
+                self.obras_sociales.cargar_demanda, cobertura.identificador_externo, contenido
+            )
+            cobertura.url_autorizar = solicitud.url_autorizar or cobertura.url_autorizar
+            cobertura.url_rechazar = solicitud.url_rechazar or cobertura.url_rechazar
+
         cobertura.demanda = contenido
         cobertura.demanda_nombre = (unquote(nombre or "").strip() or "demanda.pdf")[:120]
         cobertura.demanda_en = datetime.now(UTC)
@@ -266,7 +326,15 @@ class PacienteServicio:
 
     def _validar_cupon(self, codigo: str) -> dict:
         try:
+            # The module may have restarted and forgotten a coupon the platform still holds.
+            conocido = self.repositorio_cupones.obtener(codigo)
+            if conocido is not None:
+                self.cupones.recordar_cupones([conocido.para_el_modulo()])
             return self.cupones.validar_cupon(codigo)
+        except CuponesError as error:
+            raise BusinessRuleError(
+                error.message, status_code=error.status_code, code=error.code
+            ) from None
         except Exception:
             raise InvalidIntegration(INTEGRACION_CUPONES) from None
 
@@ -282,7 +350,7 @@ class PacienteServicio:
         )
 
     @staticmethod
-    def _exigir_pago_posible(estudio: EstudioParaPresupuesto) -> None:
+    def exigir_pago_posible(estudio: EstudioParaPresupuesto) -> None:
         if not estudio.tiene_presupuesto:
             raise BusinessRuleError("El estudio todavía no tiene el presupuesto emitido.")
         if estudio.estado in (EstadoEstudio.PAGADO, EstadoEstudio.AUTORIZADO):

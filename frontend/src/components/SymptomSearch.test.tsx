@@ -115,9 +115,16 @@ describe('SymptomSearch', () => {
     mockApi({ [SEARCH]: found([]) })
     const { user } = renderSearch()
 
-    await user.type(field(), '<img src=x onerror=alert(1)>')
+    const typed = '<img src=x onerror=alert(1)>'
+    await user.type(field(), typed)
 
-    expect(await screen.findByText(/No hay resultados para/)).toBeInTheDocument()
+    // Wait for the message about the FINAL text: while typing, the debounce can settle on a
+    // prefix and show an earlier "no results" alert that is replaced a moment later.
+    expect(
+      await screen.findByText(
+        `No hay resultados para «${typed}». Solo se pueden cargar síntomas de SNOMED.`,
+      ),
+    ).toBeInTheDocument()
     expect(document.querySelector('img')).toBeNull()
   })
 

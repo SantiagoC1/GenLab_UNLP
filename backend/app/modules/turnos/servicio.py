@@ -1,3 +1,4 @@
+from contextlib import suppress
 from datetime import date, datetime, time, timedelta
 
 from app.core.enums import EstadoEstudio
@@ -7,6 +8,7 @@ from app.modules.presupuesto_pago.paciente import avisar
 from app.modules.presupuesto_pago.repositorio import EstudioParaPresupuesto, RepositorioEstudios
 from app.modules.turnos import documentos, reglas
 from app.modules.turnos.reglas import ARG
+from app.modules.turnos.remuestreos import RepositorioRemuestreos
 from app.modules.turnos.repositorio import (
     AUSENTE,
     CANCELADO,
@@ -22,15 +24,27 @@ from app.modules.turnos.schemas import (
     AgendaSalida,
     CancelacionSalida,
     EstudioHabilitadoSalida,
+    EstudioRemuestreableSalida,
     InasistenciaSalida,
     LaboratorioSalida,
     MuestraRecibidaSalida,
+    RemuestreoPendienteSalida,
     RemuestreoSalida,
     TurnoSalida,
     TurnosLibresSalida,
 )
 
 ANTICIPO_RECORDATORIO = timedelta(hours=24)
+SEMANA = 7  # days asked together when looking for the next free appointment of every lab
+# N5 / M6-RF10: the states from which the administrative user can ask for a resampling.
+ESTADOS_PARA_REMUESTREO_ADMINISTRATIVO = frozenset(
+    {EstadoEstudio.EN_VIAJE_A_COREA, EstadoEstudio.EN_EL_AREA_DE_BIOINFORMATICA}
+)
+# What the doctor and the patient are told for each reason.
+CAUSAS_DE_REMUESTREO = {
+    reglas.MOTIVO_CALIDAD: "la muestra llegó con mala calidad",
+    reglas.MOTIVO_ADN: "el ADN de la muestra no alcanzó para el análisis",
+}
 
 
 class TurnosServicio:
@@ -40,8 +54,10 @@ class TurnosServicio:
         estudios: RepositorioEstudios,
         avisos: AvisosIntegracion,
         ahora: datetime,
+        remuestreos: RepositorioRemuestreos,
     ):
         self.turnos = turnos
+        self.remuestreos = remuestreos
         self.estudios = estudios
         self.avisos = avisos
         self.ahora = ahora
@@ -50,7 +66,8 @@ class TurnosServicio:
 
     def listar_laboratorios(self, provincia: str | None = None) -> list[LaboratorioSalida]:
         laboratorios = self.turnos.listar_laboratorios(provincia)
-        return [self._laboratorio(lab, con_proximo_turno=True) for lab in laboratorios]
+        proximos = self._proximos_turnos([lab.id for lab in laboratorios])
+        return [self._laboratorio(lab, proximos.get(lab.id)) for lab in laboratorios]
 
     def turnos_libres(self, laboratorio_id: int, dia: date) -> TurnosLibresSalida:
         self._laboratorio_existente(laboratorio_id)
@@ -91,11 +108,18 @@ class TurnosServicio:
     # --- M6-RF4 and M6-RF5: book ---------------------------------------------------------------
 
     def reservar(
-        self, contacto: str, estudio_id: int, laboratorio_id: int, inicio: datetime
+        self,
+        contacto: str,
+        estudio_id: int,
+        laboratorio_id: int,
+        inicio: datetime,
+        usuario_id: str | None = None,
     ) -> TurnoSalida:
         estudio = self.estudio_del_paciente(contacto, estudio_id)
         if self.turnos.turno_vigente_de_estudio(estudio.id) is not None:
-            raise BusinessRuleError("El estudio ya tiene un turno.", code="ya_tiene_turno")
+            raise BusinessRuleError(
+                "El estudio ya tiene un turno de extracción.", code="ya_tiene_turno"
+            )
         if self._motivo_habilitado(estudio) is None:
             raise BusinessRuleError(
                 f"El estudio está {estudio.estado.value}: solo puede sacar turno un estudio "
@@ -106,21 +130,33 @@ class TurnosServicio:
         self._exigir_turno_valido(inicio)
 
         recordatorio = Recordatorio(enviar_en=max(self.ahora, inicio - ANTICIPO_RECORDATORIO))
+        # Taking the slot is the atomic step: the unique index lets only one person have it, even
+        # if two requests arrive together.
         try:
             turno = self.turnos.crear_turno(
                 estudio.id, laboratorio.id, inicio, self.ahora, recordatorio
             )
         except TurnoOcupado:
             raise BusinessRuleError(
-                "Ese turno se ocupó antes de que lo reserves. Elegí uno de los turnos libres "
-                "actualizados.",
+                "Ese turno de extracción se ocupó antes de que lo reserves. Elegí uno de los "
+                "turnos libres actualizados.",
                 code="turno_ocupado",
             ) from None
 
         if estudio.estado != EstadoEstudio.TURNO_SACADO:
-            self.estudios.cambiar_estado(estudio.id, EstadoEstudio.TURNO_SACADO, self.ahora)
+            try:
+                estudio = self.estudios.cambiar_estado(
+                    estudio.id, EstadoEstudio.TURNO_SACADO, self.ahora, usuario_id
+                )
+            except Exception:
+                # The study could not change (a concurrent change, an invalid transition): the
+                # slot goes back to the book instead of staying taken by a study that is not
+                # waiting for it.
+                with suppress(Exception):
+                    self.turnos.marcar_turno(turno.id, CANCELADO, anular_recordatorio=True)
+                raise
         # The patient booked the new appointment: the resampling stops being pending.
-        self.turnos.resolver_remuestreo(estudio.id)
+        self.remuestreos.resolver(estudio.id, self.ahora)
         avisar(
             self.avisos,
             estudio.contacto_paciente,
@@ -131,7 +167,9 @@ class TurnosServicio:
 
     # --- M6-RF7: cancel ------------------------------------------------------------------------
 
-    def cancelar(self, contacto: str, turno_id: int) -> CancelacionSalida:
+    def cancelar(
+        self, contacto: str, turno_id: int, usuario_id: str | None = None
+    ) -> CancelacionSalida:
         turno = self.turnos.obtener_turno(turno_id)
         if turno is None:
             raise BusinessRuleError("No existe el turno.", status_code=404)
@@ -151,7 +189,7 @@ class TurnosServicio:
         # everything as it was.
         anterior = self._estado_previo_al_turno(estudio)
         if anterior is not None:
-            self.estudios.cambiar_estado(estudio.id, anterior, self.ahora)
+            estudio = self.estudios.cambiar_estado(estudio.id, anterior, self.ahora, usuario_id)
         # The appointment is released (it leaves the book) and its reminder is cancelled.
         cancelado = self.turnos.marcar_turno(turno.id, CANCELADO, anular_recordatorio=True)
         avisar(
@@ -236,43 +274,40 @@ class TurnosServicio:
 
     # --- M6-RF9: the sample notification ---------------------------------------------------------
 
-    def recibir_muestra(self, estudio_id: int, volumen_ml: float) -> MuestraRecibidaSalida:
+    def recibir_muestra(
+        self, estudio_id: int, volumen_ml: float, usuario_id: str | None = None
+    ) -> MuestraRecibidaSalida:
         estudio = self.estudios.obtener(estudio_id)
         if estudio is None:
             raise BusinessRuleError("No existe el estudio.", status_code=404)
         turno = self.turnos.turno_vigente_de_estudio(estudio.id)
         if turno is None or estudio.estado != EstadoEstudio.TURNO_SACADO:
             raise BusinessRuleError(
-                "El estudio no tiene un turno de extracción vigente: no se espera una muestra.",
+                "El estudio no tiene un turno de extracción vigente: no se espera una muestra de "
+                "sangre.",
                 code="sin_turno_vigente",
             )
 
-        # Every sample is kept, also an insufficient one: the history of the study is preserved.
+        # Every sample is kept. The volume is only recorded: it decides nothing (N5), so a
+        # received sample always continues the process. The sample goes first: if the study
+        # cannot change state the blood was taken anyway and the notice can be sent again.
         muestra = self.turnos.registrar_muestra(estudio.id, volumen_ml, self.ahora)
+        estudio = self.estudios.cambiar_estado(
+            estudio.id, EstadoEstudio.LISTO_PARA_RETIRAR, self.ahora, usuario_id
+        )
         self.turnos.marcar_turno(turno.id, REALIZADO, anular_recordatorio=True)
-        suficiente = volumen_ml >= reglas.VOLUMEN_MINIMO_ML
-        remuestreo = None
-        if suficiente:
-            self.estudios.cambiar_estado(estudio.id, EstadoEstudio.LISTO_PARA_RETIRAR, self.ahora)
-        else:
-            # Scenario 24 continues with the resampling (scenario 25).
-            remuestreo = self._habilitar_remuestreo(
-                estudio, reglas.MOTIVO_VOLUMEN, f"Muestra de {volumen_ml:g} ml"
-            )
         return MuestraRecibidaSalida(
             estudio_id=estudio.id,
             estado=estudio.estado,
             muestra_id=muestra.id,
             volumen_ml=volumen_ml,
-            volumen_suficiente=suficiente,
-            listo_para_retirar=suficiente,
-            remuestreo=remuestreo,
+            listo_para_retirar=True,
         )
 
     # --- M6-RF10: resampling ---------------------------------------------------------------------
 
     def solicitar_remuestreo_por_adn(
-        self, estudio_id: int, detalle: str | None
+        self, estudio_id: int, detalle: str | None, usuario_id: str | None = None
     ) -> RemuestreoSalida:
         """The bioinformatician found the DNA insufficient (denatured) while analysing."""
         estudio = self.estudios.obtener(estudio_id)
@@ -285,22 +320,85 @@ class TurnosServicio:
                 code="estudio_no_en_analisis",
             )
         return self._habilitar_remuestreo(
-            estudio, reglas.MOTIVO_ADN, (detalle or "").strip() or "ADN desnaturalizado"
+            estudio,
+            reglas.MOTIVO_ADN,
+            (detalle or "").strip() or "ADN desnaturalizado",
+            CAUSAS_DE_REMUESTREO[reglas.MOTIVO_ADN],
+            usuario_id,
+        )
+
+    def estudios_remuestreables(self) -> list[EstudioRemuestreableSalida]:
+        """The studies on which the administrative user can ask for a resampling."""
+        salida = []
+        for estudio in self.estudios.listar_por_estados(ESTADOS_PARA_REMUESTREO_ADMINISTRATIVO):
+            pendiente = self.remuestreos.pendiente(estudio.id)
+            salida.append(
+                EstudioRemuestreableSalida(
+                    estudio_id=estudio.id,
+                    paciente=estudio.paciente,
+                    dni=estudio.dni,
+                    estado=estudio.estado,
+                    remuestreo_pendiente=None
+                    if pendiente is None
+                    else RemuestreoPendienteSalida(
+                        remuestreo_id=pendiente.id,
+                        motivo=pendiente.motivo,
+                        detalle=pendiente.detalle,
+                        pedido_en=pendiente.registrado_en,
+                    ),
+                )
+            )
+        return salida
+
+    def solicitar_remuestreo_por_administrativo(
+        self, estudio_id: int, motivo: str, detalle: str, usuario_id: str | None
+    ) -> RemuestreoSalida:
+        """The administrative user asks for a new sample, for one of the two reasons."""
+        detalle = detalle.strip()
+        if not detalle:
+            raise BusinessRuleError(
+                "Indicá el detalle del remuestreo.", status_code=422, code="detalle_obligatorio"
+            )
+        if motivo not in CAUSAS_DE_REMUESTREO:
+            raise BusinessRuleError(
+                "El motivo del remuestreo no es válido.", status_code=422, code="motivo_invalido"
+            )
+        estudio = self.estudios.obtener(estudio_id)
+        if estudio is None:
+            raise BusinessRuleError("No existe el estudio.", status_code=404)
+        if estudio.estado not in ESTADOS_PARA_REMUESTREO_ADMINISTRATIVO:
+            raise BusinessRuleError(
+                f"El estudio está {estudio.estado.value}: el remuestreo solo se pide cuando la "
+                "muestra está en viaje a Corea o en el área de bioinformática.",
+                code="estudio_sin_remuestreo_posible",
+            )
+        if self.remuestreos.pendiente(estudio.id) is not None:
+            raise BusinessRuleError(
+                "El estudio ya tiene un remuestreo pendiente: el paciente todavía no sacó el "
+                "nuevo turno.",
+                code="remuestreo_pendiente",
+            )
+        return self._habilitar_remuestreo(
+            estudio, motivo, detalle, CAUSAS_DE_REMUESTREO[motivo], usuario_id
         )
 
     def _habilitar_remuestreo(
-        self, estudio: EstudioParaPresupuesto, motivo: str, detalle: str
+        self,
+        estudio: EstudioParaPresupuesto,
+        motivo: str,
+        detalle: str,
+        causa: str,
+        pedido_por: str | None = None,
     ) -> RemuestreoSalida:
-        # Same study, no new charge and no new study: it goes back to (or stays in) TurnoSacado
-        # and, with no valid appointment, the patient can book again. The previous sample and the
-        # history of the study are kept.
-        self.estudios.cambiar_estado(estudio.id, EstadoEstudio.TURNO_SACADO, self.ahora)
-        remuestreo = self.turnos.registrar_remuestreo(estudio.id, motivo, detalle, self.ahora)
-        causa = (
-            "el volumen de la muestra fue menor a 2 ml"
-            if motivo == reglas.MOTIVO_VOLUMEN
-            else "el ADN de la muestra no alcanzó para el análisis"
+        # Same study, no new charge and no new study: it goes back to TurnoSacado and, with no
+        # valid appointment, the patient can book again. The previous sample and the history of
+        # the study are kept.
+        # TODO (coordinate with C): the study must leave its batch here (`studies.batch_id`) and
+        # the batch must forget it. Batches are not persisted yet, so nothing is done about it.
+        estudio = self.estudios.cambiar_estado(
+            estudio.id, EstadoEstudio.TURNO_SACADO, self.ahora, pedido_por
         )
+        remuestreo = self.remuestreos.registrar(estudio.id, motivo, detalle, self.ahora, pedido_por)
         medico_avisado = bool(estudio.contacto_medico) and avisar(
             self.avisos,
             estudio.contacto_medico,
@@ -324,7 +422,7 @@ class TurnosServicio:
         )
 
     def _motivo_remuestreo_pendiente(self, estudio_id: int) -> str | None:
-        pendiente = self.turnos.remuestreo_pendiente(estudio_id)
+        pendiente = self.remuestreos.pendiente(estudio_id)
         return pendiente.motivo if pendiente else None
 
     def mis_turnos(self, contacto: str) -> list[TurnoSalida]:
@@ -406,19 +504,33 @@ class TurnosServicio:
         ocupados = self.turnos.ocupados(laboratorio_id, desde, desde + timedelta(days=1))
         return [t for t in reglas.turnos_del_dia(dia) if t > self.ahora and t not in ocupados]
 
-    def _proximo_turno(self, laboratorio_id: int) -> datetime | None:
+    def _proximos_turnos(self, laboratorio_ids: list[int]) -> dict[int, datetime]:
+        """The first free appointment of each lab, one query per week for all of them (the map
+        shows the 100 labs: asking day by day and lab by lab would be hundreds of queries)."""
         hoy = self.ahora.astimezone(ARG).date()
-        for adelante in range(reglas.HORIZONTE_DIAS + 1):
-            libres = self._libres_del_dia(laboratorio_id, hoy + timedelta(days=adelante))
-            if libres:
-                return libres[0]
-        return None
+        ultimo = reglas.ultimo_dia_reservable(hoy)
+        proximos: dict[int, datetime] = {}
+        pendientes = list(laboratorio_ids)
+        primero = hoy
+        while pendientes and primero <= ultimo:
+            fin = min(primero + timedelta(days=SEMANA - 1), ultimo)
+            desde = datetime.combine(primero, time.min, tzinfo=ARG)
+            hasta = datetime.combine(fin + timedelta(days=1), time.min, tzinfo=ARG)
+            ocupados = self.turnos.ocupados_de_laboratorios(pendientes, desde, hasta)
+            for dia in (primero + timedelta(days=n) for n in range((fin - primero).days + 1)):
+                del_dia = [t for t in reglas.turnos_del_dia(dia) if t > self.ahora]
+                for lab_id in list(pendientes):
+                    libre = next((t for t in del_dia if t not in ocupados[lab_id]), None)
+                    if libre is not None:
+                        proximos[lab_id] = libre
+                        pendientes.remove(lab_id)
+            primero = fin + timedelta(days=1)
+        return proximos
 
-    def _laboratorio(self, lab: Laboratorio, con_proximo_turno: bool = False) -> LaboratorioSalida:
-        return LaboratorioSalida(
-            **vars(lab),
-            proximo_turno=self._proximo_turno(lab.id) if con_proximo_turno else None,
-        )
+    def _laboratorio(
+        self, lab: Laboratorio, proximo_turno: datetime | None = None
+    ) -> LaboratorioSalida:
+        return LaboratorioSalida(**vars(lab), proximo_turno=proximo_turno)
 
     def _turno_salida(self, turno: Turno, laboratorio: Laboratorio) -> TurnoSalida:
         return TurnoSalida(

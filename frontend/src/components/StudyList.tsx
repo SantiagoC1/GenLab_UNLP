@@ -39,7 +39,7 @@ export function StudyList({ query, emptyMessage }: Props) {
               </div>
               <div className="flex flex-wrap gap-2">
                 {study.pompe_urgent && (
-                  <span className="rounded-control bg-red-100 px-2 py-1 text-sm font-medium text-red-800">
+                  <span className="rounded-control bg-error-soft px-2 py-1 text-sm font-medium text-error">
                     Pompe urgente
                   </span>
                 )}

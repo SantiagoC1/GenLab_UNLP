@@ -16,6 +16,8 @@ import MedicoTratanteReanalisisPantalla from './medico_tratante/ReanalisisPantal
 import PacienteEstudiosPantalla from './paciente/EstudiosPantalla'
 import PacienteCoberturaPantalla from './paciente/CoberturaPantalla'
 import PacientePagoPantalla from './paciente/PagoPantalla'
+import PacientePagoMercadoPagoPantalla from './paciente/PagoMercadoPagoPantalla'
+import PacientePagoResultadoPantalla from './paciente/PagoResultadoPantalla'
 import PacienteDemandaPantalla from './paciente/DemandaPantalla'
 import PacienteTurnoPantalla from './paciente/TurnoPantalla'
 import PacienteDocumentosPantalla from './paciente/DocumentosPantalla'
@@ -27,6 +29,7 @@ import AdministrativoLaboratorioDatosCrudosPantalla from './administrativo_labor
 import AdministrativoLaboratorioLotesPantalla from './administrativo_laboratorio/LotesPantalla'
 import AdministrativoLaboratorioRetiroFedexPantalla from './administrativo_laboratorio/RetiroFedexPantalla'
 import AdministrativoLaboratorioUbicacionMuestraPantalla from './administrativo_laboratorio/UbicacionMuestraPantalla'
+import AdministrativoLaboratorioRemuestreoPantalla from './administrativo_laboratorio/RemuestreoPantalla'
 import AdministrativoLaboratorioSimuladoresPantalla from './administrativo_laboratorio/SimuladoresPantalla'
 import CarrierDailyRoutePage from './carrier/DailyRoutePage'
 import TransportistaRetiroDeMuestrasPantalla from './carrier/RetiroDeMuestrasPantalla'
@@ -50,6 +53,8 @@ export interface Pantalla {
   ruta: string
   titulo: string
   componente: ComponentType
+  /** Se llega por un enlace o una redirección, pero no aparece en el menú. */
+  oculta?: boolean
 }
 
 /** Una entrada por pantalla. La ruta completa es `/${rol}/${ruta}`. */
@@ -154,6 +159,19 @@ export const PANTALLAS: Pantalla[] = [
   { rol: 'paciente', ruta: 'pago', titulo: 'Pagar el estudio', componente: PacientePagoPantalla },
   {
     rol: 'paciente',
+    ruta: 'pagar-con-mercadopago',
+    titulo: 'Pagar con Mercado Pago',
+    componente: PacientePagoMercadoPagoPantalla,
+  },
+  {
+    rol: 'paciente',
+    ruta: 'pago-resultado',
+    titulo: 'Resultado del pago con Mercado Pago',
+    componente: PacientePagoResultadoPantalla,
+    oculta: true,
+  },
+  {
+    rol: 'paciente',
     ruta: 'demanda',
     titulo: 'Solicitar la reautorización con una demanda',
     componente: PacienteDemandaPantalla,
@@ -215,6 +233,12 @@ export const PANTALLAS: Pantalla[] = [
   },
   {
     rol: 'administrativo_laboratorio',
+    ruta: 'remuestreo',
+    titulo: 'Pedir el remuestreo de un estudio',
+    componente: AdministrativoLaboratorioRemuestreoPantalla,
+  },
+  {
+    rol: 'administrativo_laboratorio',
     ruta: 'simuladores',
     titulo: 'Simuladores de actores externos',
     componente: AdministrativoLaboratorioSimuladoresPantalla,
@@ -256,5 +280,5 @@ const INITIAL_SCREEN: Partial<Record<RolId, string>> = {
 }
 
 export function initialScreen(rol: RolId): string | undefined {
-  return INITIAL_SCREEN[rol] ?? PANTALLAS.find((p) => p.rol === rol)?.ruta
+  return INITIAL_SCREEN[rol] ?? PANTALLAS.find((p) => p.rol === rol && !p.oculta)?.ruta
 }

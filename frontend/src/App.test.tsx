@@ -19,7 +19,12 @@ function renderizar(ruta: string) {
 }
 
 describe('App', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+    // A local .env.local may set it; these tests start from "unset" unless they say otherwise.
+    vi.stubEnv('VITE_DEV_AUTH', undefined)
+  })
+  afterEach(() => vi.unstubAllEnvs())
 
   it('muestra el menú del rol paciente por defecto', () => {
     renderizar('/')
@@ -33,5 +38,25 @@ describe('App', () => {
     await userEvent.selectOptions(screen.getAllByLabelText('Rol de desarrollo')[0], 'transportista')
     expect(screen.getAllByRole('link', { name: 'Orden del día' }).length).toBeGreaterThan(0)
     expect(screen.queryByRole('link', { name: 'Sacar turno de extracción' })).toBeNull()
+  })
+  describe('VITE_DEV_AUTH', () => {
+    it('sin definir, una ruta protegida sin sesión muestra el selector de desarrollo', () => {
+      renderizar('/')
+      expect(screen.getAllByLabelText('Rol de desarrollo').length).toBeGreaterThan(0)
+    })
+
+    it('con true se comporta igual que sin definir', () => {
+      vi.stubEnv('VITE_DEV_AUTH', 'true')
+      renderizar('/')
+      expect(screen.getAllByLabelText('Rol de desarrollo').length).toBeGreaterThan(0)
+    })
+
+    it('con false, una ruta protegida sin sesión redirige a /ingresar y no hay selector', () => {
+      vi.stubEnv('VITE_DEV_AUTH', 'false')
+      renderizar('/paciente/turno')
+      expect(screen.queryByLabelText('Rol de desarrollo')).toBeNull()
+      expect(screen.queryByRole('link', { name: 'Sacar turno de extracción' })).toBeNull()
+      expect(screen.getByRole('heading', { name: 'Ingresar al sistema' })).toBeInTheDocument()
+    })
   })
 })

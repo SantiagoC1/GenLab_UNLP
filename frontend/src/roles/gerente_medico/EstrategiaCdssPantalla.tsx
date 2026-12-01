@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { ErrorState } from '../../components/ErrorState'
+import { LoadingRows } from '../../components/Skeleton'
 import { ApiError } from '../../lib/api'
 import {
   CDSS_STRATEGIES,
@@ -8,6 +10,7 @@ import {
   useSaveCdssStrategy,
   type CdssStrategy,
 } from '../../lib/pathologies'
+import { PageHeader } from '../../components/PageHeader'
 
 export default function EstrategiaCdssPantalla() {
   const current = useCdssStrategy()
@@ -19,19 +22,16 @@ export default function EstrategiaCdssPantalla() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">Estrategia del CDSS</h1>
+      <PageHeader title="Estrategia del CDSS" />
 
-      {current.isPending && <Alert>Cargando la estrategia…</Alert>}
+      {current.isPending && <LoadingRows rows={3} label="Cargando la estrategia…" />}
 
       {current.isError && (
-        <Alert kind="error">
+        <ErrorState onRetry={() => void current.refetch()} retrying={current.isFetching}>
           {current.error instanceof ApiError
             ? current.error.message
-            : 'No pudimos cargar la estrategia. Revisá tu conexión.'}{' '}
-          <Button variant="secondary" onClick={() => current.refetch()}>
-            Reintentar
-          </Button>
-        </Alert>
+            : 'No pudimos cargar la estrategia. Revisá tu conexión.'}
+        </ErrorState>
       )}
 
       {current.data && (
@@ -43,13 +43,13 @@ export default function EstrategiaCdssPantalla() {
           className="space-y-4"
         >
           <fieldset className="space-y-3">
-            <legend className="text-sm font-medium text-slate-800">
+            <legend className="text-sm font-medium text-ink">
               Cómo elige la patología el sistema de soporte a la decisión
             </legend>
             {CDSS_STRATEGIES.map((strategy) => (
               <label
                 key={strategy.value}
-                className="flex cursor-pointer items-start gap-3 rounded-md border border-slate-300 bg-white p-3"
+                className="flex cursor-pointer items-start gap-3 rounded-md border border-line bg-panel p-3"
               >
                 <input
                   type="radio"
@@ -63,8 +63,8 @@ export default function EstrategiaCdssPantalla() {
                   className="mt-1"
                 />
                 <span>
-                  <span className="block text-sm font-medium text-slate-900">{strategy.label}</span>
-                  <span className="block text-sm text-slate-600">{strategy.description}</span>
+                  <span className="block text-sm font-medium text-ink">{strategy.label}</span>
+                  <span className="block text-sm text-muted">{strategy.description}</span>
                 </span>
               </label>
             ))}

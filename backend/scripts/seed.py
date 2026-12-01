@@ -1,11 +1,582 @@
-"""Datos de ejemplo para desarrollo y para el recorrido del coloquio (tarea T3).
+"""Demo data for development and for the walkthrough of the oral defense (task T3).
 
-Por ahora no hace nada. Uso: python -m scripts.seed
+Usage (from the repo root): `make seed`, or `make seed ARGS=--reset`.
+Without Docker, from `backend/`: `python -m scripts.seed [--reset]`.
+
+It writes to Supabase through the real repositories and services, always with the Supabase
+implementations (even if `DEV_AUTH=true`). Every state change goes through `change_study_state`:
+the state is never written directly, so each one leaves its row in `study_state_history`.
+
+It is idempotent: a seed study that already exists is skipped. If a run stops halfway, run it
+again with `--reset`. `--reset` only removes the rows the seed created (the studies requested by
+the seed doctor, their patients, the seed coupons and the seed accounts, whose e-mail starts
+with `seed.`). It never truncates a table and never touches the reused patient or anything else.
+
+The two external modules that hold state of their own, the coupons (Exoma Care) and the obras
+sociales (Grupo 9), are always used through their SIMULATORS here, never through the real
+clients. If `INTEGRACION_CUPONES` or `INTEGRACION_OBRAS_SOCIALES` is `real` the seed refuses to
+run (also with `--reset`): the real coupons module gives one coupon per patient and group in
+total, so the seed would use up real coupons, and it would leave requests in the real module of
+the obras sociales. The coverages are created through the services (the patient chooses the obra
+social by its id and the administrative user answers), the same way the screens do.
+
+Environment:
+  SEED_PASSWORD     password of the seed accounts (if empty, a random one is printed once)
+  SEED_ADMIN_EMAIL  e-mail of an existing administrative user (one that can log in: the login
+                    sends a code by mail). Default: the seed account seed.administrativo@
+  SEED_JOEL_EMAIL   e-mail of the existing patient Joel Martínez (default joel.martinez@example.com)
 """
+
+import argparse
+import os
+import secrets
+import sys
+import unicodedata
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+
+from app.core.config import get_settings
+from app.core.enums import EstadoEstudio as E
+from app.core.enums import Rol
+from app.core.errors import BusinessRuleError
+from app.core.supabase_tables import table
+from app.database import supabase_admin
+from app.integrations.avisos import AvisosSimulador
+from app.integrations.cupones import CuponesSimulador
+from app.integrations.obras_sociales import ObrasSocialesSimulador
+from app.modules.acceso import repository as users_repository
+from app.modules.acceso import service as access_service
+from app.modules.consulta_medica import repository as patient_repository
+from app.modules.consulta_medica import service as study_service
+from app.modules.cupones.repositorio import Cupon
+from app.modules.cupones.repositorio_supabase import RepositorioCuponesSupabase
+from app.modules.presupuesto_pago.autorizacion import AutorizacionServicio
+from app.modules.presupuesto_pago.paciente import PacienteServicio, importe_con_descuento
+from app.modules.presupuesto_pago.repositorio import CuponAplicado, RepositorioEstudios
+from app.modules.presupuesto_pago.repositorio_supabase import RepositorioEstudiosSupabase
+from app.modules.presupuesto_pago.servicio import PresupuestoServicio
+from app.modules.turnos import reglas
+from app.modules.turnos.remuestreos import RepositorioRemuestreosSupabase
+from app.modules.turnos.repositorio_supabase import RepositorioTurnosSupabase
+from app.modules.turnos.servicio import TurnosServicio
+
+SEED_PREFIX = "seed."
+DOMAIN = "example.com"
+JOEL_DNI = "40123456"
+GENES = ["GLA", "GBA", "GAA", "IDUA", "IDS", "NPC1", "NPC2", "ARSA"]
+# Coupons of the seed: the 1st is Vigente and goes to Joel, the 2nd was used by the study paid
+# with Mercado Pago.
+COUPON_FOR_JOEL = ("CUP-0901", 20)
+COUPON_USED = ("CUP-0902", 10)
+SEED_COUPONS = (COUPON_FOR_JOEL[0], COUPON_USED[0])
+# The obra social of the coverages (it exists in the simulator of the module).
+OBRA_SOCIAL = "OSDE"
+# From Listo para retirar on, the states are reached one after the other.
+LOGISTICS_CHAIN = [
+    E.LISTO_PARA_RETIRAR,
+    E.EN_CAMINO_AL_LABORATORIO_CENTRAL,
+    E.EN_LABORATORIO_CENTRAL,
+    E.EN_VIAJE_A_COREA,
+    E.EN_EL_AREA_DE_BIOINFORMATICA,
+    E.EN_ANALISIS_POR_UN_BIOINFORMATICO,
+    E.RESULTADO_DISPONIBLE,
+]
+
+
+@dataclass
+class Context:
+    now: datetime
+    password: str
+    doctor: dict
+    admin: dict
+    pathology_id: int
+    studies: RepositorioEstudios
+    turnos: RepositorioTurnosSupabase
+    service: TurnosServicio
+    budgets: PresupuestoServicio
+    authorizations: AutorizacionServicio
+    pacientes: PacienteServicio
+    coupons: RepositorioCuponesSupabase
+    patients: dict[str, dict] = field(default_factory=dict)
+
+
+# --- accounts, patients and studies ---------------------------------------------------------
+
+
+def email_of(name: str) -> str:
+    """The e-mail of a seed account: `seed.` and the name without accents or spaces."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return f"{SEED_PREFIX}{plain.lower().replace(' ', '.')}@{DOMAIN}"
+
+
+def ensure_account(email: str, role: Rol, first: str, last: str, password: str) -> dict:
+    existing = users_repository.find_by_email(email)
+    if existing is not None:
+        return existing
+    return access_service.create_account(
+        {
+            "role": role.value,
+            "email": email,
+            "first_name": first,
+            "last_name": last,
+            "phone": "1155550000",
+            **(
+                {"license_number": "MP 99999", "specialties": []}
+                if role == Rol.MEDICO_TRATANTE
+                else {}
+            ),
+        },
+        password,
+        must_change_password=False,
+    )
+
+
+def ensure_pathology() -> int:
+    rows = table("pathologies").select("id, code").eq("code", "FABRY").limit(1).execute().data
+    if rows:
+        return rows[0]["id"]
+    named = table("pathologies").select("id").ilike("name", "Enfermedad de Fabry").execute().data
+    if named:
+        return named[0]["id"]
+    return (
+        table("pathologies")
+        .insert({"name": "Enfermedad de Fabry", "code": "FABRY"})
+        .execute()
+        .data[0]["id"]
+    )
+
+
+def ensure_patient(ctx: Context, key: str, first: str, last: str, dni: str, email: str) -> dict:
+    """The patient with that DNI, or the one of that account, or a new one (with its account)."""
+    patient = _patient_by_dni(dni)
+    account = users_repository.find_by_email(email)
+    if patient is None and account is not None:
+        rows = (
+            table("patients")
+            .select("id, dni, first_name, last_name, account_user_id")
+            .eq("account_user_id", account["id"])
+            .order("created_at")
+            .limit(1)
+            .execute()
+            .data
+        )
+        patient = rows[0] if rows else None
+    if patient is None:
+        if account is None:
+            account = ensure_account(email, Rol.PACIENTE, first, last, ctx.password)
+        patient = patient_repository.create(
+            {
+                "account_user_id": account["id"],
+                "dni": dni,
+                "first_name": first,
+                "last_name": last,
+                "birth_date": date(1990, 5, 17).isoformat(),
+                "sex": "mujer" if first in ("Lucía", "Sofía", "Paula", "Carla") else "hombre",
+                "phone": "1155550000",
+                "clinical_summary": "Paciente de ejemplo del recorrido de demostración.",
+                "suspicion_type": "familiar",
+                "registered_by": ctx.doctor["id"],
+            },
+            [ctx.pathology_id],
+            [],
+        )
+    ctx.patients[key] = {**patient, "account_user_id": patient["account_user_id"]}
+    return ctx.patients[key]
+
+
+def _patient_by_dni(dni: str) -> dict | None:
+    rows = (
+        table("patients")
+        .select("id, dni, first_name, last_name, account_user_id")
+        .eq("dni", dni)
+        .limit(1)
+        .execute()
+        .data
+    )
+    return rows[0] if rows else None
+
+
+def seed_studies_of(ctx: Context, patient: dict) -> list[dict]:
+    """The studies of this patient the seed doctor requested, oldest first."""
+    return (
+        table("studies")
+        .select("id, state")
+        .eq("patient_id", patient["id"])
+        .eq("requested_by", ctx.doctor["id"])
+        .order("id")
+        .execute()
+        .data
+    )
+
+
+def create_study(ctx: Context, patient: dict) -> int:
+    genes = [{"gene": gene, "origin": "patologia"} for gene in GENES]
+    row = {
+        "patient_id": patient["id"],
+        "requested_by": ctx.doctor["id"],
+        "secondary_findings": False,
+        "pompe_urgent": False,
+    }
+    return patient_repository.create_study(row, [ctx.pathology_id], genes)["id"]
+
+
+# --- stages of the flow (each one goes through the real services) --------------------------
+
+
+def issue_budget(ctx: Context, study_id: int, patient: dict) -> None:
+    ctx.budgets.emitir(study_id, ctx.admin["id"])
+
+
+def choose_coverage(ctx: Context, study_id: int, patient: dict) -> None:
+    """The patient chooses the obra social by its id: the service asks the module (its simulator)
+    for the request and keeps its id and its URLs, like the screen does."""
+    osde = next(o for o in ctx.pacientes.listar_obras_sociales() if o.nombre == OBRA_SOCIAL)
+    ctx.pacientes.elegir_cobertura(_contact(patient), study_id, obra_social_id=osde.id)
+
+
+def coverage_authorized(ctx: Context, study_id: int, patient: dict) -> None:
+    choose_coverage(ctx, study_id, patient)
+    ctx.authorizations.registrar_respuesta(study_id, "Autorizado", None, ctx.admin["id"])
+
+
+def coverage_rejected(ctx: Context, study_id: int, patient: dict) -> None:
+    choose_coverage(ctx, study_id, patient)
+    ctx.authorizations.registrar_respuesta(
+        study_id, "Rechazado", "La obra social no cubre el estudio.", ctx.admin["id"]
+    )
+
+
+def pay_privately(ctx: Context, study_id: int, patient: dict) -> None:
+    """The simulated private payment: state first, then the entry of the financial record."""
+    estudio = ctx.studies.cambiar_estado(study_id, E.PAGADO, ctx.now, patient["account_user_id"])
+    ctx.studies.registrar_asiento(estudio, estudio.presupuesto_importe_usd, "simulado", ctx.now)
+
+
+def pay_with_mercadopago(ctx: Context, study_id: int, patient: dict) -> None:
+    """One approved payment in 3 installments, with the coupon applied before dividing.
+
+    The installments are managed by Mercado Pago: the platform keeps the plan (installments,
+    installment_amount) and the payment id, with no state per installment.
+    """
+    code, discount = COUPON_USED
+    original = ctx.studies.obtener(study_id).presupuesto_importe_usd
+    amount_usd = importe_con_descuento(original, discount)
+    ctx.studies.guardar_cupon_aplicado(study_id, CuponAplicado(code, discount))
+    ctx.coupons.marcar_usado(code)
+    charged = (Decimal(amount_usd) * Decimal(str(get_settings().mercadopago_usd_rate))).quantize(
+        Decimal("0.01"), ROUND_HALF_UP
+    )
+    installment = (charged / 3).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    estudio = ctx.studies.obtener(study_id)
+    ctx.studies.registrar_asiento(
+        estudio,
+        amount_usd,
+        "mercadopago_credit_card",
+        ctx.now,
+        code,
+        3,
+        float(installment),
+        f"SEED-MP-{study_id}",
+    )
+    ctx.studies.cambiar_estado(study_id, E.PAGADO, ctx.now, patient["account_user_id"])
+
+
+def book(ctx: Context, study_id: int, patient: dict) -> None:
+    """Books the first free appointment from tomorrow on, in the extraction lab 1."""
+    contact = ctx.studies.obtener(study_id).contacto_paciente
+    for day in range(1, reglas.HORIZONTE_DIAS):
+        for start in reglas.turnos_del_dia(
+            ctx.now.astimezone(reglas.ARG).date() + timedelta(days=day)
+        ):
+            try:
+                ctx.service.reservar(contact, study_id, 1, start, patient["account_user_id"])
+                return
+            except BusinessRuleError as error:
+                if error.code != "turno_ocupado":
+                    raise
+    raise RuntimeError("No free appointment in the horizon.")
+
+
+def receive_sample(ctx: Context, study_id: int, patient: dict) -> None:
+    ctx.service.recibir_muestra(study_id, 3.5, ctx.admin["id"])
+
+
+def advance_to(target: E):
+    def stage(ctx: Context, study_id: int, patient: dict) -> None:
+        position = LOGISTICS_CHAIN.index(target)
+        for state in LOGISTICS_CHAIN[1 : position + 1]:
+            # Logistics and bioinformatics signals come from outside: no user changes the state.
+            study_service.change_study_state(study_id, state, None)
+
+    return stage
+
+
+def request_resampling(ctx: Context, study_id: int, patient: dict) -> None:
+    ctx.service.solicitar_remuestreo_por_administrativo(
+        study_id,
+        "mala_calidad_de_muestra",
+        "La muestra llegó hemolizada a Corea.",
+        ctx.admin["id"],
+    )
+
+
+def reach(target: E):
+    """Stages from Pagado to a state of the logistics chain."""
+    return [pay_privately, book, receive_sample, advance_to(target)]
+
+
+# What each patient gets: the studies in order. A study is its list of stages.
+PLAN = [
+    # key, first name, last name, dni, studies
+    (
+        "joel",
+        "Joel",
+        "Martínez",
+        JOEL_DNI,
+        [
+            [],  # Creado, no budget: the administrative user issues it in the walkthrough
+            [issue_budget],  # Creado with budget: coupon and Mercado Pago in the walkthrough
+            # Sample in Korea: the administrative user asks for a resampling in the walkthrough
+            [issue_budget, *reach(E.EN_VIAJE_A_COREA)],
+        ],
+    ),
+    (
+        "lucia",
+        "Lucía",
+        "Fernández",
+        "90000001",
+        [[issue_budget, choose_coverage], [issue_budget, coverage_rejected]],
+    ),
+    (
+        "sofia",
+        "Sofía",
+        "Ramírez",
+        "90000002",
+        [[issue_budget, coverage_authorized], [issue_budget, pay_privately]],
+    ),
+    (
+        "martin",
+        "Martín",
+        "Gómez",
+        "90000003",
+        [[issue_budget, pay_with_mercadopago], [issue_budget, pay_privately, book]],
+    ),
+    (
+        "paula",
+        "Paula",
+        "Ramos",
+        "90000004",
+        [
+            [issue_budget, *reach(E.EN_VIAJE_A_COREA), request_resampling],
+            [issue_budget, *reach(E.LISTO_PARA_RETIRAR)],
+        ],
+    ),
+    (
+        "diego",
+        "Diego",
+        "Torres",
+        "90000005",
+        [
+            [issue_budget, *reach(E.EN_CAMINO_AL_LABORATORIO_CENTRAL)],
+            [issue_budget, *reach(E.EN_LABORATORIO_CENTRAL)],
+        ],
+    ),
+    (
+        "carla",
+        "Carla",
+        "Núñez",
+        "90000006",
+        [
+            [issue_budget, *reach(E.EN_VIAJE_A_COREA)],
+            [issue_budget, *reach(E.EN_EL_AREA_DE_BIOINFORMATICA)],
+        ],
+    ),
+    (
+        "hernan",
+        "Hernán",
+        "Silva",
+        "90000007",
+        [
+            [issue_budget, *reach(E.EN_ANALISIS_POR_UN_BIOINFORMATICO)],
+            [issue_budget, *reach(E.RESULTADO_DISPONIBLE)],
+        ],
+    ),
+]
+
+
+def create_coupons(ctx: Context) -> None:
+    """Coupons held by the seed doctor: one Vigente for Joel and one for the study paid with
+    Mercado Pago (marked as used when that study is paid). They exist before the studies."""
+    existing = {c.codigo for c in ctx.coupons.listar() if c.codigo in SEED_COUPONS}
+    new = [
+        Cupon(code, discount, "Vigente", ctx.now)
+        for code, discount in (COUPON_FOR_JOEL, COUPON_USED)
+        if code not in existing
+    ]
+    ctx.coupons.guardar_nuevos(new)
+    doctor_email = ctx.doctor["email"]
+    ctx.coupons.asignar_a_medico(list(SEED_COUPONS), doctor_email)
+
+
+def give_coupons(ctx: Context) -> None:
+    ctx.coupons.asignar_a_paciente(COUPON_FOR_JOEL[0], _contact(ctx.patients["joel"]))
+    ctx.coupons.asignar_a_paciente(COUPON_USED[0], _contact(ctx.patients["martin"]))
+
+
+def _contact(patient: dict) -> str:
+    return users_repository.find_by_id(patient["account_user_id"])["email"]
+
+
+# --- reset: only the rows of the seed -----------------------------------------------------
+
+
+def reset() -> None:
+    exigir_simuladores()
+    doctor = users_repository.find_by_email(email_of("medico"))
+    if doctor is not None:
+        studies = table("studies").select("id").eq("requested_by", doctor["id"]).execute().data
+        ids = [s["id"] for s in studies]
+        if ids:
+            for name in ("resamplings", "samples", "appointments", "payments"):
+                table(name).delete().in_("study_id", ids).execute()
+            for name in ("authorizations", "budgets"):
+                table(name).delete().in_("study_id", ids).execute()
+            table("studies").delete().in_("id", ids).execute()
+        patients = table("patients").select("id").eq("registered_by", doctor["id"]).execute().data
+        if patients:
+            patient_ids = [p["id"] for p in patients]
+            table("coupons").update({"patient_id": None}).in_("patient_id", patient_ids).execute()
+            table("patients").delete().in_("id", patient_ids).execute()
+    table("coupons").delete().in_("code", list(SEED_COUPONS)).execute()
+    for user in users_repository.list_users():
+        if user["email"].startswith(SEED_PREFIX) and user["email"].endswith(f"@{DOMAIN}"):
+            supabase_admin.auth.admin.delete_user(user["id"])
+    print("seed: the rows of the seed were removed.")
+
+
+# --- main ---------------------------------------------------------------------------------
+
+
+def build_context(password: str) -> Context:
+    estudios = RepositorioEstudiosSupabase()
+    turnos = RepositorioTurnosSupabase()
+    avisos = AvisosSimulador()
+    # Always the simulators of the external modules (see the top of the file).
+    obras_sociales = ObrasSocialesSimulador()
+    cupones = RepositorioCuponesSupabase()
+    now = datetime.now(UTC)
+    doctor = ensure_account(email_of("medico"), Rol.MEDICO_TRATANTE, "Ana", "Pérez", password)
+    admin = ensure_account(
+        os.environ.get("SEED_ADMIN_EMAIL") or email_of("administrativo"),
+        Rol.ADMINISTRATIVO_LABORATORIO,
+        "Marta",
+        "Díaz",
+        password,
+    )
+    ctx = Context(
+        now=now,
+        password=password,
+        doctor=doctor,
+        admin=admin,
+        pathology_id=ensure_pathology(),
+        studies=estudios,
+        turnos=turnos,
+        service=TurnosServicio(
+            turnos,
+            estudios,
+            avisos,
+            now.astimezone(reglas.ARG),
+            RepositorioRemuestreosSupabase(),
+        ),
+        budgets=PresupuestoServicio(estudios, avisos),
+        authorizations=AutorizacionServicio(estudios, avisos, obras_sociales),
+        pacientes=PacienteServicio(estudios, obras_sociales, avisos, CuponesSimulador(), cupones),
+        coupons=cupones,
+    )
+    return ctx
+
+
+def exigir_simuladores() -> None:
+    """Stops if the coupons or the obras sociales module is set to its real client."""
+    settings = get_settings()
+    reales = [
+        nombre
+        for nombre, modo in (
+            ("INTEGRACION_CUPONES", settings.integracion_cupones),
+            ("INTEGRACION_OBRAS_SOCIALES", settings.integracion_obras_sociales),
+        )
+        if modo == "real"
+    ]
+    if reales:
+        sys.exit(
+            f"seed: {' and '.join(reales)} is real. The seed only works with the simulators of "
+            "those two modules: the real coupons module allows one coupon per patient and group "
+            "in total, and the real obras sociales module would keep the requests of the demo "
+            "data. Set them to 'simulador' (or leave them unset) and run it again. "
+            "Nothing was changed."
+        )
+
+
+def run() -> None:
+    exigir_simuladores()
+    password_given = os.environ.get("SEED_PASSWORD", "")
+    password = password_given or secrets.token_urlsafe(12)
+    ctx = build_context(password)
+    if ctx.turnos.obtener_laboratorio(1) is None:
+        sys.exit(
+            "seed: there are no extraction labs. Run the block 'MIGRACIÓN N2' of "
+            "supabase/schema.sql in the Supabase SQL Editor first."
+        )
+    create_coupons(ctx)
+    joel_email = os.environ.get("SEED_JOEL_EMAIL", f"joel.martinez@{DOMAIN}")
+
+    for key, first, last, dni, studies in PLAN:
+        email = joel_email if key == "joel" else email_of(f"{first} {last}")
+        patient = ensure_patient(ctx, key, first, last, dni, email)
+        existing = seed_studies_of(ctx, patient)
+        for index, stages in enumerate(studies):
+            if index < len(existing):
+                continue
+            study_id = create_study(ctx, patient)
+            for stage in stages:
+                stage(ctx, study_id, patient)
+    give_coupons(ctx)
+    print_report(ctx, None if password_given else password)
+
+
+def print_report(ctx: Context, generated_password: str | None) -> None:
+    rows = []
+    for patient in ctx.patients.values():
+        for study in seed_studies_of(ctx, patient):
+            rows.append(
+                (study["id"], f"{patient['first_name']} {patient['last_name']}", study["state"])
+            )
+    rows.sort()
+    print(f"\n{'study':>6}  {'patient':<22}  state")
+    print(f"{'-' * 6}  {'-' * 22}  {'-' * 30}")
+    for study_id, name, state in rows:
+        print(f"{study_id:>6}  {name:<22}  {state}")
+    print(f"\ndoctor:         {ctx.doctor['email']}")
+    print(f"administrative: {ctx.admin['email']}")
+    if generated_password:
+        print(f"password of the new accounts (shown once): {generated_password}")
+    else:
+        print("password of the new accounts: the one in SEED_PASSWORD")
+    print(f"coupons: {COUPON_FOR_JOEL[0]} ({COUPON_FOR_JOEL[1]}%, Vigente, for Joel)")
 
 
 def main() -> None:
-    print("seed: sin datos por cargar todavía (tarea T3).")
+    parser = argparse.ArgumentParser(description="Loads the demo data into Supabase.")
+    parser.add_argument(
+        "--reset", action="store_true", help="remove the seed rows first, then load them again"
+    )
+    args = parser.parse_args()
+    if supabase_admin is None:
+        sys.exit("seed: SUPABASE_SERVICE_ROLE_KEY is not set.")
+    if args.reset:
+        reset()
+    run()
 
 
 if __name__ == "__main__":

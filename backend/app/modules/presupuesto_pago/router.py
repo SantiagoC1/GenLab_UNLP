@@ -1,16 +1,18 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import Response
 
 from app.core.enums import Rol
 from app.core.security import require_role
 from app.integrations.avisos import AvisosIntegracion, obtener_avisos
 from app.integrations.cupones import CuponesIntegracion, obtener_cupones
+from app.integrations.mercadopago import MercadoPagoIntegracion, obtener_mercadopago
 from app.integrations.obras_sociales import ObrasSocialesIntegracion, obtener_obras_sociales
 from app.modules.cupones.repositorio import RepositorioCupones
 from app.modules.cupones.repositorio import obtener_repositorio as obtener_repositorio_cupones
 from app.modules.presupuesto_pago.autorizacion import AutorizacionServicio
+from app.modules.presupuesto_pago.mercadopago import MercadoPagoConfig, MercadoPagoServicio
 from app.modules.presupuesto_pago.paciente import PacienteServicio
 from app.modules.presupuesto_pago.repositorio import RepositorioEstudios, obtener_repositorio
 from app.modules.presupuesto_pago.schemas import (
@@ -18,10 +20,15 @@ from app.modules.presupuesto_pago.schemas import (
     AsientoFinancieroSalida,
     AutorizacionPendienteSalida,
     AutorizacionRegistradaSalida,
+    CheckoutSalida,
+    CondicionesPagoSalida,
+    ConfirmacionPagoSalida,
+    ConfirmarPagoMercadoPagoEntrada,
     CuponAplicadoSalida,
     DemandaEnviadaSalida,
     DetalleEstudioSalida,
     ElegirCoberturaEntrada,
+    EstadoSolicitudSalida,
     EstudioDelPacienteSalida,
     EstudioPendienteSalida,
     ObraSocialSalida,
@@ -37,6 +44,7 @@ exigir_administrativo = require_role(Rol.ADMINISTRATIVO_LABORATORIO)
 
 
 administrativo = [Depends(exigir_administrativo)]
+UsuarioAdministrativo = Annotated[dict, Depends(exigir_administrativo)]
 
 # Cobertura, pago y demanda: el paciente, sobre sus propios estudios.
 exigir_paciente = require_role(Rol.PACIENTE)
@@ -66,11 +74,27 @@ def obtener_servicio_paciente(
 ServicioPaciente = Annotated[PacienteServicio, Depends(obtener_servicio_paciente)]
 
 
+def obtener_config_mercadopago() -> MercadoPagoConfig:
+    return MercadoPagoConfig.from_settings()
+
+
+def obtener_servicio_mercadopago(
+    paciente: ServicioPaciente,
+    cliente: Annotated[MercadoPagoIntegracion, Depends(obtener_mercadopago)],
+    config: Annotated[MercadoPagoConfig, Depends(obtener_config_mercadopago)],
+) -> MercadoPagoServicio:
+    return MercadoPagoServicio(paciente, cliente, config)
+
+
+ServicioMercadoPago = Annotated[MercadoPagoServicio, Depends(obtener_servicio_mercadopago)]
+
+
 def obtener_servicio_autorizacion(
     repositorio: Annotated[RepositorioEstudios, Depends(obtener_repositorio)],
     avisos: Annotated[AvisosIntegracion, Depends(obtener_avisos)],
+    obras_sociales: Annotated[ObrasSocialesIntegracion, Depends(obtener_obras_sociales)],
 ) -> AutorizacionServicio:
-    return AutorizacionServicio(repositorio, avisos)
+    return AutorizacionServicio(repositorio, avisos, obras_sociales)
 
 
 ServicioAutorizacion = Annotated[AutorizacionServicio, Depends(obtener_servicio_autorizacion)]
@@ -99,10 +123,12 @@ def ver_detalle_del_estudio(estudio_id: int, servicio: Servicio) -> DetalleEstud
     return servicio.detalle(estudio_id)
 
 
-@router.post("/estudios/{estudio_id}/presupuesto", dependencies=administrativo, status_code=201)
-def emitir_presupuesto(estudio_id: int, servicio: Servicio) -> PresupuestoEmitidoSalida:
+@router.post("/estudios/{estudio_id}/presupuesto", status_code=201)
+def emitir_presupuesto(
+    estudio_id: int, usuario: UsuarioAdministrativo, servicio: Servicio
+) -> PresupuestoEmitidoSalida:
     """Publica el presupuesto y avisa al paciente. El importe no se recibe: lo fija la tarifa."""
-    return servicio.emitir(estudio_id)
+    return servicio.emitir(estudio_id, usuario["id"])
 
 
 @router.get("/mis-estudios")
@@ -114,9 +140,11 @@ def listar_mis_estudios(
 
 
 @router.get("/obras-sociales", dependencies=[Depends(exigir_paciente)])
-def listar_obras_sociales(servicio: ServicioPaciente) -> list[ObraSocialSalida]:
-    """Lista de obras sociales con su porcentaje de cobertura (módulo adicional 6)."""
-    return servicio.listar_obras_sociales()
+def listar_obras_sociales(
+    servicio: ServicioPaciente, buscar: Annotated[str | None, Query(max_length=100)] = None
+) -> list[ObraSocialSalida]:
+    """Lista de obras sociales con su id y su porcentaje de cobertura (módulo adicional 6)."""
+    return servicio.listar_obras_sociales(buscar)
 
 
 @router.post("/mis-estudios/{estudio_id}/cobertura", status_code=201)
@@ -127,7 +155,9 @@ def elegir_cobertura(
     servicio: ServicioPaciente,
 ) -> EstudioDelPacienteSalida:
     """Deja el estudio a la espera de la autorización de la obra social."""
-    return servicio.elegir_cobertura(usuario["email"], estudio_id, datos.obra_social)
+    return servicio.elegir_cobertura(
+        usuario["email"], estudio_id, datos.obra_social, datos.obra_social_id
+    )
 
 
 @router.post("/mis-estudios/{estudio_id}/pago", status_code=201)
@@ -135,7 +165,7 @@ def pagar_estudio(
     estudio_id: int, datos: PagarEntrada, usuario: UsuarioPaciente, servicio: ServicioPaciente
 ) -> PagoSalida:
     """Pago particular simulado: asienta el pago y pasa el estudio a Pagado."""
-    return servicio.pagar(usuario["email"], estudio_id, datos.metodo)
+    return servicio.pagar(usuario["email"], estudio_id, datos.metodo, usuario["id"])
 
 
 @router.get("/registro-financiero", dependencies=administrativo)
@@ -144,6 +174,47 @@ def ver_registro_financiero(
 ) -> list[AsientoFinancieroSalida]:
     """Todas las operaciones asentadas: importe, paciente, estudio, método, fecha y cupón."""
     return [AsientoFinancieroSalida(**vars(a)) for a in repositorio.listar_asientos()]
+
+
+@router.get("/mis-estudios/{estudio_id}/pago-mercadopago")
+def ver_condiciones_del_pago_mercadopago(
+    estudio_id: int, usuario: UsuarioPaciente, servicio: ServicioMercadoPago
+) -> CondicionesPagoSalida:
+    """Cuánto se cobraría (moneda, importe y cuotas máximas), sin crear nada en Mercado Pago."""
+    return servicio.condiciones(usuario["email"], estudio_id)
+
+
+@router.post("/mis-estudios/{estudio_id}/pago-mercadopago", status_code=201)
+def crear_pago_mercadopago(
+    estudio_id: int, usuario: UsuarioPaciente, servicio: ServicioMercadoPago
+) -> CheckoutSalida:
+    """Crea el cobro en Mercado Pago (con el cupón aplicado) y devuelve a dónde ir a pagar."""
+    return servicio.crear_checkout(usuario["email"], estudio_id)
+
+
+@router.post("/pago-mercadopago/confirmar")
+def confirmar_pago_mercadopago(
+    datos: ConfirmarPagoMercadoPagoEntrada,
+    usuario: UsuarioPaciente,
+    servicio: ServicioMercadoPago,
+) -> ConfirmacionPagoSalida:
+    """Al volver de Mercado Pago: consulta el pago, lo valida y, si está aprobado, lo registra.
+
+    Confirmar dos veces el mismo pago devuelve el mismo resultado sin repetir nada.
+    """
+    return servicio.confirmar(usuario["email"], datos.payment_id, usuario["id"])
+
+
+@router.post("/mis-estudios/{estudio_id}/pago-mercadopago/consultar")
+def consultar_pago_mercadopago(
+    estudio_id: int, usuario: UsuarioPaciente, servicio: ServicioMercadoPago
+) -> ConfirmacionPagoSalida:
+    """ "Ya pagué": busca el pago del estudio en Mercado Pago por su referencia y lo confirma.
+
+    Sirve cuando Mercado Pago no devuelve al paciente a la plataforma (en desarrollo local descarta
+    las back_urls). Si todavía no hay pago, devuelve `resultado: "sin_pago"` y no registra nada.
+    """
+    return servicio.consultar(usuario["email"], estudio_id, usuario["id"])
 
 
 @router.post("/mis-estudios/{estudio_id}/cupon")
@@ -184,14 +255,26 @@ def listar_autorizaciones_pendientes(
     return servicio.listar_pendientes()
 
 
-@router.post("/estudios/{estudio_id}/autorizacion", dependencies=administrativo)
+@router.post("/estudios/{estudio_id}/autorizacion")
 def registrar_autorizacion(
     estudio_id: int,
     datos: RespuestaObraSocialEntrada,
+    usuario: UsuarioAdministrativo,
     servicio: ServicioAutorizacion,
 ) -> AutorizacionRegistradaSalida:
     """Registra la respuesta de la obra social (Autorizado o Rechazado con motivo)."""
-    return servicio.registrar_respuesta(estudio_id, datos.resultado, datos.motivo)
+    return servicio.registrar_respuesta(
+        estudio_id, datos.resultado, datos.motivo, usuario["id"], datos.porcentaje
+    )
+
+
+@router.post("/estudios/{estudio_id}/autorizacion/actualizar-estado")
+def actualizar_estado_de_la_solicitud(
+    estudio_id: int, usuario: UsuarioAdministrativo, servicio: ServicioAutorizacion
+) -> EstadoSolicitudSalida:
+    """Consulta al módulo de obras sociales el estado de la solicitud y, si la obra social ya
+    respondió, lo registra en el estudio."""
+    return servicio.actualizar_estado(estudio_id, usuario["id"])
 
 
 @router.post("/mis-estudios/{estudio_id}/demanda", status_code=201)

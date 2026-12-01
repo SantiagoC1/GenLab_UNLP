@@ -2,13 +2,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { EmptyState } from '../../components/EmptyState'
+import { ErrorState } from '../../components/ErrorState'
+import { useToast } from '../../components/toast-context'
 import { TextField } from '../../components/TextField'
 import { api, json } from '../../lib/api'
 import { CUPONES_KEY, type Cupon } from '../../lib/cupones'
 import { downloadFile } from '../../lib/download'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 export default function GenerarCuponesPantalla() {
   const queryClient = useQueryClient()
+  const { notify } = useToast()
   const [descuento, setDescuento] = useState('')
   const [cantidad, setCantidad] = useState('')
   const [errorPdf, setErrorPdf] = useState<string | null>(null)
@@ -24,7 +30,12 @@ export default function GenerarCuponesPantalla() {
         method: 'POST',
         ...json({ descuento: Number(descuento), cantidad: Number(cantidad) }),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: CUPONES_KEY }),
+    onSuccess: (generados) => {
+      notify(
+        `Se generaron ${generados.length} cupones Vigentes con el ${generados[0]?.descuento}% de descuento.`,
+      )
+      return queryClient.invalidateQueries({ queryKey: CUPONES_KEY })
+    },
   })
 
   const descuentoValido = Number.isInteger(Number(descuento)) && Number(descuento) >= 1
@@ -33,10 +44,7 @@ export default function GenerarCuponesPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
-        Generar cupones de descuento
-      </h1>
-      <p className="mt-1 text-sm text-slate-500">Escenario 15 · M5-RF1, RF5</p>
+      <PageHeader title="Generar cupones de descuento" reference="Escenario 15 · M5-RF1, RF5" />
 
       <form
         className="mt-6 grid max-w-xl gap-4 sm:grid-cols-2"
@@ -62,7 +70,12 @@ export default function GenerarCuponesPantalla() {
           onChange={(e) => setCantidad(e.target.value)}
         />
         <div className="sm:col-span-2">
-          <Button type="submit" loading={generar.isPending} disabled={!puedeGenerar}>
+          <Button
+            type="submit"
+            loading={generar.isPending}
+            disabled={!puedeGenerar}
+            disabledReason="Completá el descuento (de 1 a 100) y la cantidad de cupones."
+          >
             Generar cupones
           </Button>
         </div>
@@ -70,35 +83,39 @@ export default function GenerarCuponesPantalla() {
 
       <div className="mt-4 space-y-3">
         {generar.isError && <Alert kind="error">{generar.error.message}</Alert>}
-        {generar.isSuccess && (
-          <Alert kind="success">
-            Se generaron {generar.data.length} cupones Vigentes con el {generar.data[0]?.descuento}%
-            de descuento.
-          </Alert>
-        )}
         {errorPdf && <Alert kind="error">{errorPdf}</Alert>}
       </div>
 
-      <h2 className="mt-8 font-medium text-slate-900">Cupones</h2>
-      {cupones.isPending && <p className="mt-2 text-sm text-slate-500">Cargando…</p>}
-      {cupones.isError && <Alert kind="error">{cupones.error.message}</Alert>}
+      <h2 className="mt-8 font-medium text-ink">Cupones</h2>
+      {cupones.isPending && <LoadingRows rows={3} label="Cargando…" />}
+      {cupones.isError && (
+        <ErrorState onRetry={() => void cupones.refetch()} retrying={cupones.isFetching}>
+          {cupones.error.message}
+        </ErrorState>
+      )}
       {cupones.data?.length === 0 && (
-        <p className="mt-2 text-sm text-slate-500">Todavía no hay cupones generados.</p>
+        <EmptyState>
+          <p>Todavía no hay cupones generados.</p>
+          <p className="mt-1">Generá el primer lote con el formulario de arriba.</p>
+        </EmptyState>
       )}
       <ul className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {cupones.data?.map((cupon) => (
-          <li key={cupon.codigo} className="flex gap-3 rounded-lg border border-slate-200 p-3">
+          <li
+            key={cupon.codigo}
+            className="flex gap-3 rounded-card border border-hair bg-panel p-3 shadow-card"
+          >
             {cupon.qr && (
               <img src={cupon.qr} alt={`QR del cupón ${cupon.codigo}`} className="h-20 w-20" />
             )}
             <div className="min-w-0 text-sm">
-              <p className="font-semibold text-slate-900">{cupon.codigo}</p>
+              <p className="font-semibold text-ink">{cupon.codigo}</p>
               <p>
                 {cupon.descuento}% · {cupon.estado}
               </p>
-              <button
-                type="button"
-                className="mt-1 text-teal-700 underline"
+              <Button
+                variant="ghost"
+                className="-ml-4 mt-1"
                 onClick={() => {
                   setErrorPdf(null)
                   downloadFile(cupon.pdf_url, `cupon-${cupon.codigo}.pdf`).catch((error: Error) =>
@@ -107,7 +124,7 @@ export default function GenerarCuponesPantalla() {
                 }}
               >
                 Descargar PDF
-              </button>
+              </Button>
             </div>
           </li>
         ))}

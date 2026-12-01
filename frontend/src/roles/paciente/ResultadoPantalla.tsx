@@ -2,6 +2,11 @@ import { useEffect, useState } from 'react'
 import { api, ApiError } from '../../lib/api'
 import { useSearchParams } from 'react-router-dom'
 import { useMockActor } from '../../lib/mockIdentity'
+import { FIELD_CLASS } from '../../components/TextField'
+import { Alert } from '../../components/Alert'
+import { Button } from '../../components/Button'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 type ResultSummary = {
   study_id: number
@@ -23,13 +28,20 @@ export default function ResultadoPantalla() {
   const [searchParams] = useSearchParams()
   const requestedStudyId = Number(searchParams.get('study_id'))
   const [results, setResults] = useState<ResultSummary[]>([])
-  const [loading, setLoading] = useState(false)
+  // The first load starts with the screen.
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  // Another patient: the load below starts, and the results shown stay until it ends.
+  const [shownPatientId, setShownPatientId] = useState(patientId)
+  if (patientId !== shownPatientId) {
+    setShownPatientId(patientId)
+    setLoading(true)
+    setError('')
+  }
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    setError('')
 
     api<ResultSummary[]>(
       `/bioinformatics/results?role=paciente&actor_id=${encodeURIComponent(patientId)}`,
@@ -80,15 +92,13 @@ export default function ResultadoPantalla() {
   }
 
   return (
-    <section className="space-y-6 p-6">
-      <header>
-        <h1 className="text-2xl font-semibold">Descargar el resultado del estudio</h1>
-        <p className="mt-2 text-sm text-gray-600">
-          Descargá los resultados disponibles desde la plataforma.
-        </p>
-      </header>
+    <section className="space-y-6">
+      <PageHeader
+        title="Descargar el resultado del estudio"
+        description="Descargá los resultados disponibles desde la plataforma."
+      />
 
-      <div className="max-w-md rounded-xl border bg-white p-4">
+      <div className="max-w-md rounded-card border border-hair bg-panel shadow-card p-4">
         <label htmlFor="result-patient" className="block text-sm font-medium">
           Paciente de prueba
         </label>
@@ -96,7 +106,7 @@ export default function ResultadoPantalla() {
           id="result-patient"
           value={patientId}
           onChange={(event) => setPatientId(event.target.value)}
-          className="mt-2 w-full rounded-lg border p-3"
+          className={FIELD_CLASS}
         >
           {PATIENTS.map((patient) => (
             <option key={patient.id} value={patient.id}>
@@ -106,42 +116,33 @@ export default function ResultadoPantalla() {
         </select>
       </div>
 
-      {error && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-800">
-          {error}
-        </p>
-      )}
+      {error && <Alert kind="error">{error}</Alert>}
 
-      <div className="rounded-xl border bg-white p-5">
+      <div className="rounded-card border border-hair bg-panel shadow-card p-5">
         <h2 className="mb-4 text-lg font-semibold">Mis resultados disponibles</h2>
 
-        {loading && <p>Cargando...</p>}
+        {loading && <LoadingRows rows={3} label="Cargando..." />}
 
         {!loading && results.length === 0 && (
-          <p className="text-sm text-gray-600">Todavía no hay resultados disponibles.</p>
+          <p className="text-sm text-muted">Todavía no hay resultados disponibles.</p>
         )}
 
         <div className="space-y-3">
           {results.map((result) => (
             <div
               key={result.study_id}
-              className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 ${
-                result.study_id === requestedStudyId ? 'border-teal-600 bg-teal-50' : ''
+              className={`flex flex-wrap items-center justify-between gap-3 rounded-control bg-panel-2 p-4 ${
+                result.study_id === requestedStudyId ? 'border-brand bg-brand-soft' : ''
               }`}
             >
               <div>
                 <p className="font-medium">Estudio #{result.study_id}</p>
-                <p className="text-sm text-gray-600">Resultado disponible</p>
+                <p className="text-sm text-muted">Resultado disponible</p>
               </div>
 
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => void downloadPdf(result.study_id)}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
-              >
+              <Button disabled={loading} onClick={() => void downloadPdf(result.study_id)}>
                 Descargar PDF
-              </button>
+              </Button>
             </div>
           ))}
         </div>

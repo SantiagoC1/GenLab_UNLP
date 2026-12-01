@@ -6,6 +6,7 @@ import { vi } from 'vitest'
 import App from './App'
 import type { SessionResponse } from './lib/access'
 import { saveSession } from './lib/session'
+import { ToastProvider } from './components/ToastProvider'
 import { RolProvider } from './roles/RolProvider'
 import type { Rol } from './roles/roles'
 
@@ -88,7 +89,9 @@ export function renderApp(path: string) {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <RolProvider>
-          <App />
+          <ToastProvider>
+            <App />
+          </ToastProvider>
         </RolProvider>
       </MemoryRouter>
     </QueryClientProvider>,

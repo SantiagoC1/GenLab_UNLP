@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
@@ -14,6 +15,8 @@ import { api, json } from '../../lib/api'
 import { MIS_ESTUDIOS_KEY, useMisEstudios, type EstudioDelPaciente } from '../../lib/presupuesto'
 
 interface ObraSocial {
+  // The id of the obras sociales module: it is what identifies the obra social when choosing it.
+  id: string
   nombre: string
   cobertura: number
 }
@@ -33,10 +36,10 @@ export default function CoberturaPantalla() {
   })
 
   const elegir = useMutation({
-    mutationFn: (datos: { estudio: number; obra_social: string }) =>
+    mutationFn: (datos: { estudio: number; obra_social_id: string }) =>
       api<EstudioDelPaciente>(`/presupuesto_pago/mis-estudios/${datos.estudio}/cobertura`, {
         method: 'POST',
-        ...json({ obra_social: datos.obra_social }),
+        ...json({ obra_social_id: datos.obra_social_id }),
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: MIS_ESTUDIOS_KEY }),
   })
@@ -46,7 +49,7 @@ export default function CoberturaPantalla() {
   )
   const enEspera = (estudios.data ?? []).filter((e) => e.cobertura?.estado === 'Pendiente')
   const estudio = elegibles.find((e) => e.id === (estudioId ?? elegibles[0]?.id))
-  const porcentaje = obrasSociales.data?.find((o) => o.nombre === obraSocial)?.cobertura
+  const porcentaje = obrasSociales.data?.find((o) => o.id === obraSocial)?.cobertura
 
   const canSubmit = Boolean(obraSocial) && obraSocial !== NO_FIGURA
 
@@ -62,9 +65,12 @@ export default function CoberturaPantalla() {
         {estudios.isPending && <LoadingBlock />}
         {estudios.isError && <Alert kind="error">{estudios.error.message}</Alert>}
         {obrasSociales.isError && (
-          <Alert kind="error">
+          <ErrorState
+            onRetry={() => void obrasSociales.refetch()}
+            retrying={obrasSociales.isFetching}
+          >
             No se pudo cargar la lista de obras sociales: {obrasSociales.error.message}
-          </Alert>
+          </ErrorState>
         )}
         {elegir.isError && <Alert kind="error">{elegir.error.message}</Alert>}
         {elegir.isSuccess && (
@@ -96,7 +102,7 @@ export default function CoberturaPantalla() {
           onSubmit={(event) => {
             event.preventDefault()
             if (canSubmit) {
-              elegir.mutate({ estudio: estudio.id, obra_social: obraSocial })
+              elegir.mutate({ estudio: estudio.id, obra_social_id: obraSocial })
             }
           }}
         >
@@ -130,7 +136,7 @@ export default function CoberturaPantalla() {
             >
               <option value="">Elegí tu obra social</option>
               {obrasSociales.data?.map((o) => (
-                <option key={o.nombre} value={o.nombre}>
+                <option key={o.id} value={o.id}>
                   {o.nombre} · cubre el {o.cobertura}%
                 </option>
               ))}

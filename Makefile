@@ -22,4 +22,4 @@ lint:
 	$(SOLO) frontend npm run lint
 
 seed:
-	$(COMPOSE) exec backend python -m scripts.seed
+	$(COMPOSE) exec backend python -m scripts.seed $(ARGS)

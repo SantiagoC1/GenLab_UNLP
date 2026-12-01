@@ -15,8 +15,8 @@ const ESTUDIO = {
   cobertura: null,
 }
 const LISTA = [
-  { nombre: 'OSDE', cobertura: 80 },
-  { nombre: 'Swiss Medical', cobertura: 60 },
+  { id: 'os-osde', nombre: 'OSDE', cobertura: 80 },
+  { id: 'os-swiss', nombre: 'Swiss Medical', cobertura: 60 },
 ]
 
 afterEach(() => vi.unstubAllGlobals())
@@ -36,12 +36,13 @@ describe('Elegir la cobertura por obra social', () => {
     const user = userEvent.setup()
 
     expect(await screen.findByText('USD 500')).toBeInTheDocument()
-    await user.selectOptions(await screen.findByLabelText('Obra social'), 'OSDE')
+    await user.selectOptions(await screen.findByLabelText('Obra social'), 'os-osde')
     expect(screen.getByText('80%')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Dejar a la espera de la autorización' }))
     expect(await screen.findByRole('status')).toHaveTextContent('a la espera de la autorización')
-    expect(sentTo(mock, ELEGIR)).toEqual([{ obra_social: 'OSDE' }])
+    // it sends the id of the module, not the name
+    expect(sentTo(mock, ELEGIR)).toEqual([{ obra_social_id: 'os-osde' }])
   })
 
   it('si la obra social no figura, ofrece solo el pago particular', async () => {
@@ -68,7 +69,7 @@ describe('Elegir la cobertura por obra social', () => {
     renderApp(PATH)
     const user = userEvent.setup()
 
-    await user.selectOptions(await screen.findByLabelText('Obra social'), 'OSDE')
+    await user.selectOptions(await screen.findByLabelText('Obra social'), 'os-osde')
     await user.click(screen.getByRole('button', { name: 'Dejar a la espera de la autorización' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Ya elegiste una cobertura')
   })

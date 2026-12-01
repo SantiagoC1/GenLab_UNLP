@@ -1,0 +1,197 @@
+# Recorrido de la demostración (parte B)
+
+Guion de 10 a 15 minutos para el coloquio. Cubre mi parte: **presupuesto**, **cobertura por obra social**, **pago con Mercado Pago en cuotas**, **cupón de descuento**, **turno de extracción**, **notificación de la muestra de sangre** y **remuestreo**. Usa los datos que carga `make seed` en Supabase, con el vocabulario del LEL.
+
+## 1. Antes de empezar (preparación, fuera de los 15 minutos)
+
+1. En Supabase (SQL Editor) tiene que estar ejecutado el bloque «MIGRACIÓN N2» de `supabase/schema.sql`. Carga los 100 laboratorios de extracción. Sin eso, el seed se detiene y lo avisa.
+2. Cargar los datos de ejemplo, desde la raíz del repositorio:
+
+   ```
+   make seed
+   ```
+
+   Para borrar lo cargado por el seed y volver a cargarlo (no vacía ninguna tabla, solo toca las filas del seed):
+
+   ```
+   make seed ARGS=--reset
+   ```
+
+   Variables opcionales (en el `.env` del backend, o delante del comando):
+
+   | Variable | Para qué |
+   |---|---|
+   | `SEED_PASSWORD` | Contraseña de las cuentas nuevas del seed. Si no se define, se genera una y se muestra una sola vez al terminar. |
+   | `SEED_JOEL_EMAIL` | Mail de la cuenta de la paciente o el paciente **Joel Martínez**, que ya existe. Por defecto `joel.martinez@example.com`. Si existe se reutiliza; si no, el seed lo crea. |
+   | `SEED_ADMIN_EMAIL` | Mail de un **administrativo del laboratorio** real. Ver la nota de abajo. |
+
+3. **Para ingresar a la demostración se necesitan dos cuentas con las que se pueda entrar**: la de Joel (paciente) y la de un administrativo del laboratorio. El ingreso desde un dispositivo nuevo envía un código por mail, y las cuentas `seed.*@example.com` no tienen casilla. Por eso: definir `SEED_ADMIN_EMAIL` con el mail de un administrativo real (el seed lo reutiliza y le atribuye lo que carga) y entrar como Joel con la cuenta que ya tiene. Ingresar antes una vez desde el navegador de la demostración, para que el dispositivo quede como de confianza.
+4. Módulos externos: la demostración corre con los **simuladores** (cupones, obras sociales y Mercado Pago). Para ensayar, dejar `INTEGRACION_CUPONES`, `INTEGRACION_OBRAS_SOCIALES` e `INTEGRACION_MERCADOPAGO` sin definir o en `simulador` (secciones 4 y 5).
+   `make seed` **se niega a correr** si `INTEGRACION_CUPONES` o `INTEGRACION_OBRAS_SOCIALES` está en `real`, y lo dice: el módulo real de cupones da un cupón por paciente y por grupo en total, así que el seed gastaría cupones reales.
+5. Levantar todo con `make up` y abrir <http://localhost:5173>. **No** usar `DEV_AUTH=true`: con ese modo las pantallas leen datos en memoria y no los del seed.
+
+Al terminar, el seed imprime una tabla (estudio, paciente, estado). Los números de estudio los asigna la base: **buscar cada estudio por paciente y estado**, como en la tabla de abajo.
+
+## 2. Datos del seed usados en el recorrido
+
+El seed deja al menos un estudio en cada uno de los 12 estados del ciclo de vida. Todos los cambios de estado pasan por `change_study_state` (quedan en el historial del estudio). Los estudios de Joel son los de la demostración en vivo; los demás muestran que el ciclo completo ya está cargado.
+
+| Paciente | Estudio (por orden) | Estado al cargar el seed | Para qué se usa |
+|---|---|---|---|
+| **Joel Martínez** | 1.º | Creado, **sin presupuesto** (8 genes) | Paso 1: el administrativo emite el presupuesto (USD 590). |
+| | 2.º | Creado, con presupuesto de USD 590 | Pasos 3 y 4: cupón y pago con Mercado Pago en cuotas. |
+| | 3.º | En viaje a Corea | Pasos 7 y 8: remuestreo pedido por el administrativo. |
+| Lucía Fernández | 1.º | Creado, con la cobertura de OSDE (80 % en el simulador) esperando la respuesta | Paso 2: el administrativo registra la autorización. |
+| | 2.º | Rechazado (motivo cargado) | Muestra el rechazo y la demanda. |
+| Sofía Ramírez | 1.º | Autorizado | Un estudio Autorizado se considera autorizado y pagado. |
+| | 2.º | Pagado (pago particular) | Registro financiero. |
+| Martín Gómez | 1.º | **Pagado con Mercado Pago, 3 cuotas** | Ya pagado: 3 cuotas, cupón del 10 % usado, id de pago `SEED-MP-…`. |
+| | 2.º | Turno sacado (turno programado) | Orden de extracción y turno vigente. |
+| Paula Ramos | 1.º | Turno sacado, con un **remuestreo pendiente** pedido por el administrativo | El paciente ve la nueva reserva habilitada. |
+| | 2.º | Listo para retirar | |
+| Diego Torres | 1.º y 2.º | En camino al laboratorio central, En laboratorio central | Estados de la logística. |
+| Carla Núñez | 1.º y 2.º | En viaje a Corea, En el área de bioinformática | Estados de la logística. |
+| Hernán Silva | 1.º y 2.º | En análisis por un bioinformático, Resultado disponible | Extremo final del ciclo. |
+
+Cupones del seed: **CUP-0901** (20 %, Vigente) ya está asignado a Joel; **CUP-0902** (10 %) fue usado por el pago de Martín Gómez.
+
+Cuentas del seed: `seed.medico@example.com` (médico tratante dueño de los estudios), `seed.administrativo@example.com` (o el de `SEED_ADMIN_EMAIL`) y una cuenta de paciente por cada paciente nuevo.
+
+## 3. Recorrido paso a paso
+
+Total estimado: 13 minutos. Los pasos 1 a 4 son la columna vertebral (presupuesto, cupón y pago); si falta tiempo, cortar el 2 y el 6.
+
+### Paso 1 · Administrativo del laboratorio emite el presupuesto (1 min)
+
+Ingresar como administrativo → **Emitir el presupuesto**.
+
+1. En «Estudios sin presupuesto» aparece el 1.º estudio de Joel Martínez.
+2. Abrir el detalle: 8 genes y el importe calculado con la tarifa fija: USD 500 hasta 5 genes y USD 30 por cada gen adicional, **USD 590**. El importe no se puede editar.
+3. Emitir. El paciente recibe un aviso y el estudio sale de la bandeja.
+
+*Se muestra:* M4-RF1 y RF2, escenario 11.
+
+### Paso 2 · Administrativo registra la autorización de la obra social (1 min, opcional)
+
+→ **Registrar la autorización de la obra social**.
+
+1. Aparece el 1.º estudio de Lucía Fernández con OSDE al 80 %.
+2. Autorizar: el estudio pasa a **Autorizado**, que se considera autorizado y pagado, y se asienta en el registro financiero. La plataforma avisa primero al módulo de obras sociales y guarda el porcentaje que este responde. (Rechazar exige el motivo, de 3 caracteres como mínimo.)
+
+*Se muestra:* M4-RF3, RF7 y RF9, escenarios 12 y 18. Consume ese estudio: para repetirlo, `make seed ARGS=--reset`.
+
+### Paso 3 · Paciente aplica un cupón de descuento (2 min)
+
+Ingresar como Joel → **Mis estudios** → 2.º estudio (presupuesto de USD 590) → **Pagar el estudio**.
+
+1. En «Mis cupones de descuento» está **CUP-0901** (20 %).
+2. Aplicar el cupón. El sistema consulta el módulo de cupones, confirma que está Vigente y muestra el nuevo importe: **USD 472** (590 con 20 % de descuento, redondeado a dólares enteros).
+3. *Variante:* adjuntar el PDF del cupón en lugar del código; o ingresar un código inexistente para ver que se mantiene el importe original.
+
+*Se muestra:* M4-RF6, escenario 14. **El descuento se aplica sobre el total, antes de dividir en cuotas.**
+
+### Paso 4 · Paciente paga con Mercado Pago en cuotas (3 min)
+
+En la misma pantalla → **Pagar con Mercado Pago** (`/paciente/pagar-con-mercadopago`).
+
+1. La pantalla muestra el importe con el cupón (USD 472, en la moneda del cobro) y que se puede pagar en hasta 6 cuotas con tarjeta. **Las cuotas las elige y las maneja Mercado Pago**.
+2. Clic en **Pagar con Mercado Pago**.
+   - **Simulador:** el pago se aprueba en el acto y se vuelve a la plataforma.
+   - **Mercado Pago de prueba:** se abre el checkout; pagar con una tarjeta de prueba y 3 cuotas. Si Mercado Pago no devuelve al paciente (en desarrollo local las direcciones de retorno no son públicas), usar **Ya pagué, consultar mi pago**.
+3. Resultado: el estudio pasa a **Pagado**, el cupón queda como usado y el paciente recibe un aviso.
+4. El asiento del registro financiero guarda **las cuotas elegidas, el valor de cada cuota y el id del pago en Mercado Pago**. No hay un estado por cuota: es un solo pago aprobado (decisión del grupo, issue #88). Se ve en `GET /presupuesto_pago/registro-financiero` (Swagger en <http://localhost:8000/docs>, como administrativo); hoy no tiene pantalla propia.
+5. *Variante, 30 s:* volver a abrir el resultado o usar «Ya pagué» otra vez: no se repite el pago (es idempotente).
+
+*Se muestra:* M4-RF5 con Mercado Pago, escenario 13. El plan de cuotas con estado por cuota (M4-RF10 a RF12) no está implementado: ver la sección 6.
+
+### Paso 5 · Paciente saca el turno de extracción (2 min)
+
+→ **Sacar turno de extracción** (el estudio de Joel ahora está Pagado).
+
+1. El mapa muestra los **100 laboratorios de extracción** con su próximo turno libre; filtrar por provincia.
+2. Elegir un laboratorio y un día: los turnos son de 15 minutos, de lunes a viernes de 9 a 18, sin feriados.
+3. Reservar. El estudio pasa a **Turno sacado**, se programa el recordatorio por mail y se publican la **orden de extracción** y el **consentimiento informado** (**Orden de extracción y consentimiento informado**: se descargan en PDF; el consentimiento firmado se entrega en papel).
+4. *Variante, 30 s:* un turno es para una sola persona. Los primeros turnos del laboratorio 1 desde mañana ya los tomaron los estudios del seed, y no aparecen entre los libres. Si el turno se ocupa mientras el paciente lo elige, el sistema lo informa y muestra los turnos libres actualizados.
+5. *Variante:* **Mis turnos** → cancelar el turno: se libera sin costo y el estudio vuelve a Pagado. Volver a reservar.
+
+*Se muestra:* M6-RF1 a RF7, escenarios 20 a 22.
+
+### Paso 6 · El laboratorio de extracción notifica la muestra de sangre (1 min)
+
+Como administrativo → **Simuladores de actores externos** → notificación de la muestra.
+
+1. Informar el estudio de Joel y un volumen **menor a 2 ml** (por ejemplo 1,5 ml).
+2. El estudio pasa a **Listo para retirar** igual: el volumen solo se registra, **no hay umbral de 2 ml**. El turno queda Realizado.
+
+*Se muestra:* M6-RF9, escenario 24.
+
+### Paso 7 · Administrativo pide el remuestreo (2 min)
+
+Como administrativo → **Pedir el remuestreo de un estudio**.
+
+1. La lista muestra solo los estudios **En viaje a Corea** o **En el área de bioinformática**, con paciente y DNI. Elegir el 3.º estudio de Joel.
+2. Motivo: «Mala calidad de la muestra» y un detalle (por ejemplo «Llegó hemolizada a Corea»). Pedir.
+3. El estudio vuelve a **Turno sacado**, **sin costo y sin crear un estudio nuevo**; se avisa al médico y al paciente. El estudio sale de la lista y, mientras esté pendiente, no se puede pedir otro remuestreo.
+4. Mostrar que el 1.º estudio de Paula Ramos ya tiene el remuestreo pendiente cargado por el seed.
+
+*Se muestra:* M6-RF10, escenario 25.
+
+### Paso 8 · Paciente vuelve a sacar turno, sin costo (1 min)
+
+Como Joel → **Sacar turno de extracción**: el 3.º estudio figura con la **nueva reserva habilitada** por remuestreo. Reservar. El remuestreo queda resuelto y la muestra de sangre anterior se conserva.
+
+*Se muestra:* M6-RF3 y RF10, escenarios 20 y 25.
+
+## 4. Simulador o Mercado Pago de prueba
+
+El modo se elige con una variable del `.env` del backend (reiniciar el backend después de cambiarla):
+
+```
+INTEGRACION_MERCADOPAGO=simulador   # o: real
+```
+
+| | `simulador` (por defecto) | `real` (ambiente de prueba) |
+|---|---|---|
+| Credenciales | Ninguna | `MERCADOPAGO_ACCESS_TOKEN` con el token de prueba de una cuenta vendedora de prueba |
+| Pago | Se aprueba en el acto, en 3 cuotas | Se paga en el checkout de Mercado Pago, con tarjeta de prueba (con el titular `APRO` aprueba, con `OTHE` se rechaza) y las cuotas que elija el paciente |
+| Vuelta a la plataforma | Automática | Si la dirección de retorno no es https pública (desarrollo local), usar «Ya pagué, consultar mi pago» |
+| Otras variables | | `MERCADOPAGO_CURRENCY_ID` (moneda del cobro, por defecto `ARS`), `MERCADOPAGO_USD_RATE` (cuánto vale 1 USD en esa moneda; el presupuesto está en USD), `MERCADOPAGO_MAX_INSTALLMENTS` (máximo de cuotas, 6), `FRONTEND_URL` |
+
+- El token es un secreto del servidor: va solo en el `.env` propio, nunca se sube al repositorio ni se muestra en pantalla o logs.
+- Con `real` y sin token, el pago responde un error de integración y no cambia nada.
+- Para la demostración, **ensayar siempre con el simulador y dejar el modo real como plan B** (depende de la red y de la cuenta de prueba).
+- Avisos queda siempre en `simulador`: no tiene cliente real. Cupones y obras sociales sí lo tienen, y se activan aparte (sección 5).
+
+## 5. Cupones y obras sociales: simulador o módulo real
+
+Los dos tienen cliente real, pero **la demostración usa los simuladores**. Cada uno se activa con una variable del `.env` del backend (después hay que reiniciar el backend). Las claves son secretos del servidor: van solo en el `.env` propio, no se suben al repositorio y no aparecen en pantalla ni en los logs.
+
+| | Cupones (Exoma Care API v2) | Obras sociales (Grupo 9) |
+|---|---|---|
+| Modo | `INTEGRACION_CUPONES=simulador` (por defecto) o `real` | `INTEGRACION_OBRAS_SOCIALES=simulador` (por defecto) o `real` |
+| Con `real` hace falta | `CUPONES_URL` (la base de la función, hasta `/functions/v1/cupones-api`) y `CUPONES_APIKEY` | `OBRAS_SOCIALES_URL` (hasta `/functions/v1/api`), `OBRAS_SOCIALES_APIKEY` y ejecutar en Supabase el bloque «MIGRACIÓN obras sociales (cliente real)» de `supabase/schema.sql` |
+| Simulador | Códigos `CUP-0001`…, los emite en memoria | Obra social de ejemplo (70 %), OSDE (80 %), Swiss Medical (60 %) y Galeno (50 %); recuerda cada solicitud mientras el backend esté levantado |
+| Módulo real | Códigos de 8 caracteres hexadecimales; **un cupón por paciente y por grupo en total, aunque ya lo haya usado**; un solo gerente médico por grupo; el cupón vence a los 30 días | Obras sociales con su id y su porcentaje; las respuestas se simulan llamando a las direcciones de la solicitud; la demanda es un PDF de hasta 5 MB |
+| Si el módulo falla | Error 503 y no se registra nada | Error 503 y no se registra nada |
+
+- **Con cupones reales, usar un paciente nuevo en cada prueba**: el paciente que ya recibió un cupón no puede recibir otro. Por eso `make seed` no corre con ese módulo en modo real, y los casos `CR-xx` de `Casos_de_prueba_B.md` indican cómo probarlo.
+- Para pasar a real: definir las variables, reiniciar el backend y repetir el paso correspondiente (pasos 2 y 3 para cupones y obras sociales). Para volver, poner `simulador` o borrar la variable.
+- Las direcciones con las que el módulo de obras sociales resuelve cada solicitud son credenciales: la plataforma las guarda y nunca las muestra.
+- En real, el administrativo tiene además la acción de actualizar el estado de una solicitud (`POST /presupuesto_pago/estudios/{id}/autorizacion/actualizar-estado`) por si la obra social respondió afuera de la plataforma; todavía no tiene botón en la pantalla.
+
+## 6. Si algo falla durante la demostración
+
+| Síntoma | Qué hacer |
+|---|---|
+| El mapa de laboratorios está vacío o el seed dice «there are no extraction labs» | Ejecutar el bloque «MIGRACIÓN N2» de `supabase/schema.sql`. |
+| Se agotó un estudio de la demostración (ya pagado, ya reservado) | `make seed ARGS=--reset` y recargar. Es seguro: solo toca las filas del seed. |
+| Mercado Pago no devuelve al paciente | **Ya pagué, consultar mi pago**; o pasar a `simulador`. |
+| «El cupón no se puede aplicar» | El cupón ya se usó: tras `--reset`, CUP-0901 vuelve a estar Vigente. |
+| `make seed` dice que un módulo es real | Poner `INTEGRACION_CUPONES` e `INTEGRACION_OBRAS_SOCIALES` en `simulador` (o borrarlas) y volver a correrlo. |
+| No llega el código por mail al ingresar | Usar una cuenta con casilla real (ver 1.3). |
+
+## 7. Qué no se muestra, porque no está implementado
+
+- **Historia clínica con médicos autorizados** y su **auditoría**: no existen en el sistema, así que el seed no carga nada de eso.
+- **Plan de cuotas con estado por cuota (pagada, vencida, pendiente)**: se decidió con el grupo (issue #88) que las cuotas las maneja Mercado Pago; la plataforma guarda un único pago con la cantidad de cuotas.
+- **Mercado Pago real para cobros que no sean con tarjeta de prueba**, **factura con ARCA** y **el cliente real de Avisos** (hoy simulador).

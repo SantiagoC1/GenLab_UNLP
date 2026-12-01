@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
+import { Alert } from '../../components/Alert'
+import { Button } from '../../components/Button'
+import { Modal } from '../../components/Modal'
+import { LoadingRows } from '../../components/Skeleton'
+import { PageHeader } from '../../components/PageHeader'
 
 type RouteStop = {
   laboratory_id: number
@@ -149,21 +154,18 @@ export default function RetiroDeMuestrasPantalla() {
   }
 
   return (
-    <section className="space-y-5 p-6">
-      <header>
-        <h1 className="text-2xl font-semibold">Retiro de muestras</h1>
+    <section className="space-y-5">
+      <PageHeader
+        title="Retiro de muestras"
+        description="Registrá el retiro de las muestras de cada laboratorio."
+      />
 
-        <p className="text-sm text-gray-500">
-          Registrá el retiro de las muestras de cada laboratorio.
-        </p>
-      </header>
-
-      <p className="text-sm text-gray-600">
+      <p className="text-sm text-muted">
         Los laboratorios deben completarse en el orden establecido por el recorrido.
       </p>
 
       {isLoading ? (
-        <p role="status">Cargando recorrido...</p>
+        <LoadingRows rows={3} label="Cargando recorrido..." />
       ) : !dailyRoute?.id ? (
         <p>No tenés un recorrido asignado para hoy.</p>
       ) : (
@@ -173,7 +175,7 @@ export default function RetiroDeMuestrasPantalla() {
           </p>
 
           {stops.length > 0 && !nextPendingStop && (
-            <p className="rounded-lg bg-green-50 p-3 text-green-800">
+            <p className="rounded-lg bg-ok-soft p-3 text-ok">
               Se completaron todos los retiros del recorrido.
             </p>
           )}
@@ -184,20 +186,20 @@ export default function RetiroDeMuestrasPantalla() {
               const isNext = nextPendingStop?.laboratory_id === stop.laboratory_id
 
               return (
-                <li key={stop.laboratory_id} className="rounded-lg border bg-white p-4">
+                <li key={stop.laboratory_id} className="rounded-lg border bg-panel p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h2 className="font-semibold">
                         {stop.position}. {stop.laboratory}
                       </h2>
 
-                      <p className="mt-1 text-sm text-gray-600">
+                      <p className="mt-1 text-sm text-muted">
                         {stop.address}, {stop.province}
                       </p>
 
                       <p
                         className={`mt-2 text-sm font-medium ${
-                          isCompleted ? 'text-green-700' : 'text-amber-700'
+                          isCompleted ? 'text-ok' : 'text-warn'
                         }`}
                       >
                         {isCompleted ? 'Completado' : 'Sin recolectar'}
@@ -205,14 +207,12 @@ export default function RetiroDeMuestrasPantalla() {
                     </div>
 
                     {!isCompleted && (
-                      <button
-                        type="button"
+                      <Button
                         disabled={!isNext || isSubmitting}
                         onClick={() => openConfirmation(stop)}
-                        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
                       >
                         Confirmar retiro
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </li>
@@ -222,82 +222,52 @@ export default function RetiroDeMuestrasPantalla() {
         </>
       )}
 
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      )}
+      {error && <Alert kind="error">{error}</Alert>}
 
-      {success && (
-        <p role="status" className="text-sm text-green-700">
-          {success}
-        </p>
-      )}
+      {success && <Alert kind="success">{success}</Alert>}
 
-      {selectedStop && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closeConfirmation()
-            }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pickup-dialog-title"
-            aria-describedby="pickup-dialog-description"
-            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                closeConfirmation()
-              }
-            }}
-          >
-            <h2 id="pickup-dialog-title" className="text-xl font-semibold text-gray-900">
-              Confirmar retiro de muestras
-            </h2>
+      <Modal
+        open={Boolean(selectedStop)}
+        title="Confirmar retiro de muestras"
+        dismissible={!isSubmitting}
+        onClose={closeConfirmation}
+        actions={
+          <>
+            <Button
+              variant="secondary"
 
-            <p id="pickup-dialog-description" className="mt-3 text-sm text-gray-600">
+              disabled={isSubmitting}
+              onClick={closeConfirmation}
+            >
+              Cancelar
+            </Button>
+
+            <Button disabled={isSubmitting} onClick={handlePickup}>
+              {isSubmitting ? 'Registrando...' : 'Confirmar retiro'}
+            </Button>
+          </>
+        }
+      >
+        {selectedStop && (
+          <div className="space-y-3">
+            <p className="text-sm text-muted">
               ¿Confirmás que retiraste todas las muestras asignadas al siguiente laboratorio?
             </p>
 
-            <div className="mt-4 rounded-lg bg-gray-50 p-4">
-              <p className="font-medium text-gray-900">{selectedStop.laboratory}</p>
+            <div className="rounded-lg bg-panel-2 p-4">
+              <p className="font-medium text-ink">{selectedStop.laboratory}</p>
 
-              <p className="mt-1 text-sm text-gray-600">
+              <p className="text-sm text-muted">
                 {selectedStop.address}, {selectedStop.province}
               </p>
             </div>
 
-            <p className="mt-4 text-sm text-gray-500">
+            <p className="text-sm text-muted">
               Una vez confirmado, el laboratorio quedará marcado como completado.
             </p>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={closeConfirmation}
-                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={handlePickup}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                {isSubmitting ? 'Registrando...' : 'Confirmar retiro'}
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </section>
   )
 }

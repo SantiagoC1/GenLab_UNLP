@@ -3,16 +3,16 @@ from datetime import datetime, timedelta
 import pytest
 
 from app.core.enums import EstadoEstudio, Rol
+from app.core.errors import BusinessRuleError
 from app.integrations.avisos import obtener_avisos
 from app.main import app
-from app.modules.presupuesto_pago.repositorio import (
-    RepositorioEstudiosEnMemoria,
-    obtener_repositorio,
-)
+from app.modules.presupuesto_pago.repositorio import obtener_repositorio
+from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
 from app.modules.turnos import reglas
 from app.modules.turnos.reglas import ARG
-from app.modules.turnos.repositorio import CANCELADO, RepositorioTurnosEnMemoria
+from app.modules.turnos.repositorio import CANCELADO
 from app.modules.turnos.repositorio import obtener_repositorio as obtener_repositorio_turnos
+from app.modules.turnos.repositorio_memoria import RepositorioTurnosEnMemoria
 from tests.fakes import AvisosEspia
 
 LUCIA = "lucia.fernandez@example.com"
@@ -168,3 +168,13 @@ def test_si_el_estudio_viene_de_un_remuestreo_cancelar_solo_habilita_una_nueva_r
 def test_solo_el_paciente_cancela(client, entorno, login_as):
     login_as(Rol.ADMINISTRATIVO_LABORATORIO)
     assert client.post("/turnos/1/cancelar").status_code == 403
+
+
+def test_en_memoria_un_turno_que_ya_no_esta_programado_no_vuelve_a_cambiar(client, entorno):
+    _, turnos, _ = entorno
+    client.post("/turnos/1/cancelar")
+
+    with pytest.raises(BusinessRuleError) as error:
+        turnos.marcar_turno(1, CANCELADO)
+
+    assert error.value.code == "turno_no_vigente"

@@ -366,7 +366,7 @@ create table if not exists public.coupons (
     code         text        not null unique,
     discount_pct integer     not null check (discount_pct between 1 and 100),
     status       text        not null default 'Vigente' check (status in (
-        'Vigente', 'Utilizado', 'Vencido'
+        'Vigente', 'Usado', 'Vencido'
     )),
     doctor_id    uuid references public.users (id),
     patient_id   uuid references public.patients (id),
@@ -409,7 +409,7 @@ create unique index if not exists appointments_one_active_per_study
     on public.appointments (study_id) where status = 'Programado';
 create index if not exists appointments_study_idx on public.appointments (study_id);
 
--- Muestra de sangre informada por el laboratorio de extracción (M6-RF9: desde 2 ml)
+-- Muestra de sangre informada por el laboratorio de extracción (M6-RF9). El volumen solo se registra.
 create table if not exists public.samples (
     id         serial primary key,
     study_id   integer       not null references public.studies (id),
@@ -419,6 +419,25 @@ create table if not exists public.samples (
 );
 
 create index if not exists samples_study_idx on public.samples (study_id);
+
+-- Remuestreo (M6-RF10, N5): se pide otra muestra del mismo estudio, sin costo. Lo pide el
+-- administrativo cuando la muestra llega a Corea con mala calidad (`reason` = 'mala_calidad_de_muestra'
+-- y `detail` = el motivo que escribió) o el bioinformático por ADN insuficiente
+-- ('adn_desnaturalizado'). Queda pendiente (`resolved_at` vacío) hasta que el paciente reserva el
+-- nuevo turno. `requested_by` es el usuario que lo pidió.
+create table if not exists public.resamplings (
+    id           serial primary key,
+    study_id     integer     not null references public.studies (id),
+    reason       text        not null check (reason in ('mala_calidad_de_muestra', 'adn_desnaturalizado')),
+    detail       text        not null default '',
+    requested_by uuid references public.users (id),
+    created_at   timestamptz not null default now(),
+    resolved_at  timestamptz
+);
+
+create index if not exists resamplings_study_idx on public.resamplings (study_id);
+create index if not exists resamplings_pending_idx
+    on public.resamplings (study_id) where resolved_at is null;
 
 -- Orden del día del transportista (M7-RF1). `arrived_at` es la llegada al laboratorio central.
 create table if not exists public.daily_routes (
@@ -527,6 +546,7 @@ alter table public.coupons              enable row level security;
 alter table public.payments             enable row level security;
 alter table public.appointments         enable row level security;
 alter table public.samples              enable row level security;
+alter table public.resamplings          enable row level security;
 alter table public.daily_routes         enable row level security;
 alter table public.route_stops          enable row level security;
 alter table public.raw_data             enable row level security;
@@ -777,3 +797,224 @@ FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE
 ON FUNCTION public.create_daily_route(uuid, date, text, jsonb)
 TO service_role;
+-- ============================================================================
+-- MIGRACIÓN N1 (issue #86): persistir presupuesto, cobertura, pago y cupones
+-- ============================================================================
+-- Bloque para copiar y ejecutar a mano en el SQL Editor de Supabase, antes de mergear el PR.
+-- Es idempotente: `add column if not exists`, y las restricciones se sueltan con
+-- `drop constraint if exists` antes de volver a crearlas, así que correrlo dos veces no rompe
+-- nada. Va en una transacción: o se aplica entero o no se aplica. Las bases nuevas lo ejecutan
+-- como parte de este mismo archivo.
+begin;
+
+-- Cobertura (`authorizations`): lo que el módulo de obras sociales devolvió al dar de alta el
+-- estudio, cuándo la eligió el paciente y la demanda judicial adjunta (M4-RF8).
+-- (`registered_by`, el usuario que registra la respuesta, ya existía en la tabla.)
+alter table public.authorizations add column if not exists external_id text;           -- id que devuelve el módulo de obras sociales
+alter table public.authorizations add column if not exists chosen_at   timestamptz;    -- cuándo eligió la cobertura el paciente
+alter table public.authorizations add column if not exists demand_name text;           -- nombre del PDF de la demanda
+alter table public.authorizations add column if not exists demand_at   timestamptz;    -- cuándo se adjuntó
+alter table public.authorizations add column if not exists demand_pdf  bytea;          -- el PDF; los listados NO lo piden (columnas explícitas)
+
+-- Presupuesto (`budgets`): el cupón que el paciente aplicó antes de pagar. Se guarda el código y
+-- el porcentaje porque el cupón puede venir del módulo MA3 y no estar en `coupons`.
+alter table public.budgets add column if not exists applied_coupon_code text;
+alter table public.budgets add column if not exists applied_coupon_pct  integer;
+alter table public.budgets drop constraint if exists budgets_applied_coupon_pct_check;
+alter table public.budgets add constraint budgets_applied_coupon_pct_check
+    check (applied_coupon_pct is null or applied_coupon_pct between 1 and 100);
+
+-- Registro financiero (`payments`): método de pago (o "obra_social (nombre)") y código del cupón
+-- usado. `coupon_id` queda para los cupones que están en nuestra tabla.
+alter table public.payments add column if not exists method      text not null default 'simulado';
+alter table public.payments add column if not exists coupon_code text;
+
+-- Cupones (`coupons`): el estado de un cupón usado es "Usado", como lo informa el módulo MA3.
+-- El orden importa: primero se suelta el CHECK viejo (que no admite "Usado"), después se pasan
+-- las filas "Utilizado" a "Usado" y recién entonces se crea el CHECK nuevo, que ya no admitiría
+-- "Utilizado".
+alter table public.coupons drop constraint if exists coupons_status_check;
+update public.coupons set status = 'Usado' where status = 'Utilizado';
+alter table public.coupons add constraint coupons_status_check
+    check (status in ('Vigente', 'Usado', 'Vencido'));
+
+commit;
+-- FIN DE LA MIGRACIÓN N1
+
+
+-- ============================================================================
+-- MIGRACIÓN N3 y N4 (issues #88 y #89): pago con Mercado Pago, con cuotas
+-- ============================================================================
+-- Bloque para copiar y ejecutar a mano en el SQL Editor de Supabase, antes de mergear el PR.
+-- Es idempotente (`add column if not exists`, `create unique index if not exists`) y va en una
+-- transacción: o se aplica entero o no se aplica. Las bases nuevas lo ejecutan como parte de
+-- este mismo archivo.
+--
+-- Las cuotas las maneja Mercado Pago: la plataforma recibe UN pago aprobado y guarda el plan que
+-- eligió el paciente. No hay un estado por cuota.
+begin;
+
+-- Registro financiero (`payments`): cuántas cuotas eligió el paciente, el valor de cada una (en
+-- la moneda del cobro de Mercado Pago, MERCADOPAGO_CURRENCY_ID, no en USD) y el id del pago en
+-- Mercado Pago. El id es único: confirmar dos veces el mismo pago no lo registra dos veces.
+alter table public.payments add column if not exists installments       integer
+    check (installments is null or installments >= 1);
+alter table public.payments add column if not exists installment_amount numeric(10, 2)
+    check (installment_amount is null or installment_amount >= 0);
+alter table public.payments add column if not exists mp_payment_id      text;
+
+create unique index if not exists payments_mp_payment_idx
+    on public.payments (mp_payment_id) where mp_payment_id is not null;
+
+commit;
+-- FIN DE LA MIGRACIÓN N3 y N4
+
+
+-- ============================================================================
+-- MIGRACIÓN N2 (issue #87): turnos y muestras de sangre en Supabase
+-- ============================================================================
+-- Bloque para copiar y ejecutar a mano en el SQL Editor de Supabase, antes de mergear el PR.
+-- Es idempotente (`add column if not exists`, `on conflict do nothing`) y va en una
+-- transacción: o se aplica entero o no se aplica. Las bases nuevas lo ejecutan como parte de
+-- este mismo archivo.
+begin;
+
+-- Turnos (`appointments`): el recordatorio por mail que se programa con cada reserva (M6-RF4).
+-- `reminder_at` es cuándo sale; `reminder_cancelled` se marca al cancelar el turno, al registrar
+-- la inasistencia o al recibir la muestra de sangre, para que el recordatorio no salga.
+alter table public.appointments add column if not exists reminder_at        timestamptz;
+alter table public.appointments add column if not exists reminder_cancelled boolean not null default false;
+
+-- Laboratorios de extracción (M6-RF1): los 100 del país, los mismos que genera el modo
+-- `DEV_AUTH` (`laboratorios_de_ejemplo` en turnos/repositorio_memoria.py). Si ya están, no se
+-- tocan. Las cargas posteriores siguen la serie desde el 101.
+insert into public.extraction_labs (id, name, address, province, latitude, longitude) values
+    (1, 'Laboratorio de extracción Buenos Aires 1', 'Av. San Martín 100, Buenos Aires', 'Buenos Aires', -36.6, -60.0),
+    (2, 'Laboratorio de extracción Catamarca 1', 'Av. San Martín 100, Catamarca', 'Catamarca', -28.47, -65.78),
+    (3, 'Laboratorio de extracción Chaco 1', 'Av. San Martín 100, Chaco', 'Chaco', -27.45, -58.99),
+    (4, 'Laboratorio de extracción Chubut 1', 'Av. San Martín 100, Chubut', 'Chubut', -43.3, -65.1),
+    (5, 'Laboratorio de extracción Ciudad Autónoma de Buenos Aires 1', 'Av. San Martín 100, Ciudad Autónoma de Buenos Aires', 'Ciudad Autónoma de Buenos Aires', -34.6, -58.38),
+    (6, 'Laboratorio de extracción Córdoba 1', 'Av. San Martín 100, Córdoba', 'Córdoba', -31.42, -64.18),
+    (7, 'Laboratorio de extracción Corrientes 1', 'Av. San Martín 100, Corrientes', 'Corrientes', -27.47, -58.83),
+    (8, 'Laboratorio de extracción Entre Ríos 1', 'Av. San Martín 100, Entre Ríos', 'Entre Ríos', -31.73, -60.53),
+    (9, 'Laboratorio de extracción Formosa 1', 'Av. San Martín 100, Formosa', 'Formosa', -26.18, -58.17),
+    (10, 'Laboratorio de extracción Jujuy 1', 'Av. San Martín 100, Jujuy', 'Jujuy', -24.19, -65.3),
+    (11, 'Laboratorio de extracción La Pampa 1', 'Av. San Martín 100, La Pampa', 'La Pampa', -36.62, -64.29),
+    (12, 'Laboratorio de extracción La Rioja 1', 'Av. San Martín 100, La Rioja', 'La Rioja', -29.41, -66.86),
+    (13, 'Laboratorio de extracción Mendoza 1', 'Av. San Martín 100, Mendoza', 'Mendoza', -32.89, -68.84),
+    (14, 'Laboratorio de extracción Misiones 1', 'Av. San Martín 100, Misiones', 'Misiones', -27.37, -55.9),
+    (15, 'Laboratorio de extracción Neuquén 1', 'Av. San Martín 100, Neuquén', 'Neuquén', -38.95, -68.06),
+    (16, 'Laboratorio de extracción Río Negro 1', 'Av. San Martín 100, Río Negro', 'Río Negro', -40.8, -63.0),
+    (17, 'Laboratorio de extracción Salta 1', 'Av. San Martín 100, Salta', 'Salta', -24.78, -65.41),
+    (18, 'Laboratorio de extracción San Juan 1', 'Av. San Martín 100, San Juan', 'San Juan', -31.54, -68.54),
+    (19, 'Laboratorio de extracción San Luis 1', 'Av. San Martín 100, San Luis', 'San Luis', -33.3, -66.34),
+    (20, 'Laboratorio de extracción Santa Cruz 1', 'Av. San Martín 100, Santa Cruz', 'Santa Cruz', -51.62, -69.22),
+    (21, 'Laboratorio de extracción Santa Fe 1', 'Av. San Martín 100, Santa Fe', 'Santa Fe', -31.63, -60.7),
+    (22, 'Laboratorio de extracción Santiago del Estero 1', 'Av. San Martín 100, Santiago del Estero', 'Santiago del Estero', -27.78, -64.26),
+    (23, 'Laboratorio de extracción Tierra del Fuego 1', 'Av. San Martín 100, Tierra del Fuego', 'Tierra del Fuego', -54.8, -68.3),
+    (24, 'Laboratorio de extracción Tucumán 1', 'Av. San Martín 100, Tucumán', 'Tucumán', -26.82, -65.22),
+    (25, 'Laboratorio de extracción Buenos Aires 2', 'Av. San Martín 200, Buenos Aires', 'Buenos Aires', -36.48, -59.9),
+    (26, 'Laboratorio de extracción Catamarca 2', 'Av. San Martín 200, Catamarca', 'Catamarca', -28.35, -65.68),
+    (27, 'Laboratorio de extracción Chaco 2', 'Av. San Martín 200, Chaco', 'Chaco', -27.33, -58.89),
+    (28, 'Laboratorio de extracción Chubut 2', 'Av. San Martín 200, Chubut', 'Chubut', -43.18, -65.0),
+    (29, 'Laboratorio de extracción Ciudad Autónoma de Buenos Aires 2', 'Av. San Martín 200, Ciudad Autónoma de Buenos Aires', 'Ciudad Autónoma de Buenos Aires', -34.48, -58.28),
+    (30, 'Laboratorio de extracción Córdoba 2', 'Av. San Martín 200, Córdoba', 'Córdoba', -31.3, -64.08),
+    (31, 'Laboratorio de extracción Corrientes 2', 'Av. San Martín 200, Corrientes', 'Corrientes', -27.35, -58.73),
+    (32, 'Laboratorio de extracción Entre Ríos 2', 'Av. San Martín 200, Entre Ríos', 'Entre Ríos', -31.61, -60.43),
+    (33, 'Laboratorio de extracción Formosa 2', 'Av. San Martín 200, Formosa', 'Formosa', -26.06, -58.07),
+    (34, 'Laboratorio de extracción Jujuy 2', 'Av. San Martín 200, Jujuy', 'Jujuy', -24.07, -65.2),
+    (35, 'Laboratorio de extracción La Pampa 2', 'Av. San Martín 200, La Pampa', 'La Pampa', -36.5, -64.19),
+    (36, 'Laboratorio de extracción La Rioja 2', 'Av. San Martín 200, La Rioja', 'La Rioja', -29.29, -66.76),
+    (37, 'Laboratorio de extracción Mendoza 2', 'Av. San Martín 200, Mendoza', 'Mendoza', -32.77, -68.74),
+    (38, 'Laboratorio de extracción Misiones 2', 'Av. San Martín 200, Misiones', 'Misiones', -27.25, -55.8),
+    (39, 'Laboratorio de extracción Neuquén 2', 'Av. San Martín 200, Neuquén', 'Neuquén', -38.83, -67.96),
+    (40, 'Laboratorio de extracción Río Negro 2', 'Av. San Martín 200, Río Negro', 'Río Negro', -40.68, -62.9),
+    (41, 'Laboratorio de extracción Salta 2', 'Av. San Martín 200, Salta', 'Salta', -24.66, -65.31),
+    (42, 'Laboratorio de extracción San Juan 2', 'Av. San Martín 200, San Juan', 'San Juan', -31.42, -68.44),
+    (43, 'Laboratorio de extracción San Luis 2', 'Av. San Martín 200, San Luis', 'San Luis', -33.18, -66.24),
+    (44, 'Laboratorio de extracción Santa Cruz 2', 'Av. San Martín 200, Santa Cruz', 'Santa Cruz', -51.5, -69.12),
+    (45, 'Laboratorio de extracción Santa Fe 2', 'Av. San Martín 200, Santa Fe', 'Santa Fe', -31.51, -60.6),
+    (46, 'Laboratorio de extracción Santiago del Estero 2', 'Av. San Martín 200, Santiago del Estero', 'Santiago del Estero', -27.66, -64.16),
+    (47, 'Laboratorio de extracción Tierra del Fuego 2', 'Av. San Martín 200, Tierra del Fuego', 'Tierra del Fuego', -54.68, -68.2),
+    (48, 'Laboratorio de extracción Tucumán 2', 'Av. San Martín 200, Tucumán', 'Tucumán', -26.7, -65.12),
+    (49, 'Laboratorio de extracción Buenos Aires 3', 'Av. San Martín 300, Buenos Aires', 'Buenos Aires', -36.7, -59.85),
+    (50, 'Laboratorio de extracción Catamarca 3', 'Av. San Martín 300, Catamarca', 'Catamarca', -28.57, -65.63),
+    (51, 'Laboratorio de extracción Chaco 3', 'Av. San Martín 300, Chaco', 'Chaco', -27.55, -58.84),
+    (52, 'Laboratorio de extracción Chubut 3', 'Av. San Martín 300, Chubut', 'Chubut', -43.4, -64.95),
+    (53, 'Laboratorio de extracción Ciudad Autónoma de Buenos Aires 3', 'Av. San Martín 300, Ciudad Autónoma de Buenos Aires', 'Ciudad Autónoma de Buenos Aires', -34.7, -58.23),
+    (54, 'Laboratorio de extracción Córdoba 3', 'Av. San Martín 300, Córdoba', 'Córdoba', -31.52, -64.03),
+    (55, 'Laboratorio de extracción Corrientes 3', 'Av. San Martín 300, Corrientes', 'Corrientes', -27.57, -58.68),
+    (56, 'Laboratorio de extracción Entre Ríos 3', 'Av. San Martín 300, Entre Ríos', 'Entre Ríos', -31.83, -60.38),
+    (57, 'Laboratorio de extracción Formosa 3', 'Av. San Martín 300, Formosa', 'Formosa', -26.28, -58.02),
+    (58, 'Laboratorio de extracción Jujuy 3', 'Av. San Martín 300, Jujuy', 'Jujuy', -24.29, -65.15),
+    (59, 'Laboratorio de extracción La Pampa 3', 'Av. San Martín 300, La Pampa', 'La Pampa', -36.72, -64.14),
+    (60, 'Laboratorio de extracción La Rioja 3', 'Av. San Martín 300, La Rioja', 'La Rioja', -29.51, -66.71),
+    (61, 'Laboratorio de extracción Mendoza 3', 'Av. San Martín 300, Mendoza', 'Mendoza', -32.99, -68.69),
+    (62, 'Laboratorio de extracción Misiones 3', 'Av. San Martín 300, Misiones', 'Misiones', -27.47, -55.75),
+    (63, 'Laboratorio de extracción Neuquén 3', 'Av. San Martín 300, Neuquén', 'Neuquén', -39.05, -67.91),
+    (64, 'Laboratorio de extracción Río Negro 3', 'Av. San Martín 300, Río Negro', 'Río Negro', -40.9, -62.85),
+    (65, 'Laboratorio de extracción Salta 3', 'Av. San Martín 300, Salta', 'Salta', -24.88, -65.26),
+    (66, 'Laboratorio de extracción San Juan 3', 'Av. San Martín 300, San Juan', 'San Juan', -31.64, -68.39),
+    (67, 'Laboratorio de extracción San Luis 3', 'Av. San Martín 300, San Luis', 'San Luis', -33.4, -66.19),
+    (68, 'Laboratorio de extracción Santa Cruz 3', 'Av. San Martín 300, Santa Cruz', 'Santa Cruz', -51.72, -69.07),
+    (69, 'Laboratorio de extracción Santa Fe 3', 'Av. San Martín 300, Santa Fe', 'Santa Fe', -31.73, -60.55),
+    (70, 'Laboratorio de extracción Santiago del Estero 3', 'Av. San Martín 300, Santiago del Estero', 'Santiago del Estero', -27.88, -64.11),
+    (71, 'Laboratorio de extracción Tierra del Fuego 3', 'Av. San Martín 300, Tierra del Fuego', 'Tierra del Fuego', -54.9, -68.15),
+    (72, 'Laboratorio de extracción Tucumán 3', 'Av. San Martín 300, Tucumán', 'Tucumán', -26.92, -65.07),
+    (73, 'Laboratorio de extracción Buenos Aires 4', 'Av. San Martín 400, Buenos Aires', 'Buenos Aires', -36.52, -60.12),
+    (74, 'Laboratorio de extracción Catamarca 4', 'Av. San Martín 400, Catamarca', 'Catamarca', -28.39, -65.9),
+    (75, 'Laboratorio de extracción Chaco 4', 'Av. San Martín 400, Chaco', 'Chaco', -27.37, -59.11),
+    (76, 'Laboratorio de extracción Chubut 4', 'Av. San Martín 400, Chubut', 'Chubut', -43.22, -65.22),
+    (77, 'Laboratorio de extracción Ciudad Autónoma de Buenos Aires 4', 'Av. San Martín 400, Ciudad Autónoma de Buenos Aires', 'Ciudad Autónoma de Buenos Aires', -34.52, -58.5),
+    (78, 'Laboratorio de extracción Córdoba 4', 'Av. San Martín 400, Córdoba', 'Córdoba', -31.34, -64.3),
+    (79, 'Laboratorio de extracción Corrientes 4', 'Av. San Martín 400, Corrientes', 'Corrientes', -27.39, -58.95),
+    (80, 'Laboratorio de extracción Entre Ríos 4', 'Av. San Martín 400, Entre Ríos', 'Entre Ríos', -31.65, -60.65),
+    (81, 'Laboratorio de extracción Formosa 4', 'Av. San Martín 400, Formosa', 'Formosa', -26.1, -58.29),
+    (82, 'Laboratorio de extracción Jujuy 4', 'Av. San Martín 400, Jujuy', 'Jujuy', -24.11, -65.42),
+    (83, 'Laboratorio de extracción La Pampa 4', 'Av. San Martín 400, La Pampa', 'La Pampa', -36.54, -64.41),
+    (84, 'Laboratorio de extracción La Rioja 4', 'Av. San Martín 400, La Rioja', 'La Rioja', -29.33, -66.98),
+    (85, 'Laboratorio de extracción Mendoza 4', 'Av. San Martín 400, Mendoza', 'Mendoza', -32.81, -68.96),
+    (86, 'Laboratorio de extracción Misiones 4', 'Av. San Martín 400, Misiones', 'Misiones', -27.29, -56.02),
+    (87, 'Laboratorio de extracción Neuquén 4', 'Av. San Martín 400, Neuquén', 'Neuquén', -38.87, -68.18),
+    (88, 'Laboratorio de extracción Río Negro 4', 'Av. San Martín 400, Río Negro', 'Río Negro', -40.72, -63.12),
+    (89, 'Laboratorio de extracción Salta 4', 'Av. San Martín 400, Salta', 'Salta', -24.7, -65.53),
+    (90, 'Laboratorio de extracción San Juan 4', 'Av. San Martín 400, San Juan', 'San Juan', -31.46, -68.66),
+    (91, 'Laboratorio de extracción San Luis 4', 'Av. San Martín 400, San Luis', 'San Luis', -33.22, -66.46),
+    (92, 'Laboratorio de extracción Santa Cruz 4', 'Av. San Martín 400, Santa Cruz', 'Santa Cruz', -51.54, -69.34),
+    (93, 'Laboratorio de extracción Santa Fe 4', 'Av. San Martín 400, Santa Fe', 'Santa Fe', -31.55, -60.82),
+    (94, 'Laboratorio de extracción Santiago del Estero 4', 'Av. San Martín 400, Santiago del Estero', 'Santiago del Estero', -27.7, -64.38),
+    (95, 'Laboratorio de extracción Tierra del Fuego 4', 'Av. San Martín 400, Tierra del Fuego', 'Tierra del Fuego', -54.72, -68.42),
+    (96, 'Laboratorio de extracción Tucumán 4', 'Av. San Martín 400, Tucumán', 'Tucumán', -26.74, -65.34),
+    (97, 'Laboratorio de extracción Buenos Aires 5', 'Av. San Martín 500, Buenos Aires', 'Buenos Aires', -36.74, -60.08),
+    (98, 'Laboratorio de extracción Catamarca 5', 'Av. San Martín 500, Catamarca', 'Catamarca', -28.61, -65.86),
+    (99, 'Laboratorio de extracción Chaco 5', 'Av. San Martín 500, Chaco', 'Chaco', -27.59, -59.07),
+    (100, 'Laboratorio de extracción Chubut 5', 'Av. San Martín 500, Chubut', 'Chubut', -43.44, -65.18)
+on conflict (id) do nothing;
+
+select setval(
+    pg_get_serial_sequence('public.extraction_labs', 'id'),
+    greatest((select max(id) from public.extraction_labs), 100)
+);
+
+commit;
+-- FIN DE LA MIGRACIÓN N2
+
+
+-- ============================================================================
+-- MIGRACIÓN obras sociales (cliente real)
+-- ============================================================================
+-- Bloque para copiar y ejecutar a mano en el SQL Editor de Supabase, antes de mergear el PR.
+-- Solo agrega columnas (add column if not exists) y va en una transaccion: o se aplica entero o
+-- no se aplica. Las bases nuevas lo ejecutan como parte de este mismo archivo.
+--
+-- El modulo de obras sociales identifica cada obra social por su id y resuelve cada solicitud
+-- con dos direcciones. El token de cada direccion es la unica credencial de esa llamada: son
+-- secretos. El backend las guarda aca y nunca las devuelve en su API ni las escribe en los logs.
+begin;
+
+alter table public.authorizations add column if not exists insurance_id  text;
+alter table public.authorizations add column if not exists authorize_url text;
+alter table public.authorizations add column if not exists reject_url    text;
+
+commit;
+-- FIN DE LA MIGRACION obras sociales (cliente real)

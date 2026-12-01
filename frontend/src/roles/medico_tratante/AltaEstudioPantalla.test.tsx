@@ -146,7 +146,9 @@ describe('AltaEstudioPantalla', () => {
 
     expect(await screen.findByDisplayValue('ga')).toBeInTheDocument()
     await vi.waitFor(() => expect(queriesTo(mock, GENE_SEARCH)[0]?.get('q')).toBe('GA'))
-    expect(document.querySelectorAll('#gene-suggestions option')).toHaveLength(2)
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('#gene-suggestions option')).toHaveLength(2),
+    )
   })
 
   it('requests the study with the patient, the pathologies and the manual genes', async () => {

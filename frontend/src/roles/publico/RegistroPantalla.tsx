@@ -2,7 +2,9 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
+import { PageHeader } from '../../components/PageHeader'
 import { PersonFields } from '../../components/PersonFields'
 import { TextField } from '../../components/TextField'
 import { getCatalogs, register, toSession } from '../../lib/access'
@@ -57,12 +59,14 @@ export default function RegistroPantalla() {
 
   return (
     <section>
-      <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">Registrarse</h1>
+      <PageHeader title="Registrarse" />
 
       <form onSubmit={submit} noValidate className="mt-6 space-y-4">
         {signUp.error && <Alert kind="error">{signUp.error.message}</Alert>}
         {catalogs.isError && (
-          <Alert kind="error">No pudimos cargar el catálogo de especialidades.</Alert>
+          <ErrorState onRetry={() => void catalogs.refetch()} retrying={catalogs.isFetching}>
+            No pudimos cargar el catálogo de especialidades.
+          </ErrorState>
         )}
         <PersonFields
           values={person}
@@ -83,9 +87,9 @@ export default function RegistroPantalla() {
         <Button type="submit" loading={signUp.isPending}>
           Registrarme
         </Button>
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted">
           ¿Ya tenés cuenta?{' '}
-          <Link to="/ingresar" className="text-teal-700 underline">
+          <Link to="/ingresar" className="text-brand underline">
             Ingresá
           </Link>
         </p>

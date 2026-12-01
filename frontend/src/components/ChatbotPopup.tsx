@@ -232,7 +232,7 @@ export function ChatbotPopup() {
         type="button"
         aria-expanded={false}
         onClick={() => setOpen(true)}
-        className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex min-h-12 items-center gap-2 rounded-full bg-brand px-5 text-sm font-medium text-white shadow-float transition-colors duration-150 hover:bg-brand-strong"
+        className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex min-h-12 items-center gap-2 rounded-full bg-brand-solid px-5 text-sm font-medium text-on-brand shadow-float transition-colors duration-150 hover:bg-brand-hover"
       >
         <span aria-hidden="true" className="text-lg leading-none">
           💬
@@ -327,7 +327,7 @@ export function ChatbotPopup() {
               )}
               <p
                 className={`max-w-[85%] whitespace-pre-wrap break-words rounded-card px-3 py-2 text-sm ${
-                  mine ? 'bg-brand text-white' : 'border border-line-soft bg-page text-ink'
+                  mine ? 'bg-brand-solid text-on-brand' : 'border border-line-soft bg-page text-ink'
                 }`}
               >
                 {item.text}

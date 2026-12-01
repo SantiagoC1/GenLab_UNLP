@@ -2,21 +2,31 @@ import type { ReactNode } from 'react'
 
 type Kind = 'error' | 'success' | 'info' | 'warning'
 
+// Soft tinted surface with the status text color. Never a colored side border.
 const COLORS: Record<Kind, string> = {
-  error: 'border-danger-line bg-danger-soft text-danger',
-  success: 'border-success-line bg-success-soft text-success',
-  warning: 'border-warning-line bg-warning-soft text-warning',
-  info: 'border-line bg-page text-ink-soft',
+  error: 'border-danger-line bg-error-soft text-error',
+  success: 'border-success-line bg-ok-soft text-ok',
+  warning: 'border-warning-line bg-warn-soft text-warn',
+  info: 'border-hair bg-panel-2 text-ink-soft',
 }
 
 // Color is never the only signal: each kind also has a symbol.
 const SYMBOLS: Record<Kind, string> = { error: '!', success: '✓', warning: '!', info: 'i' }
 
-export function Alert({ kind = 'info', children }: { kind?: Kind; children: ReactNode }) {
+export function Alert({
+  kind = 'info',
+  children,
+  className = '',
+}: {
+  kind?: Kind
+  children: ReactNode
+  /** Spacing from the parent layout (margins only). */
+  className?: string
+}) {
   return (
     <div
       role={kind === 'error' ? 'alert' : 'status'}
-      className={`flex gap-3 rounded-control border px-3 py-2.5 text-sm ${COLORS[kind]}`}
+      className={`flex gap-3 rounded-control border px-3 py-2.5 text-sm ${COLORS[kind]} ${className}`}
     >
       <span
         aria-hidden="true"

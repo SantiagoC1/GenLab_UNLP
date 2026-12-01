@@ -10,15 +10,19 @@ from app.integrations.avisos import AvisosIntegracion, obtener_avisos
 from app.modules.presupuesto_pago.repositorio import RepositorioEstudios
 from app.modules.presupuesto_pago.repositorio import obtener_repositorio as obtener_estudios
 from app.modules.turnos import reglas
+from app.modules.turnos.remuestreos import RepositorioRemuestreos
+from app.modules.turnos.remuestreos import obtener_repositorio as obtener_remuestreos
 from app.modules.turnos.repositorio import RepositorioTurnos, obtener_repositorio
 from app.modules.turnos.schemas import (
     AgendaSalida,
     CancelacionSalida,
     EstudioHabilitadoSalida,
+    EstudioRemuestreableSalida,
     InasistenciaSalida,
     LaboratorioSalida,
     MuestraRecibidaSalida,
     NotificacionMuestraEntrada,
+    RemuestreoAdministrativoEntrada,
     RemuestreoPorAdnEntrada,
     RemuestreoSalida,
     ReservarEntrada,
@@ -42,8 +46,9 @@ def obtener_servicio(
     estudios: Annotated[RepositorioEstudios, Depends(obtener_estudios)],
     avisos: Annotated[AvisosIntegracion, Depends(obtener_avisos)],
     ahora: Annotated[datetime, Depends(reglas.ahora)],
+    remuestreos: Annotated[RepositorioRemuestreos, Depends(obtener_remuestreos)],
 ) -> TurnosServicio:
-    return TurnosServicio(turnos, estudios, avisos, ahora)
+    return TurnosServicio(turnos, estudios, avisos, ahora, remuestreos)
 
 
 Servicio = Annotated[TurnosServicio, Depends(obtener_servicio)]
@@ -87,7 +92,9 @@ def reservar_turno(
     datos: ReservarEntrada, usuario: UsuarioPaciente, servicio: Servicio
 ) -> TurnoSalida:
     """Reserva el turno, pasa el estudio a Turno sacado y programa el recordatorio por mail."""
-    return servicio.reservar(usuario["email"], datos.estudio_id, datos.laboratorio_id, datos.inicio)
+    return servicio.reservar(
+        usuario["email"], datos.estudio_id, datos.laboratorio_id, datos.inicio, usuario["id"]
+    )
 
 
 @router.get("/mis-turnos")
@@ -129,7 +136,7 @@ def cancelar_turno(
     turno_id: int, usuario: UsuarioPaciente, servicio: Servicio
 ) -> CancelacionSalida:
     """Cancela un turno futuro sin costo y devuelve el estudio al estado previo."""
-    return servicio.cancelar(usuario["email"], turno_id)
+    return servicio.cancelar(usuario["email"], turno_id, usuario["id"])
 
 
 @router.get("/agenda", dependencies=administrativo)
@@ -146,20 +153,48 @@ def registrar_inasistencia(turno_id: int, servicio: Servicio) -> InasistenciaSal
 
 @router.post("/notificaciones-muestra", dependencies=administrativo)
 def recibir_notificacion_de_muestra(
-    datos: NotificacionMuestraEntrada, servicio: Servicio
+    datos: NotificacionMuestraEntrada,
+    usuario: Annotated[dict, Depends(exigir_administrativo)],
+    servicio: Servicio,
 ) -> MuestraRecibidaSalida:
-    """El laboratorio de extracción informa la muestra tomada: estudio y volumen en ml.
+    """El laboratorio de extracción informa la muestra de sangre tomada: estudio y volumen en ml.
 
-    Con al menos 2 ml el estudio pasa a Listo para retirar. [assumption] Hasta definir cómo se
+    Toda muestra de sangre recibida pasa a Listo para retirar; el volumen solo se registra. [assumption] Hasta definir cómo se
     autentica el bot de Telegram (P7) el endpoint exige la sesión del administrativo, que es quien
     usa el simulador.
     """
-    return servicio.recibir_muestra(datos.estudio_id, datos.volumen_ml)
+    return servicio.recibir_muestra(datos.estudio_id, datos.volumen_ml, usuario["id"])
 
 
-@router.post("/estudios/{estudio_id}/remuestreo", dependencies=[Depends(exigir_bioinformatico)])
+@router.post("/estudios/{estudio_id}/remuestreo")
 def solicitar_remuestreo_por_adn(
-    estudio_id: int, datos: RemuestreoPorAdnEntrada, servicio: Servicio
+    estudio_id: int,
+    datos: RemuestreoPorAdnEntrada,
+    usuario: Annotated[dict, Depends(exigir_bioinformatico)],
+    servicio: Servicio,
 ) -> RemuestreoSalida:
     """El bioinformático informa ADN insuficiente: se habilita un remuestreo sin costo."""
-    return servicio.solicitar_remuestreo_por_adn(estudio_id, datos.detalle)
+    return servicio.solicitar_remuestreo_por_adn(estudio_id, datos.detalle, usuario["id"])
+
+
+@router.get("/estudios/remuestreables", dependencies=administrativo)
+def listar_estudios_remuestreables(servicio: Servicio) -> list[EstudioRemuestreableSalida]:
+    """Estudios En viaje a Corea o En el área de bioinformática, con su remuestreo pendiente."""
+    return servicio.estudios_remuestreables()
+
+
+@router.post("/estudios/{estudio_id}/remuestreo-administrativo")
+def solicitar_remuestreo_por_administrativo(
+    estudio_id: int,
+    datos: RemuestreoAdministrativoEntrada,
+    usuario: Annotated[dict, Depends(exigir_administrativo)],
+    servicio: Servicio,
+) -> RemuestreoSalida:
+    """El administrativo pide un remuestreo sin costo, por mala calidad o por ADN insuficiente.
+
+    Solo desde En viaje a Corea o En el área de bioinformática, y si el estudio no tiene ya
+    un remuestreo pendiente. El estudio vuelve a Turno sacado.
+    """
+    return servicio.solicitar_remuestreo_por_administrativo(
+        estudio_id, datos.motivo, datos.detalle, usuario["id"]
+    )

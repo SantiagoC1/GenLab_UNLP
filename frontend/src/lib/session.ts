@@ -27,11 +27,19 @@ export function readSession(): Session | null {
 }
 
 /**
+ * Modo DEV (selector de rol y encabezados X-Dev-*). Solo existe en desarrollo y se apaga con
+ * VITE_DEV_AUTH=false, para que coincida con DEV_AUTH=false del backend. Sin definir queda activo.
+ */
+export function isDevAuth(): boolean {
+  return import.meta.env.DEV && import.meta.env.VITE_DEV_AUTH !== 'false'
+}
+
+/**
  * Solo en desarrollo y sin sesión real: encabezados que el backend acepta cuando tiene
  * DEV_AUTH=true. En un build de producción (`import.meta.env.DEV` falso) no manda nada.
  */
 export function devHeaders(): Record<string, string> {
-  if (!import.meta.env.DEV || readSession()) return {}
+  if (!isDevAuth() || readSession()) return {}
   const guardado = localStorage.getItem(DEV_ROLE_KEY)
   const rol = ROLES.find((r) => r === guardado) ?? 'paciente'
   const usuario = localStorage.getItem(DEV_USER_KEY)

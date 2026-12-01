@@ -4,6 +4,7 @@ import { Alert } from '../../../components/Alert'
 import { Button } from '../../../components/Button'
 import { api, json } from '../../../lib/api'
 import { formatearFechaHora } from '../../../lib/turnos'
+import { LoadingRows } from '../../../components/Skeleton'
 
 interface Agenda {
   turno_id: number
@@ -27,13 +28,10 @@ interface MuestraRecibida {
   estudio_id: number
   estado: string
   volumen_ml: number
-  volumen_suficiente: boolean
   listo_para_retirar: boolean
-  remuestreo: { medico_avisado: boolean; paciente_avisado: boolean } | null
 }
 
 const AGENDA_KEY = ['turnos', 'agenda']
-const VOLUMEN_MINIMO_ML = 2
 
 /**
  * Simula al laboratorio de extracción, que no opera en la plataforma (M10-RF4): informa lo que
@@ -71,16 +69,16 @@ export default function LaboratorioExtraccionSimulador() {
 
   return (
     <section aria-labelledby="simulador-laboratorio">
-      <h2 id="simulador-laboratorio" className="text-lg font-semibold text-slate-900">
+      <h2 id="simulador-laboratorio" className="text-lg font-semibold text-ink">
         Laboratorio de extracción
       </h2>
-      <p className="mt-1 text-sm text-slate-500">
+      <p className="mt-1 text-sm text-muted">
         Turnos programados de los laboratorios de extracción. El laboratorio no opera en la
         plataforma: acá se informa lo que ocurrió con cada turno.
       </p>
 
       <div className="mt-4 space-y-3">
-        {agenda.isPending && <p className="text-sm text-slate-500">Cargando…</p>}
+        {agenda.isPending && <LoadingRows rows={3} label="Cargando…" />}
         {agenda.isError && <Alert kind="error">{agenda.error.message}</Alert>}
         {inasistencia.isError && <Alert kind="error">{inasistencia.error.message}</Alert>}
         {muestra.isError && <Alert kind="error">{muestra.error.message}</Alert>}
@@ -97,37 +95,29 @@ export default function LaboratorioExtraccionSimulador() {
         {muestra.isSuccess && (
           <Alert kind="success">
             Notificación recibida: estudio {muestra.data.estudio_id}, {muestra.data.volumen_ml} ml.{' '}
-            {muestra.data.listo_para_retirar
-              ? 'El estudio pasó a Listo para retirar.'
-              : `El volumen es menor a ${VOLUMEN_MINIMO_ML} ml: no se habilita el retiro y se habilitó un remuestreo sin costo.`}
-            {muestra.data.remuestreo &&
-              ` Se avisó ${muestra.data.remuestreo.medico_avisado ? 'al médico y ' : ''}${
-                muestra.data.remuestreo.paciente_avisado
-                  ? 'al paciente'
-                  : 'sin poder avisar al paciente'
-              }.`}
+            El estudio pasó a Listo para retirar.
           </Alert>
         )}
       </div>
 
       {agenda.data?.length === 0 && (
-        <p className="mt-3 text-sm text-slate-500">No hay turnos programados.</p>
+        <p className="mt-3 text-sm text-muted">No hay turnos programados.</p>
       )}
-      <ul className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 empty:hidden">
+      <ul className="mt-3 divide-y divide-hair rounded-lg border border-hair empty:hidden">
         {agenda.data?.map((turno) => {
           const volumen = Number(volumenes[turno.turno_id])
           const volumenValido = volumenes[turno.turno_id] !== undefined && volumen > 0
           return (
             <li key={turno.turno_id} className="space-y-3 p-3 text-sm">
               <div>
-                <p className="font-medium text-slate-900">
+                <p className="font-medium text-ink">
                   {turno.paciente} · estudio {turno.estudio_id}
                 </p>
-                <p className="text-slate-600">
+                <p className="text-muted">
                   {formatearFechaHora(turno.inicio)} · {turno.laboratorio}
                 </p>
                 {turno.inasistencias > 0 && (
-                  <p className="text-slate-500">Inasistencias previas: {turno.inasistencias}</p>
+                  <p className="text-muted">Inasistencias previas: {turno.inasistencias}</p>
                 )}
               </div>
 
@@ -135,7 +125,7 @@ export default function LaboratorioExtraccionSimulador() {
                 <div>
                   <label
                     htmlFor={`volumen-${turno.turno_id}`}
-                    className="block text-xs font-medium text-slate-700"
+                    className="block text-xs font-medium text-ink"
                   >
                     Volumen de la muestra (ml)
                   </label>
@@ -151,7 +141,7 @@ export default function LaboratorioExtraccionSimulador() {
                         [turno.turno_id]: e.target.value,
                       }))
                     }
-                    className="mt-1 w-28 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+                    className="mt-1 w-28 rounded-md border border-line px-2 py-1.5 text-sm"
                   />
                 </div>
                 <Button
@@ -178,7 +168,7 @@ export default function LaboratorioExtraccionSimulador() {
                 </Button>
               </div>
               {volumenValido && (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted">
                   Mensaje del bot: «Muestra tomada · estudio {turno.estudio_id} · {volumen} ml»
                 </p>
               )}
