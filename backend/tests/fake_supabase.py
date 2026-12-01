@@ -6,6 +6,7 @@ is_, order, limit, insert, update and delete. It also enforces the unique indexe
 query asked for. REUTILIZABLE: the tests of any repository can use it.
 """
 
+import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -21,7 +22,10 @@ SERIAL_TABLES = {
     "resamplings",
     "appointments",
     "samples",
+    "pathologies",
 }
+# The tables whose id is a uuid the database generates.
+UUID_TABLES = {"patients"}
 # The unique indexes of schema.sql: name -> (table, the columns, which rows it covers).
 UNIQUE_INDEXES = {
     "appointments_one_per_slot": (
@@ -44,6 +48,7 @@ TIMESTAMP_DEFAULTS = {
 # The columns the database leaves empty (or with a default) when they are not sent.
 COLUMN_DEFAULTS = {
     "resamplings": {"detail": "", "requested_by": None, "resolved_at": None},
+    "studies": {"state": "Creado"},
     "appointments": {"status": "Programado", "reminder_at": None, "reminder_cancelled": False},
 }
 START = datetime(2026, 11, 26, 10, 0, tzinfo=UTC)
@@ -91,6 +96,10 @@ class FakeQuery:
 
     def lt(self, column, value):
         self.filters.append(lambda r: r.get(column) < value)
+        return self
+
+    def ilike(self, column, pattern):
+        self.filters.append(lambda r: str(r.get(column)).lower() == pattern.lower())
         return self
 
     def in_(self, column, values):
@@ -163,6 +172,8 @@ class FakeSupabase:
             existing = [r["id"] for r in self.tables.get(name, [])]
             self._serial[name] = max(self._serial.get(name, 0), *existing, 0) + 1
             row["id"] = self._serial[name]
+        if name in UUID_TABLES and "id" not in row:
+            row["id"] = str(uuid.uuid4())
         for column, value in COLUMN_DEFAULTS.get(name, {}).items():
             row.setdefault(column, value)
         row.setdefault("created_at", self.now())
