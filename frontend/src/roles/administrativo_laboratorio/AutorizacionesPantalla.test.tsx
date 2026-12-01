@@ -1,10 +1,11 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockApi, renderApp, sentTo, startTestSession } from '../../test-utils'
 
 const PATH = '/administrativo_laboratorio/autorizaciones'
 const BANDEJA = 'GET /presupuesto_pago/autorizaciones-pendientes'
 const RESPONDER = 'POST /presupuesto_pago/estudios/1/autorizacion'
+const ACTUALIZAR = 'POST /presupuesto_pago/estudios/1/autorizacion/actualizar-estado'
 
 const PENDIENTE = {
   estudio_id: 1,
@@ -132,5 +133,406 @@ describe('Registrar la autorización de la obra social', () => {
         expect.anything(),
       ),
     )
+  })
+})
+
+const CON_DEMANDA = {
+  ...PENDIENTE,
+  estado_estudio: 'Rechazado',
+  motivo_rechazo: 'No cubre estudios genéticos.',
+  con_demanda: true,
+  demanda_nombre: 'fallo.pdf',
+}
+const REGISTRADA = {
+  estudio_id: 1,
+  estado: 'Autorizado',
+  resultado: 'Autorizado',
+  paciente_avisado: true,
+}
+
+function solicitud(estado: string, extra: Record<string, unknown> = {}) {
+  return {
+    estudio_id: 1,
+    estado_estudio: 'Creado',
+    estado_solicitud: estado,
+    porcentaje: null,
+    motivo_rechazo: null,
+    demandas_presentadas: 0,
+    actualizado: false,
+    ...extra,
+  }
+}
+
+describe('Actualizar el estado de la solicitud', () => {
+  it('consulta a la obra social y muestra que todavía no respondió', async () => {
+    const mock = mockApi({
+      [BANDEJA]: { body: [PENDIENTE] },
+      [ACTUALIZAR]: { body: solicitud('pendiente') },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+    await user.click(screen.getByRole('button', { name: 'Actualizar estado' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Estado en la obra social: Pendiente. Todavía no respondió.',
+    )
+    expect(mock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
+    // reading only: the study stays in the tray and nothing was answered
+    expect(screen.getByRole('button', { name: /Lucía Fernández/ })).toBeInTheDocument()
+  })
+
+  it.each([
+    [
+      'demanda_en_curso',
+      { demandas_presentadas: 2, motivo_rechazo: 'No cubre.' },
+      ['Estado en la obra social: Demanda en curso.', '2 presentadas'],
+    ],
+    ['demanda_en_curso', { demandas_presentadas: 1 }, ['1 presentada)']],
+    [
+      'rechazada',
+      { motivo_rechazo: 'Falta la orden médica' },
+      ['Estado en la obra social: Rechazada.', 'Motivo: Falta la orden médica'],
+    ],
+    ['autorizada', { porcentaje: 72 }, ['Estado en la obra social: Autorizada.', 'Cubre el 72%.']],
+  ])('muestra el estado %s', async (estado, extra, textos) => {
+    mockApi({
+      [BANDEJA]: { body: [PENDIENTE] },
+      [ACTUALIZAR]: { body: solicitud(estado, extra) },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+    await user.click(screen.getByRole('button', { name: 'Actualizar estado' }))
+
+    const aviso = await screen.findByRole('status')
+    for (const texto of textos) expect(aviso).toHaveTextContent(texto)
+  })
+
+  it('si la obra social ya había respondido afuera, muestra la respuesta y saca el estudio de la bandeja', async () => {
+    let pendientes = [PENDIENTE]
+    mockApi({
+      [BANDEJA]: () => ({ body: pendientes }),
+      [ACTUALIZAR]: () => {
+        pendientes = []
+        return {
+          body: solicitud('autorizada', {
+            estado_estudio: 'Autorizado',
+            porcentaje: 72,
+            actualizado: true,
+          }),
+        }
+      },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+    await user.click(screen.getByRole('button', { name: 'Actualizar estado' }))
+
+    const avisos = await screen.findAllByRole('status')
+    const texto = avisos.map((a) => a.textContent).join(' ')
+    expect(texto).toContain('La obra social ya había respondido fuera de GenLab')
+    expect(texto).toContain('Estado en la obra social: Autorizada. Cubre el 72%.')
+    expect(texto).toContain('El estudio 1 pasó a Autorizado.')
+    expect(await screen.findByText('No hay autorizaciones pendientes.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Actualizar estado' })).not.toBeInTheDocument()
+  })
+
+  it('mientras consulta muestra que está cargando y no deja actualizar dos veces ni registrar', async () => {
+    const mock = mockApi({
+      [BANDEJA]: { body: [PENDIENTE] },
+      [ACTUALIZAR]: { body: solicitud('pendiente') },
+    })
+    const original = mock.getMockImplementation()!
+    let soltar: () => void = () => {}
+    const espera = new Promise<void>((resolver) => {
+      soltar = resolver
+    })
+    mock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('actualizar-estado')) await espera
+      return original(input, init)
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+    await user.click(screen.getByRole('button', { name: 'Actualizar estado' }))
+
+    expect(await screen.findByText('Consultando a la obra social…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Actualizar estado' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Actualizar estado' })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    )
+    expect(screen.getByRole('button', { name: 'Registrar la respuesta' })).toBeDisabled()
+
+    soltar()
+    expect(await screen.findByText(/Todavía no respondió/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Actualizar estado' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Registrar la respuesta' })).toBeEnabled()
+  })
+
+  it('si el módulo de obras sociales no está disponible lo dice y deja reintentar', async () => {
+    mockApi({
+      [BANDEJA]: { body: [PENDIENTE] },
+      [ACTUALIZAR]: {
+        status: 503,
+        body: { detalle: "El módulo externo 'obras_sociales' no está disponible." },
+      },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+    await user.click(screen.getByRole('button', { name: 'Actualizar estado' }))
+
+    const error = await screen.findByRole('alert')
+    expect(error).toHaveTextContent('El módulo de obras sociales no está disponible')
+    expect(error).toHaveTextContent('No se cambió nada en el estudio')
+    // nothing technical in the message, and the study is still there to try again
+    expect(error).not.toHaveTextContent('obras_sociales')
+    expect(screen.getByRole('button', { name: 'Actualizar estado' })).toBeEnabled()
+  })
+
+  it('muestra el error que devuelve el servidor, por ejemplo si el estudio no tiene solicitud', async () => {
+    mockApi({
+      [BANDEJA]: { body: [PENDIENTE] },
+      [ACTUALIZAR]: {
+        status: 409,
+        body: { detalle: 'El estudio no tiene una solicitud en el módulo de obras sociales.' },
+      },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+    await user.click(screen.getByRole('button', { name: 'Actualizar estado' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('no tiene una solicitud')
+  })
+})
+
+describe('Porcentaje de cobertura de la demanda', () => {
+  async function abrirLaDemanda(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+  }
+  const CAMPO = 'Porcentaje de cobertura de la demanda (opcional)'
+
+  it('es opcional: sin escribir nada no se envía porcentaje', async () => {
+    const mock = mockApi({ [BANDEJA]: { body: [CON_DEMANDA] }, [RESPONDER]: { body: REGISTRADA } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrirLaDemanda(user)
+    await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Respuesta registrada')
+    expect(sentTo(mock, RESPONDER)).toEqual([{ resultado: 'Autorizado' }])
+  })
+
+  it('lo envía como número y avisa que se guarda lo que responde el módulo, redondeado', async () => {
+    const mock = mockApi({
+      [BANDEJA]: { body: [CON_DEMANDA] },
+      [RESPONDER]: { body: { ...REGISTRADA, porcentaje: 100 } },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrirLaDemanda(user)
+    expect(screen.getByText(/Se guarda el porcentaje que responde el módulo/)).toBeInTheDocument()
+    expect(screen.getByText(/redondeado a un número entero/)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(CAMPO), '100')
+    await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Respuesta registrada: estudio Autorizado (la obra social cubre el 100%).',
+    )
+    expect(sentTo(mock, RESPONDER)).toEqual([{ resultado: 'Autorizado', porcentaje: 100 }])
+  })
+
+  it.each([
+    ['0', 0],
+    ['100', 100],
+    ['72.5', 72.5],
+    ['72,5', 72.5],
+    ['33.33', 33.33],
+    ['  50 ', 50],
+  ])('acepta %s (de 0 a 100, hasta 2 decimales)', async (texto, numero) => {
+    const mock = mockApi({ [BANDEJA]: { body: [CON_DEMANDA] }, [RESPONDER]: { body: REGISTRADA } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrirLaDemanda(user)
+    await user.type(screen.getByLabelText(CAMPO), texto)
+    await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+
+    await screen.findByRole('status')
+    expect(sentTo(mock, RESPONDER)).toEqual([{ resultado: 'Autorizado', porcentaje: numero }])
+  })
+
+  it.each([
+    ['101', 'no puede superar el 100'],
+    ['100,01', 'no puede superar el 100'],
+    ['-1', 'de 0 a 100, con hasta 2 decimales'],
+    ['12.345', 'de 0 a 100, con hasta 2 decimales'],
+    ['abc', 'de 0 a 100, con hasta 2 decimales'],
+    ['5%', 'de 0 a 100, con hasta 2 decimales'],
+  ])('rechaza %s antes de enviar, con el error en el campo', async (texto, mensaje) => {
+    const mock = mockApi({ [BANDEJA]: { body: [CON_DEMANDA] }, [RESPONDER]: { body: REGISTRADA } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrirLaDemanda(user)
+    await user.type(screen.getByLabelText(CAMPO), texto)
+
+    const campo = screen.getByLabelText(CAMPO)
+    expect(campo).toHaveAttribute('aria-invalid', 'true')
+    expect(document.getElementById(campo.getAttribute('aria-describedby')!)).toHaveTextContent(
+      mensaje,
+    )
+    expect(screen.getByRole('button', { name: 'Registrar la respuesta' })).toBeDisabled()
+    expect(sentTo(mock, RESPONDER)).toEqual([])
+  })
+
+  it('se corrige el valor y se puede enviar', async () => {
+    const mock = mockApi({ [BANDEJA]: { body: [CON_DEMANDA] }, [RESPONDER]: { body: REGISTRADA } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrirLaDemanda(user)
+    await user.type(screen.getByLabelText(CAMPO), '150')
+    expect(screen.getByRole('button', { name: 'Registrar la respuesta' })).toBeDisabled()
+    await user.clear(screen.getByLabelText(CAMPO))
+    await user.type(screen.getByLabelText(CAMPO), '90')
+    await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+
+    await screen.findByRole('status')
+    expect(sentTo(mock, RESPONDER)).toEqual([{ resultado: 'Autorizado', porcentaje: 90 }])
+  })
+
+  it('solo aparece en la demanda, y solo al autorizar', async () => {
+    mockApi({ [BANDEJA]: { body: [PENDIENTE, { ...CON_DEMANDA, estudio_id: 2 }] } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    // an ordinary request has no field
+    await user.click(await screen.findByRole('button', { name: /Estudio 1/ }))
+    expect(screen.queryByLabelText(CAMPO)).not.toBeInTheDocument()
+    // a demanda has it when authorizing, and not when rejecting
+    await user.click(screen.getByRole('button', { name: /Estudio 2/ }))
+    expect(screen.getByLabelText(CAMPO)).toBeInTheDocument()
+    await user.click(screen.getByLabelText('Rechazado'))
+    expect(screen.queryByLabelText(CAMPO)).not.toBeInTheDocument()
+  })
+
+  it('un rechazo de la demanda no manda porcentaje aunque se haya escrito uno', async () => {
+    const mock = mockApi({
+      [BANDEJA]: { body: [CON_DEMANDA] },
+      [RESPONDER]: { body: { ...REGISTRADA, estado: 'Rechazado', resultado: 'Rechazado' } },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrirLaDemanda(user)
+    await user.type(screen.getByLabelText(CAMPO), '80')
+    await user.click(screen.getByLabelText('Rechazado'))
+    await user.type(screen.getByLabelText('Motivo del rechazo'), 'Sigue sin cubrirlo')
+    await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+
+    await screen.findByRole('status')
+    expect(sentTo(mock, RESPONDER)).toEqual([
+      { resultado: 'Rechazado', motivo: 'Sigue sin cubrirlo' },
+    ])
+  })
+})
+
+describe('Motivo del rechazo', () => {
+  async function rechazar(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+    await user.click(screen.getByLabelText('Rechazado'))
+  }
+
+  it('explica el mínimo antes de escribir, sin marcar error', async () => {
+    mockApi({ [BANDEJA]: { body: [PENDIENTE] } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await rechazar(user)
+
+    expect(screen.getByText('Mínimo 3 caracteres (lo pide el módulo).')).toBeInTheDocument()
+    expect(screen.getByLabelText('Motivo del rechazo')).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByRole('button', { name: 'Registrar la respuesta' })).toBeDisabled()
+  })
+
+  it.each(['a', 'ab', '  ab  ', 'a   '])(
+    'con "%s" (menos de 3 caracteres) muestra el error y no envía',
+    async (texto) => {
+      const mock = mockApi({ [BANDEJA]: { body: [PENDIENTE] } })
+      renderApp(PATH)
+      const user = userEvent.setup()
+
+      await rechazar(user)
+      await user.type(screen.getByLabelText('Motivo del rechazo'), texto)
+
+      expect(screen.getByText('El motivo necesita al menos 3 caracteres.')).toBeInTheDocument()
+      expect(screen.getByLabelText('Motivo del rechazo')).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.getByRole('button', { name: 'Registrar la respuesta' })).toBeDisabled()
+      expect(sentTo(mock, RESPONDER)).toEqual([])
+    },
+  )
+
+  it('con 3 caracteres se va el error y se envía el motivo sin espacios de más', async () => {
+    const mock = mockApi({
+      [BANDEJA]: { body: [PENDIENTE] },
+      [RESPONDER]: { body: { ...REGISTRADA, estado: 'Rechazado', resultado: 'Rechazado' } },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await rechazar(user)
+    await user.type(screen.getByLabelText('Motivo del rechazo'), ' ab')
+    expect(screen.getByText('El motivo necesita al menos 3 caracteres.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Motivo del rechazo'), 'c ')
+
+    expect(screen.queryByText('El motivo necesita al menos 3 caracteres.')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+
+    await screen.findByRole('status')
+    expect(sentTo(mock, RESPONDER)).toEqual([{ resultado: 'Rechazado', motivo: 'abc' }])
+  })
+
+  it('al salir del campo vacío marca el error', async () => {
+    mockApi({ [BANDEJA]: { body: [PENDIENTE] } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await rechazar(user)
+    await user.click(screen.getByLabelText('Motivo del rechazo'))
+    await user.tab()
+
+    expect(screen.getByText('El motivo necesita al menos 3 caracteres.')).toBeInTheDocument()
+  })
+})
+
+describe('Registrar la respuesta con el módulo de obras sociales caído', () => {
+  it('lo dice con claridad y el estudio sigue en la bandeja', async () => {
+    mockApi({
+      [BANDEJA]: { body: [PENDIENTE] },
+      [RESPONDER]: { status: 503, body: { detalle: "El módulo externo 'obras_sociales' falló." } },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+    await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+
+    const error = await screen.findByRole('alert')
+    expect(error).toHaveTextContent('El módulo de obras sociales no está disponible')
+    expect(
+      within(screen.getByRole('list')).getByRole('button', { name: /Lucía Fernández/ }),
+    ).toBeInTheDocument()
   })
 })
