@@ -14,6 +14,7 @@ Casos de prueba de los módulos propios: **presupuesto, cobertura por obra socia
 | **Automatizado (base)** `archivo` | Igual, pero contra los repositorios de Supabase con el cliente falso (`FakeSupabase`). |
 | **Manual** | Se prueba a mano, con la aplicación levantada y los datos de `make seed` (ver `Recorrido_demo.md`). Está pendiente de ejecutar: no se registró un resultado. |
 | **Auto + manual** | Hay test del comportamiento, pero conviene verlo también en pantalla. |
+| **Manual (módulo real)** | Se prueba a mano contra el módulo real del otro grupo (secciones 11 y 12). Lo que se puede simular, como el mapeo de cada código de error, tiene además un test automático con httpx simulado, que no necesita red ni clave. |
 
 **Entorno de los casos manuales.** Backend y frontend levantados (`make up`), `DEV_AUTH=false`, datos de `make seed`, `INTEGRACION_MERCADOPAGO=simulador` salvo que el caso diga «real». Roles: paciente (Joel Martínez), administrativo del laboratorio, gerente médico, médico tratante. Los estudios se nombran por paciente y orden, como en el recorrido.
 
@@ -233,25 +234,84 @@ La plataforma recibe **un único pago aprobado** y guarda cuántas cuotas eligi�
 | SE-04 | `--reset` borra solo las filas del seed | T3 | Seed cargado, más datos propios | — | `make seed ARGS=--reset` | Se borran los estudios, pacientes, cupones y cuentas del seed y se vuelven a cargar; el resto (incluida la cuenta de Joel) queda igual; ninguna tabla se vacía | Automatizado (base) `test_seed.py`; manual |
 | SE-05 | Sin laboratorios, el seed avisa | T3 | Tabla de laboratorios vacía | — | `make seed` | Se detiene y dice que falta el bloque «MIGRACIÓN N2» | Automatizado (base) `test_seed.py` |
 
-## 11. Matriz de trazabilidad (requerimiento × caso)
+## 11. Cupones: cliente real (Exoma Care API v2) (M5-RF1 a RF5, M4-RF6, N6)
+
+Con `INTEGRACION_CUPONES=real`, `CUPONES_URL` y `CUPONES_APIKEY` (ver `Recorrido_demo.md`, sección 5). **Se prueban a mano contra el módulo del otro grupo.** El módulo da **un cupón por paciente y por grupo en total, aunque ya lo haya usado**: en cada caso que entrega un cupón a un paciente hay que usar **un paciente nuevo**, y el paciente que ya recibió uno no se puede reutilizar. Si algo del módulo no se puede provocar a mano (el vencimiento a los 30 días, una demora que corte la conexión), solo se prueba con el test automático.
+
+| ID | Nombre | Req. | Precondiciones | Datos | Pasos | Resultado esperado | Estado |
+|---|---|---|---|---|---|---|---|
+| CR-01 | Generar cupones: códigos de 8 caracteres hexadecimales | M5-RF1 | Modo real; gerente médico del grupo | Descuento 20, cantidad 2 | Generar cupones | Dos cupones Vigentes, con un código de 8 caracteres hexadecimales (por ejemplo `a3f9c01b`), distintos entre sí. El PDF dice `Código: <código>` y tiene el QR | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_cupones_real.py` |
+| CR-02 | El código de 8 caracteres se lee del PDF | M4-RF6 | Cupón asignado a un paciente nuevo | PDF del cupón | Como el paciente, adjuntar el PDF al aplicar el cupón | Se lee el código y se aplica; no hace falta que empiece con `CUP-` | Automatizado `test_cupones_real.py`; manual |
+| CR-03 | Los estados del módulo se ven con el vocabulario de la plataforma | M5-RF1 a RF3 | Cupón recién generado | — | Generar; asignarlo al médico; asignarlo al paciente; pagar con él | `disponible`, `medico` y `paciente` se ven Vigente; después del pago, Usado. El módulo muestra `disponible`, `medico`, `paciente` y `usado` | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_cupones_real.py` |
+| CR-04 | Las columnas locales quedan al día | M5-RF2, RF3 | Idem | — | Después de cada paso mirar el médico y el paciente del cupón en la plataforma | El médico y el paciente del cupón coinciden con los del módulo; si el módulo rechaza un paso, la plataforma no lo registra | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_cupones_real.py` |
+| CR-05 | 400: cupón inválido o vencido | M4-RF6 | Un cupón vencido del grupo (a los 30 días), si el grupo puede dar uno | Código del cupón vencido | Asignarlo o canjearlo | 422 `cupon_invalido_o_vencido` («no es válido o está vencido») | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_cupones_real.py` |
+| CR-06 | 403: el grupo ya tiene otro gerente médico | M5-RF1, RF2 | El módulo ya registró a otro usuario como gerente del grupo | Segundo gerente médico | Generar o asignar cupones con el segundo gerente | 409 `gerente_distinto`, con el mensaje de que solo puede el otro gerente; no se guarda ningún cupón | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_cupones_real.py` |
+| CR-07 | 404: cupón que el módulo no conoce o que no es del actor | M5-RF2, RF3 | Cupón asignado al médico A | Código inexistente; código de otro grupo; el médico B entrega el cupón del médico A | Asignar cada uno | 404 `cupon_inexistente`; nada cambia en la plataforma | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_cupones_real.py` |
+| CR-08 | 409: un paciente recibe un solo cupón por grupo | M5-RF3 | Dos cupones del médico; un paciente nuevo | Los dos cupones al mismo paciente | Asignar el primero; asignar el segundo | El primero se asigna. El segundo da 409 `paciente_con_cupon_previo` («se permite uno por paciente, aunque ya lo haya usado»); el segundo cupón sigue con el médico | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_cupones_real.py` |
+| CR-09 | 409: el paciente ya tuvo un cupón aunque lo haya usado | M5-RF3 | El paciente de CR-08 pagó con su cupón (Usado) | Un tercer cupón al mismo paciente | Asignar | Da el mismo 409 `paciente_con_cupon_previo` | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_cupones_real.py` |
+| CR-10 | 409: cupón ya usado | M4-RF6 | Cupón Usado en el módulo | Estudio nuevo con presupuesto | Aplicar el código y pagar | No se registra el pago ni se cambia el estudio; el error es `cupon_ya_usado` (o el cupón se muestra Usado al aplicarlo) | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_cupones_real.py` |
+| CR-11 | Un cupón desconocido | M4-RF6 | — | Código `ffffffff` | Aplicar en «Pagar el estudio» | Se informa que el cupón no existe y se mantiene el importe | Automatizado `test_cupones_real.py`; manual |
+| CR-12 | 401: la clave no es válida | M5-RF1 | `CUPONES_APIKEY` equivocada | — | Generar cupones | 503: el módulo no está disponible; no se guarda nada; **la clave no aparece en pantalla, en la respuesta ni en el log** | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_cupones_real.py` |
+| CR-13 | Módulo caído, sin red o sin configurar | M5-RF5 | `CUPONES_URL` equivocada, sin red, o sin `CUPONES_URL`/`CUPONES_APIKEY` | — | Generar, asignar, aplicar y pagar con cupón | 503 (M10-RF3) en cada operación; no se registra ningún cambio en la plataforma | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_cupones_real.py` |
+| CR-14 | Una escritura que vence por tiempo no se repite | M5-RF2, RF3, M4-RF6 | — | Respuesta que tarda más de 15 s | Asignar o canjear | No se envía dos veces: se consulta el cupón; si el efecto ya está, cuenta como hecho; si no, falla como no disponible | Automatizado `test_cupones_real.py` (no se puede provocar a mano) |
+| CR-15 | Lo que entrega el módulo al generar | M5-RF5 | Módulo que rechaza o no responde | — | Generar | No se muestran cupones nuevos ni se guardan | Automatizado `test_cupones_real.py`; manual |
+| CR-16 | El cliente real no se usa si el modo es simulador | N6 | `INTEGRACION_CUPONES` sin definir | — | Generar y asignar cupones | Funciona con el simulador (`CUP-0001`…); no se llama a ningún módulo externo | Automatizado `test_cupones_real.py`, `test_cupones_generar.py` |
+
+## 12. Obras sociales: cliente real (Grupo 9) (M4-RF3, RF4, RF7, RF8, RF9, N7)
+
+Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_APIKEY`, y con el bloque «MIGRACIÓN obras sociales (cliente real)» de `supabase/schema.sql` ejecutado. **Se prueban a mano contra el módulo del otro grupo.** Cada paciente y estudio de prueba deja una solicitud en el módulo: conviene usar estudios nuevos.
+
+| ID | Nombre | Req. | Precondiciones | Datos | Pasos | Resultado esperado | Estado |
+|---|---|---|---|---|---|---|---|
+| OR-01 | Lista de obras sociales del módulo | M4-RF3 | Modo real; paciente con un estudio con presupuesto | — | Abrir «Elegir la cobertura por obra social» | Se listan todas las obras sociales del módulo (todas las páginas), con su porcentaje; cada una se identifica por su id | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-02 | Buscar una obra social | M4-RF3 | Idem | Texto del nombre, de la sigla o del código RNOS | Pedir `GET /presupuesto_pago/obras-sociales?buscar=<texto>` | Solo las que coinciden; con más de 100 caracteres, 422 | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-03 | Elegir la obra social por su id | M4-RF3 | Idem | Una obra social de la lista | Elegirla y dejar el estudio a la espera | El estudio sigue Creado; en el módulo aparece la solicitud `pendiente`, con el nombre del paciente, la fecha de hoy (AAAA-MM-DD) y la referencia `genlab-estudio-<n>`. La plataforma guarda el id de la obra social y de la solicitud | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-04 | Elegir por nombre (compatibilidad) | M4-RF3 | Idem | `{"obra_social": "OSDE"}` | `POST .../cobertura` | Funciona igual; si se manda el id y el nombre, vale el id; si se manda un id que el módulo no lista, no se usa el nombre | Automatizado `test_obras_sociales_real.py`; manual |
+| OR-05 | Obra social inexistente | M4-RF4 | Idem | Un id que no existe | Elegirla | 409 `obra_social_no_listada` (o 404 `obra_social_inexistente` si el módulo la rechaza al dar de alta); no se guarda la cobertura | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-06 | Autorizar: el porcentaje es el del módulo | M4-RF7, RF9 | Solicitud pendiente | — | Como administrativo, autorizar | El estudio pasa a Autorizado y se asienta la operación; el módulo muestra `autorizada`; **el porcentaje guardado es el que respondió el módulo**, no el de la lista | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-07 | Rechazar con motivo de 3 caracteres (borde) | M4-RF7 | Solicitud pendiente | Motivo «abc» | Rechazar | El estudio pasa a Rechazado; el módulo muestra `rechazada` con ese motivo | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-08 | Rechazar con motivo de 2 caracteres (borde) | M4-RF7 | Solicitud pendiente | Motivo «ab» | Rechazar | 422 antes de llamar al módulo; el estudio y la solicitud no cambian | Automatizado `test_obras_sociales_real.py`; manual |
+| OR-09 | Rechazar con motivo largo (borde) | M4-RF7 | Solicitud pendiente | 500 y 501 caracteres | Rechazar | 500: se acepta; 501: 422 | Manual |
+| OR-10 | Resolver dos veces | M4-RF7 | Solicitud ya autorizada en el módulo | — | Autorizar o rechazar desde la plataforma | 409 `solicitud_ya_resuelta` con «Actualizá el estado»; el estudio no cambia | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-11 | Actualizar el estado: la obra social ya respondió afuera | M4-RF7 | Solicitud resuelta llamando a la dirección del módulo a mano | — | Como administrativo, `POST .../estudios/{id}/autorizacion/actualizar-estado` | El estudio sigue al módulo (Autorizado con su porcentaje y su asiento, o Rechazado con el motivo del módulo); responde `actualizado: true` | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-12 | Actualizar el estado sin novedades | M4-RF7 | Solicitud pendiente | — | Actualizar el estado | `estado_solicitud: pendiente`, `actualizado: false`; no se escribe nada en el módulo | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-13 | Actualizar un estudio sin solicitud, o ajeno al rol | M4-RF7 | Estudio sin cobertura; sesión de paciente | — | Actualizar el estado | 409 `sin_solicitud`; 403 para el paciente; 404 para un estudio que no existe | Automatizado `test_obras_sociales_real.py`; manual |
+| OR-14 | Presentar una demanda (PDF) | M4-RF8 | Estudio Rechazado (OR-07) | PDF de menos de 5 MB | Como paciente, adjuntar la demanda | El módulo muestra `demanda_en_curso` y `demandas_presentadas = 1`; la plataforma guarda la demanda y avisa al administrativo | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-15 | Demanda sin resolver: la segunda se rechaza | M4-RF8 | Demanda en curso | Otro PDF | Adjuntar | 409 `demanda_en_curso`; no se guarda nada | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-16 | Demanda sobre una solicitud que no está rechazada | M4-RF8 | Estudio con la solicitud pendiente o autorizada | PDF | Adjuntar | 409 (la plataforma, o el módulo con `demanda_no_admitida`) | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-17 | Tamaño de la demanda (bordes) | M4-RF8 | Estudio Rechazado | PDF de 5 MB; PDF de 5 MB + 1 byte; archivo vacío | Adjuntar cada uno | 5 MB: se acepta; más de 5 MB: 413 (`demanda_demasiado_grande` si lo dice el módulo); vacío: 422 | Automatizado `test_demanda.py` (vacío y mayor al tope); manual (5 MB justos) |
+| OR-18 | La demanda no es un PDF | M4-RF8 | Estudio Rechazado | Un archivo de texto con el nombre `.pdf` | Adjuntar | 422 `archivo_no_pdf`, sin llamar al módulo | Automatizado `test_demanda.py`; manual |
+| OR-19 | Autorizar la demanda con su propio porcentaje | M4-RF8, RF9 | Demanda en curso | `{"resultado": "Autorizado", "porcentaje": 100}` | `POST .../estudios/{id}/autorizacion` | El módulo muestra `autorizada` con 100; el estudio pasa a Autorizado con 100 (el porcentaje que mandó el administrativo reemplaza al de la obra social) | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-20 | Autorizar la demanda sin porcentaje | M4-RF8 | Demanda en curso | Sin `porcentaje` | Autorizar | El módulo usa el porcentaje de la obra social y la plataforma guarda el que respondió | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-21 | Porcentaje fuera de rango o con muchos decimales (bordes) | M4-RF8 | Demanda en curso | −1; 0; 100; 100,01; 72,5; 72,555 | Autorizar con cada uno | −1, 100,01 y 72,555: 422 sin llamar al módulo; 0, 100 y 72,5: se aceptan (72,5 se guarda **redondeado a 73**, porque la columna es entera) | Automatizado `test_obras_sociales_real.py` (−1, 100,01, 50,123); manual (los demás) |
+| OR-22 | Rechazar la demanda y volver a presentar otra | M4-RF8 | Demanda en curso | Motivo de 3 o más caracteres; otro PDF | Rechazar la demanda; adjuntar otra | El estudio sigue Rechazado con el nuevo motivo; se puede adjuntar otra demanda y el módulo cuenta 2 | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-23 | Las direcciones y la clave no se muestran | M4-RF3, RF7 | Modo real, con el log en nivel INFO | — | Recorrer OR-03 a OR-22 mirando las respuestas y el log | Ninguna respuesta de la plataforma trae las direcciones de resolución ni sus tokens; en el log aparece `/simulacion/<token>/…` y nunca un token ni la clave | Automatizado `test_obras_sociales_real.py`; manual |
+| OR-24 | La llamada se arma con nuestra dirección base | M4-RF7 | Módulo que devuelve direcciones con otro host | — | Autorizar | La llamada va a `OBRAS_SOCIALES_URL` + `/simulacion/<token>/autorizar`, nunca al host de la respuesta | Automatizado `test_obras_sociales_real.py` |
+| OR-25 | 401, módulo caído, sin red o sin configurar | M10-RF3 | Clave o URL equivocada; sin red | — | Listar, elegir, autorizar, rechazar, adjuntar la demanda, actualizar el estado | 503 en cada una; la plataforma no guarda nada; la clave no aparece | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-26 | Una escritura que vence por tiempo no se repite | M4-RF7, RF8 | — | Respuesta que tarda más de 15 s | Dar de alta, resolver o adjuntar | No se envía dos veces: se consulta la solicitud; si el efecto ya está, cuenta como hecho; si no, falla como no disponible | Automatizado `test_obras_sociales_real.py` (no se puede provocar a mano) |
+| OR-27 | Una cobertura anterior a la migración | M4-RF7 | Cobertura guardada antes de las columnas nuevas (sin direcciones) | — | Autorizarla | Se responde solo en la plataforma, sin llamar al módulo | Automatizado `test_obras_sociales_real.py` |
+| OR-28 | El modo simulador es el predeterminado | N7 | `INTEGRACION_OBRAS_SOCIALES` sin definir | — | Elegir, autorizar, rechazar y adjuntar una demanda | Funciona con el simulador (Obra social de ejemplo 70 %, OSDE 80 %, Swiss Medical 60 %, Galeno 50 %), sin llamar a ningún módulo externo | Automatizado `test_obras_sociales_real.py`, `test_cobertura.py`, `test_autorizacion.py` |
+| OR-29 | Los datos de ejemplo no tocan los módulos reales | T3 | `INTEGRACION_CUPONES` o `INTEGRACION_OBRAS_SOCIALES` en `real` | — | `make seed` | Se niega a correr, dice cuál módulo es real y por qué (un cupón por paciente y grupo), y no cambia nada; tampoco corre con `--reset` | Automatizado (base) `test_seed.py` |
+
+## 13. Matriz de trazabilidad (requerimiento × caso)
 
 | Requerimiento | Casos |
 |---|---|
 | M4-RF1 Bandeja y presupuesto fijo | PR-01 a PR-12 |
 | M4-RF2 Aviso al emitir | PR-07 |
-| M4-RF3 Elegir cobertura | CO-01, CO-02, CO-04 a CO-07, CO-13, CO-15 |
-| M4-RF4 Obra social no listada | CO-03 |
+| M4-RF3 Elegir cobertura | CO-01, CO-02, CO-04 a CO-07, CO-13, CO-15, OR-01 a OR-04 |
+| M4-RF4 Obra social no listada | CO-03, OR-05 |
 | M4-RF5 Pago particular simulado | PA-01 a PA-11 |
 | M4-RF5 (nuevo) Pago con Mercado Pago | MP-01 a MP-29, CU-25 a CU-27 |
-| M4-RF6 Cupón de descuento | CU-12 a CU-28 |
-| M4-RF7 Respuesta de la obra social | CO-08 a CO-13, CO-21, CO-22 |
-| M4-RF8 Demanda y reautorización | CO-16 a CO-21 |
-| M4-RF9 Autorizado es autorizado y pagado | CO-08, CO-14 |
-| M5-RF1 Generar cupones | CU-01 a CU-05, CU-28 |
-| M5-RF2 Asignar al médico | CU-06 a CU-08 |
-| M5-RF3 Asignar al paciente | CU-09, CU-11 |
+| M4-RF6 Cupón de descuento | CU-12 a CU-28, CR-02, CR-05, CR-10, CR-11, CR-14 |
+| M4-RF7 Respuesta de la obra social | CO-08 a CO-13, CO-21, CO-22, OR-06 a OR-13, OR-23 a OR-27 |
+| M4-RF8 Demanda y reautorización | CO-16 a CO-21, OR-14 a OR-22 |
+| M4-RF9 Autorizado es autorizado y pagado | CO-08, CO-14, OR-06, OR-19 |
+| M5-RF1 Generar cupones | CU-01 a CU-05, CU-28, CR-01, CR-03, CR-06, CR-12 |
+| M5-RF2 Asignar al médico | CU-06 a CU-08, CR-04, CR-06, CR-07 |
+| M5-RF3 Asignar al paciente | CU-09, CU-11, CR-07 a CR-09 |
 | M5-RF4 Sin cupones, se deshabilita | CU-10 |
-| M5-RF5 El módulo rechaza | CU-05 |
+| M5-RF5 El módulo rechaza | CU-05, CR-13, CR-15 |
 | M6-RF1 Mapa de laboratorios | TU-01, TU-02, TU-15, TU-32 |
 | M6-RF2 Regla de los turnos | TU-03 a TU-08 |
 | M6-RF3 Quién puede sacar turno | TU-11, TU-12, RE-11 |
@@ -262,9 +322,12 @@ La plataforma recibe **un único pago aprobado** y guarda cuántas cuotas eligi�
 | M6-RF8 Inasistencias | TU-28 a TU-31 |
 | M6-RF9 Notificación de la muestra | MU-01 a MU-10 |
 | M6-RF10 Remuestreo | RE-01 a RE-16, MU-03, TU-27 |
-| T3 Datos de ejemplo | SE-01 a SE-05 |
+| T3 Datos de ejemplo | SE-01 a SE-05, OR-29 |
+| N6 Cliente real de Cupones (Exoma Care v2) | CR-01 a CR-16 |
+| N7 Cliente real de Obras sociales (Grupo 9) | OR-01 a OR-29 |
+| M10-RF3 Módulo caído | CR-12 a CR-14, OR-25, OR-26 |
 
-## 12. Resumen de cobertura automática
+## 14. Resumen de cobertura automática
 
 | Área | Casos | Automatizados (o con parte automatizada) | Solo manuales |
 |---|---|---|---|
@@ -277,10 +340,12 @@ La plataforma recibe **un único pago aprobado** y guarda cuántas cuotas eligi�
 | Muestra (MU) | 10 | 9 | 1 (MU-04) |
 | Remuestreo (RE) | 16 | 15 | 1 (RE-06) |
 | Datos de ejemplo (SE) | 5 | 5 | 0 |
+| Cupones, cliente real (CR) | 16 | 5 (algunos con una parte manual) | 11 (el mapeo de errores tiene test con httpx simulado) |
+| Obras sociales, cliente real (OR) | 29 | 12 (algunos con una parte manual) | 17 (el mapeo de errores tiene test con httpx simulado) |
 
 Algunos casos tienen una parte automatizada y una parte manual (por ejemplo, un borde que el test no prueba): están marcados en la columna «Estado». Los casos «Manual» están pendientes de ejecutar y hay que registrar su resultado antes del coloquio.
 
-## 13. No implementado (sin casos de prueba)
+## 15. No implementado (sin casos de prueba)
 
 Estas funciones figuran en los requerimientos o en los issues T3 y T5, pero **no existen** en el sistema, así que no se escriben casos para ellas. Cuando se implementen, se agregan.
 
@@ -296,4 +361,4 @@ Estas funciones figuran en los requerimientos o en los issues T3 y T5, pero **no
 | Sacar el estudio de su **lote** al pedir el remuestreo | M6-RF10 | Pendiente de coordinar con el módulo de lotes (el lote todavía no se guarda en la base). |
 | Notificación de la muestra por **bot de Telegram** | M6-RF9 [deseo], P7 | Se usa un endpoint con sesión de administrativo y un simulador. |
 | Bloqueo o pérdida del pago al llegar a 5 inasistencias | M6-RF8, P2 | Por decisión pendiente, solo avisa y no bloquea (eso sí tiene caso: TU-30). |
-| Clientes reales de **Cupones** (MA3) y de **Obras sociales** (MA6) | N6, N7 | Solo existe el simulador. |
+| Cliente real de **Avisos** (MA7): `Idempotency-Key`, 202 en cola y consulta del aviso | N/A | Sigue siendo un simulador: con `INTEGRACION_AVISOS=real` ninguna alta ni aviso funciona. |

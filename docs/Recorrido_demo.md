@@ -26,7 +26,8 @@ Guion de 10 a 15 minutos para el coloquio. Cubre mi parte: **presupuesto**, **co
    | `SEED_ADMIN_EMAIL` | Mail de un **administrativo del laboratorio** real. Ver la nota de abajo. |
 
 3. **Para ingresar a la demostración se necesitan dos cuentas con las que se pueda entrar**: la de Joel (paciente) y la de un administrativo del laboratorio. El ingreso desde un dispositivo nuevo envía un código por mail, y las cuentas `seed.*@example.com` no tienen casilla. Por eso: definir `SEED_ADMIN_EMAIL` con el mail de un administrativo real (el seed lo reutiliza y le atribuye lo que carga) y entrar como Joel con la cuenta que ya tiene. Ingresar antes una vez desde el navegador de la demostración, para que el dispositivo quede como de confianza.
-4. Mercado Pago: elegir el modo (sección 4). Para ensayar, `simulador`.
+4. Módulos externos: la demostración corre con los **simuladores** (cupones, obras sociales y Mercado Pago). Para ensayar, dejar `INTEGRACION_CUPONES`, `INTEGRACION_OBRAS_SOCIALES` e `INTEGRACION_MERCADOPAGO` sin definir o en `simulador` (secciones 4 y 5).
+   `make seed` **se niega a correr** si `INTEGRACION_CUPONES` o `INTEGRACION_OBRAS_SOCIALES` está en `real`, y lo dice: el módulo real de cupones da un cupón por paciente y por grupo en total, así que el seed gastaría cupones reales.
 5. Levantar todo con `make up` y abrir <http://localhost:5173>. **No** usar `DEV_AUTH=true`: con ese modo las pantallas leen datos en memoria y no los del seed.
 
 Al terminar, el seed imprime una tabla (estudio, paciente, estado). Los números de estudio los asigna la base: **buscar cada estudio por paciente y estado**, como en la tabla de abajo.
@@ -40,7 +41,7 @@ El seed deja al menos un estudio en cada uno de los 12 estados del ciclo de vida
 | **Joel Martínez** | 1.º | Creado, **sin presupuesto** (8 genes) | Paso 1: el administrativo emite el presupuesto (USD 590). |
 | | 2.º | Creado, con presupuesto de USD 590 | Pasos 3 y 4: cupón y pago con Mercado Pago en cuotas. |
 | | 3.º | En viaje a Corea | Pasos 7 y 8: remuestreo pedido por el administrativo. |
-| Lucía Fernández | 1.º | Creado, con la cobertura de OSDE (70 %) esperando la respuesta | Paso 2: el administrativo registra la autorización. |
+| Lucía Fernández | 1.º | Creado, con la cobertura de OSDE (80 % en el simulador) esperando la respuesta | Paso 2: el administrativo registra la autorización. |
 | | 2.º | Rechazado (motivo cargado) | Muestra el rechazo y la demanda. |
 | Sofía Ramírez | 1.º | Autorizado | Un estudio Autorizado se considera autorizado y pagado. |
 | | 2.º | Pagado (pago particular) | Registro financiero. |
@@ -74,8 +75,8 @@ Ingresar como administrativo → **Emitir el presupuesto**.
 
 → **Registrar la autorización de la obra social**.
 
-1. Aparece el 1.º estudio de Lucía Fernández con OSDE al 70 %.
-2. Autorizar: el estudio pasa a **Autorizado**, que se considera autorizado y pagado, y se asienta en el registro financiero. (Rechazar exige el motivo.)
+1. Aparece el 1.º estudio de Lucía Fernández con OSDE al 80 %.
+2. Autorizar: el estudio pasa a **Autorizado**, que se considera autorizado y pagado, y se asienta en el registro financiero. La plataforma avisa primero al módulo de obras sociales y guarda el porcentaje que este responde. (Rechazar exige el motivo, de 3 caracteres como mínimo.)
 
 *Se muestra:* M4-RF3, RF7 y RF9, escenarios 12 y 18. Consume ese estudio: para repetirlo, `make seed ARGS=--reset`.
 
@@ -159,9 +160,26 @@ INTEGRACION_MERCADOPAGO=simulador   # o: real
 - El token es un secreto del servidor: va solo en el `.env` propio, nunca se sube al repositorio ni se muestra en pantalla o logs.
 - Con `real` y sin token, el pago responde un error de integración y no cambia nada.
 - Para la demostración, **ensayar siempre con el simulador y dejar el modo real como plan B** (depende de la red y de la cuenta de prueba).
-- Los demás módulos externos (cupones, obras sociales, avisos) quedan en `simulador`: no hay cliente real.
+- Avisos queda siempre en `simulador`: no tiene cliente real. Cupones y obras sociales sí lo tienen, y se activan aparte (sección 5).
 
-## 5. Si algo falla durante la demostración
+## 5. Cupones y obras sociales: simulador o módulo real
+
+Los dos tienen cliente real, pero **la demostración usa los simuladores**. Cada uno se activa con una variable del `.env` del backend (después hay que reiniciar el backend). Las claves son secretos del servidor: van solo en el `.env` propio, no se suben al repositorio y no aparecen en pantalla ni en los logs.
+
+| | Cupones (Exoma Care API v2) | Obras sociales (Grupo 9) |
+|---|---|---|
+| Modo | `INTEGRACION_CUPONES=simulador` (por defecto) o `real` | `INTEGRACION_OBRAS_SOCIALES=simulador` (por defecto) o `real` |
+| Con `real` hace falta | `CUPONES_URL` (la base de la función, hasta `/functions/v1/cupones-api`) y `CUPONES_APIKEY` | `OBRAS_SOCIALES_URL` (hasta `/functions/v1/api`), `OBRAS_SOCIALES_APIKEY` y ejecutar en Supabase el bloque «MIGRACIÓN obras sociales (cliente real)» de `supabase/schema.sql` |
+| Simulador | Códigos `CUP-0001`…, los emite en memoria | Obra social de ejemplo (70 %), OSDE (80 %), Swiss Medical (60 %) y Galeno (50 %); recuerda cada solicitud mientras el backend esté levantado |
+| Módulo real | Códigos de 8 caracteres hexadecimales; **un cupón por paciente y por grupo en total, aunque ya lo haya usado**; un solo gerente médico por grupo; el cupón vence a los 30 días | Obras sociales con su id y su porcentaje; las respuestas se simulan llamando a las direcciones de la solicitud; la demanda es un PDF de hasta 5 MB |
+| Si el módulo falla | Error 503 y no se registra nada | Error 503 y no se registra nada |
+
+- **Con cupones reales, usar un paciente nuevo en cada prueba**: el paciente que ya recibió un cupón no puede recibir otro. Por eso `make seed` no corre con ese módulo en modo real, y los casos `CR-xx` de `Casos_de_prueba_B.md` indican cómo probarlo.
+- Para pasar a real: definir las variables, reiniciar el backend y repetir el paso correspondiente (pasos 2 y 3 para cupones y obras sociales). Para volver, poner `simulador` o borrar la variable.
+- Las direcciones con las que el módulo de obras sociales resuelve cada solicitud son credenciales: la plataforma las guarda y nunca las muestra.
+- En real, el administrativo tiene además la acción de actualizar el estado de una solicitud (`POST /presupuesto_pago/estudios/{id}/autorizacion/actualizar-estado`) por si la obra social respondió afuera de la plataforma; todavía no tiene botón en la pantalla.
+
+## 6. Si algo falla durante la demostración
 
 | Síntoma | Qué hacer |
 |---|---|
@@ -169,10 +187,11 @@ INTEGRACION_MERCADOPAGO=simulador   # o: real
 | Se agotó un estudio de la demostración (ya pagado, ya reservado) | `make seed ARGS=--reset` y recargar. Es seguro: solo toca las filas del seed. |
 | Mercado Pago no devuelve al paciente | **Ya pagué, consultar mi pago**; o pasar a `simulador`. |
 | «El cupón no se puede aplicar» | El cupón ya se usó: tras `--reset`, CUP-0901 vuelve a estar Vigente. |
+| `make seed` dice que un módulo es real | Poner `INTEGRACION_CUPONES` e `INTEGRACION_OBRAS_SOCIALES` en `simulador` (o borrarlas) y volver a correrlo. |
 | No llega el código por mail al ingresar | Usar una cuenta con casilla real (ver 1.3). |
 
-## 6. Qué no se muestra, porque no está implementado
+## 7. Qué no se muestra, porque no está implementado
 
 - **Historia clínica con médicos autorizados** y su **auditoría**: no existen en el sistema, así que el seed no carga nada de eso.
 - **Plan de cuotas con estado por cuota (pagada, vencida, pendiente)**: se decidió con el grupo (issue #88) que las cuotas las maneja Mercado Pago; la plataforma guarda un único pago con la cantidad de cuotas.
-- **Mercado Pago real para cobros que no sean con tarjeta de prueba**, **factura con ARCA**, **clientes reales de Cupones y Obras sociales** (hoy simuladores).
+- **Mercado Pago real para cobros que no sean con tarjeta de prueba**, **factura con ARCA** y **el cliente real de Avisos** (hoy simulador).

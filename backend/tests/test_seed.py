@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.core.enums import EstadoEstudio
+from app.integrations import obras_sociales as modulo_obras_sociales
 from app.modules.presupuesto_pago.estado import can_transition
 from scripts import seed
 from tests.fake_supabase import FakeSupabase
@@ -82,6 +83,13 @@ def db(monkeypatch) -> FakeDb:
         monkeypatch.setattr(target, fake)
     monkeypatch.setenv("SEED_PASSWORD", "una-clave-de-prueba-1")
     return fake
+
+
+@pytest.fixture(autouse=True)
+def simulador_de_obras_sociales():
+    modulo_obras_sociales.reiniciar_simulador()
+    yield
+    modulo_obras_sociales.reiniciar_simulador()
 
 
 def user_id(db, email: str) -> str:
@@ -197,3 +205,112 @@ def test_without_the_extraction_labs_it_stops_and_says_which_block_to_run(db):
 
     assert "MIGRACIÓN N2" in str(stop.value)
     assert [s["id"] for s in db.rows("studies")] == [1]
+
+
+# --- the coverages go through the services, and the real modules are refused -------------------
+
+
+def coberturas(db) -> list[dict]:
+    return db.rows("authorizations")
+
+
+def test_the_coverages_are_created_through_the_obras_sociales_module(db):
+    seed.run()
+
+    filas = coberturas(db)
+    assert len(filas) == 3  # Lucia twice and Sofia once
+    for fila in filas:
+        # the obra social is kept by the id of the module, with the request and its two URLs
+        assert fila["insurance_id"] == "sim-osde"
+        assert fila["external_id"].startswith("OS-")
+        assert "/simulacion/" in fila["authorize_url"] and "/simulacion/" in fila["reject_url"]
+        assert fila.get("registered_by") is not None or fila["status"] == "Pendiente"
+
+
+def test_the_answers_of_the_obra_social_are_the_ones_of_its_module(db):
+    seed.run()
+
+    por_estado = {f["status"]: f for f in coberturas(db)}
+    assert set(por_estado) == {"Pendiente", "Autorizado", "Rechazado"}
+    autorizada, rechazada, pendiente = (
+        por_estado["Autorizado"],
+        por_estado["Rechazado"],
+        por_estado["Pendiente"],
+    )
+    # the percentage is the one the module answered (OSDE in the simulator), and the module agrees
+    assert autorizada["coverage_pct"] == 80
+    solicitud = modulo_obras_sociales.ObrasSocialesSimulador().consultar_estado(
+        autorizada["external_id"]
+    )
+    assert (solicitud.estado, solicitud.porcentaje) == ("autorizada", 80)
+    assert rechazada["rejection_reason"] == "La obra social no cubre el estudio."
+    assert (
+        modulo_obras_sociales.ObrasSocialesSimulador()
+        .consultar_estado(rechazada["external_id"])
+        .estado
+        == "rechazada"
+    )
+    assert (
+        modulo_obras_sociales.ObrasSocialesSimulador()
+        .consultar_estado(pendiente["external_id"])
+        .estado
+        == "pendiente"
+    )
+
+
+def test_the_seed_never_builds_a_real_client_of_the_external_modules(db, monkeypatch):
+    def explota(*args, **kwargs):
+        raise AssertionError("the seed must not use a real client")
+
+    monkeypatch.setattr("app.integrations.cupones.CuponesReal.__init__", explota)
+    monkeypatch.setattr("app.integrations.obras_sociales.ObrasSocialesReal.__init__", explota)
+
+    seed.run()
+
+    assert {s["state"] for s in seed_studies(db)} == {e.value for e in EstadoEstudio}
+
+
+@pytest.mark.parametrize(
+    ("cupones", "obras_sociales", "nombres"),
+    [
+        ("real", "simulador", ["INTEGRACION_CUPONES"]),
+        ("simulador", "real", ["INTEGRACION_OBRAS_SOCIALES"]),
+        ("real", "real", ["INTEGRACION_CUPONES", "INTEGRACION_OBRAS_SOCIALES"]),
+    ],
+)
+def test_with_a_real_module_the_seed_refuses_and_changes_nothing(
+    db, monkeypatch, cupones, obras_sociales, nombres
+):
+    monkeypatch.setattr(
+        "scripts.seed.get_settings",
+        lambda: SimpleNamespace(
+            integracion_cupones=cupones, integracion_obras_sociales=obras_sociales
+        ),
+    )
+    antes = {name: list(db.rows(name)) for name in ("studies", "users", "patients", "coupons")}
+
+    for accion in (seed.run, seed.reset):
+        with pytest.raises(SystemExit) as stop:
+            accion()
+        assert all(nombre in str(stop.value) for nombre in nombres)
+        assert "one coupon per patient" in str(stop.value)
+
+    assert {name: db.rows(name) for name in antes} == antes
+    assert db.auth.admin.created == 0
+
+
+def test_the_secrets_are_not_in_the_refusal(db, monkeypatch):
+    monkeypatch.setattr(
+        "scripts.seed.get_settings",
+        lambda: SimpleNamespace(
+            integracion_cupones="real",
+            integracion_obras_sociales="real",
+            cupones_apikey="clave-del-modulo-de-cupones",
+            obras_sociales_apikey="clave-del-modulo-de-obras-sociales",
+        ),
+    )
+
+    with pytest.raises(SystemExit) as stop:
+        seed.run()
+
+    assert "clave-del-modulo" not in str(stop.value)

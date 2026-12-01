@@ -12,6 +12,14 @@ again with `--reset`. `--reset` only removes the rows the seed created (the stud
 the seed doctor, their patients, the seed coupons and the seed accounts, whose e-mail starts
 with `seed.`). It never truncates a table and never touches the reused patient or anything else.
 
+The two external modules that hold state of their own, the coupons (Exoma Care) and the obras
+sociales (Grupo 9), are always used through their SIMULATORS here, never through the real
+clients. If `INTEGRACION_CUPONES` or `INTEGRACION_OBRAS_SOCIALES` is `real` the seed refuses to
+run (also with `--reset`): the real coupons module gives one coupon per patient and group in
+total, so the seed would use up real coupons, and it would leave requests in the real module of
+the obras sociales. The coverages are created through the services (the patient chooses the obra
+social by its id and the administrative user answers), the same way the screens do.
+
 Environment:
   SEED_PASSWORD     password of the seed accounts (if empty, a random one is printed once)
   SEED_ADMIN_EMAIL  e-mail of an existing administrative user (one that can log in: the login
@@ -35,6 +43,8 @@ from app.core.errors import BusinessRuleError
 from app.core.supabase_tables import table
 from app.database import supabase_admin
 from app.integrations.avisos import AvisosSimulador
+from app.integrations.cupones import CuponesSimulador
+from app.integrations.obras_sociales import ObrasSocialesSimulador
 from app.modules.acceso import repository as users_repository
 from app.modules.acceso import service as access_service
 from app.modules.consulta_medica import repository as patient_repository
@@ -42,12 +52,8 @@ from app.modules.consulta_medica import service as study_service
 from app.modules.cupones.repositorio import Cupon
 from app.modules.cupones.repositorio_supabase import RepositorioCuponesSupabase
 from app.modules.presupuesto_pago.autorizacion import AutorizacionServicio
-from app.modules.presupuesto_pago.paciente import importe_con_descuento
-from app.modules.presupuesto_pago.repositorio import (
-    Cobertura,
-    CuponAplicado,
-    RepositorioEstudios,
-)
+from app.modules.presupuesto_pago.paciente import PacienteServicio, importe_con_descuento
+from app.modules.presupuesto_pago.repositorio import CuponAplicado, RepositorioEstudios
 from app.modules.presupuesto_pago.repositorio_supabase import RepositorioEstudiosSupabase
 from app.modules.presupuesto_pago.servicio import PresupuestoServicio
 from app.modules.turnos import reglas
@@ -64,6 +70,8 @@ GENES = ["GLA", "GBA", "GAA", "IDUA", "IDS", "NPC1", "NPC2", "ARSA"]
 COUPON_FOR_JOEL = ("CUP-0901", 20)
 COUPON_USED = ("CUP-0902", 10)
 SEED_COUPONS = (COUPON_FOR_JOEL[0], COUPON_USED[0])
+# The obra social of the coverages (it exists in the simulator of the module).
+OBRA_SOCIAL = "OSDE"
 # From Listo para retirar on, the states are reached one after the other.
 LOGISTICS_CHAIN = [
     E.LISTO_PARA_RETIRAR,
@@ -88,6 +96,7 @@ class Context:
     service: TurnosServicio
     budgets: PresupuestoServicio
     authorizations: AutorizacionServicio
+    pacientes: PacienteServicio
     coupons: RepositorioCuponesSupabase
     patients: dict[str, dict] = field(default_factory=dict)
 
@@ -220,9 +229,10 @@ def issue_budget(ctx: Context, study_id: int, patient: dict) -> None:
 
 
 def choose_coverage(ctx: Context, study_id: int, patient: dict) -> None:
-    ctx.studies.guardar_cobertura(
-        study_id, Cobertura(obra_social="OSDE", porcentaje=70, elegida_en=ctx.now)
-    )
+    """The patient chooses the obra social by its id: the service asks the module (its simulator)
+    for the request and keeps its id and its URLs, like the screen does."""
+    osde = next(o for o in ctx.pacientes.listar_obras_sociales() if o.nombre == OBRA_SOCIAL)
+    ctx.pacientes.elegir_cobertura(_contact(patient), study_id, obra_social_id=osde.id)
 
 
 def coverage_authorized(ctx: Context, study_id: int, patient: dict) -> None:
@@ -422,6 +432,7 @@ def _contact(patient: dict) -> str:
 
 
 def reset() -> None:
+    exigir_simuladores()
     doctor = users_repository.find_by_email(email_of("medico"))
     if doctor is not None:
         studies = table("studies").select("id").eq("requested_by", doctor["id"]).execute().data
@@ -451,6 +462,9 @@ def build_context(password: str) -> Context:
     estudios = RepositorioEstudiosSupabase()
     turnos = RepositorioTurnosSupabase()
     avisos = AvisosSimulador()
+    # Always the simulators of the external modules (see the top of the file).
+    obras_sociales = ObrasSocialesSimulador()
+    cupones = RepositorioCuponesSupabase()
     now = datetime.now(UTC)
     doctor = ensure_account(email_of("medico"), Rol.MEDICO_TRATANTE, "Ana", "Pérez", password)
     admin = ensure_account(
@@ -476,13 +490,36 @@ def build_context(password: str) -> Context:
             RepositorioRemuestreosSupabase(),
         ),
         budgets=PresupuestoServicio(estudios, avisos),
-        authorizations=AutorizacionServicio(estudios, avisos),
-        coupons=RepositorioCuponesSupabase(),
+        authorizations=AutorizacionServicio(estudios, avisos, obras_sociales),
+        pacientes=PacienteServicio(estudios, obras_sociales, avisos, CuponesSimulador(), cupones),
+        coupons=cupones,
     )
     return ctx
 
 
+def exigir_simuladores() -> None:
+    """Stops if the coupons or the obras sociales module is set to its real client."""
+    settings = get_settings()
+    reales = [
+        nombre
+        for nombre, modo in (
+            ("INTEGRACION_CUPONES", settings.integracion_cupones),
+            ("INTEGRACION_OBRAS_SOCIALES", settings.integracion_obras_sociales),
+        )
+        if modo == "real"
+    ]
+    if reales:
+        sys.exit(
+            f"seed: {' and '.join(reales)} is real. The seed only works with the simulators of "
+            "those two modules: the real coupons module allows one coupon per patient and group "
+            "in total, and the real obras sociales module would keep the requests of the demo "
+            "data. Set them to 'simulador' (or leave them unset) and run it again. "
+            "Nothing was changed."
+        )
+
+
 def run() -> None:
+    exigir_simuladores()
     password_given = os.environ.get("SEED_PASSWORD", "")
     password = password_given or secrets.token_urlsafe(12)
     ctx = build_context(password)
