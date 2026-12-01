@@ -3,8 +3,9 @@ import { useState } from 'react'
 import { Alert } from '../../components/Alert'
 import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
-import { FIELD_CLASS } from '../../components/TextField'
-import { api, json } from '../../lib/api'
+import { FIELD_CLASS, TextField } from '../../components/TextField'
+import { useToast } from '../../components/toast-context'
+import { ApiError, api, errorMessage, json } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
@@ -26,55 +27,178 @@ interface Registrada {
   estado: string
   resultado: string
   paciente_avisado: boolean
+  porcentaje?: number | null
+}
+
+/** What the obras sociales module says about the request of a study. */
+interface EstadoSolicitud {
+  estudio_id: number
+  estado_estudio: string
+  estado_solicitud: 'pendiente' | 'autorizada' | 'rechazada' | 'demanda_en_curso'
+  porcentaje: number | null
+  motivo_rechazo: string | null
+  demandas_presentadas: number
+  // True if the obra social had already answered outside GenLab and the study was updated now.
+  actualizado: boolean
 }
 
 const RAIZ = '/presupuesto_pago'
 const PENDIENTES_KEY = ['autorizaciones', 'pendientes']
+/** The obras sociales module asks for at least this many characters in a rejection motivo. */
+const MOTIVO_MINIMO = 3
+const ESTADOS_DE_LA_SOLICITUD: Record<EstadoSolicitud['estado_solicitud'], string> = {
+  pendiente: 'Pendiente',
+  autorizada: 'Autorizada',
+  rechazada: 'Rechazada',
+  demanda_en_curso: 'Demanda en curso',
+}
+const ACLARACION_DEL_PORCENTAJE =
+  'Es opcional. Si lo dejás vacío, la obra social usa su porcentaje habitual. Se guarda el ' +
+  'porcentaje que responde el módulo de obras sociales, redondeado a un número entero (por ' +
+  'ejemplo, 72,5 se guarda como 73).'
+
+/** The text of an error for the user: the module being down is told in the words of the screen. */
+function mensajeDeError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 503) {
+    return (
+      'El módulo de obras sociales no está disponible en este momento. No se cambió nada en el ' +
+      'estudio: probá de nuevo en unos minutos.'
+    )
+  }
+  return errorMessage(error)
+}
+
+/** Optional number from 0 to 100 with up to 2 decimals (a comma is accepted as the separator). */
+function validarPorcentaje(texto: string): { valor: number | null; error: string | null } {
+  const limpio = texto.trim().replace(',', '.')
+  if (limpio === '') return { valor: null, error: null }
+  if (!/^\d+(\.\d{1,2})?$/.test(limpio)) {
+    return { valor: null, error: 'Ingresá un número de 0 a 100, con hasta 2 decimales.' }
+  }
+  const valor = Number(limpio)
+  if (valor > 100) return { valor: null, error: 'El porcentaje no puede superar el 100.' }
+  return { valor, error: null }
+}
+
+function resumenDelEstado(e: EstadoSolicitud): string {
+  const partes = [`Estado en la obra social: ${ESTADOS_DE_LA_SOLICITUD[e.estado_solicitud]}.`]
+  if (e.estado_solicitud === 'autorizada' && e.porcentaje !== null) {
+    partes.push(`Cubre el ${e.porcentaje}%.`)
+  }
+  if (e.motivo_rechazo && e.estado_solicitud !== 'autorizada') {
+    partes.push(`Motivo: ${e.motivo_rechazo}`)
+  }
+  if (e.estado_solicitud === 'demanda_en_curso') {
+    partes.push(
+      `La obra social todavía no resolvió la demanda (${e.demandas_presentadas} presentada${
+        e.demandas_presentadas === 1 ? '' : 's'
+      }).`,
+    )
+  }
+  if (e.estado_solicitud === 'pendiente') partes.push('Todavía no respondió.')
+  return partes.join(' ')
+}
 
 export default function AutorizacionesPantalla() {
   const queryClient = useQueryClient()
+  const { notify } = useToast()
   const [seleccionado, setSeleccionado] = useState<number | null>(null)
   const [resultado, setResultado] = useState<'Autorizado' | 'Rechazado'>('Autorizado')
   const [motivo, setMotivo] = useState('')
+  const [motivoTocado, setMotivoTocado] = useState(false)
+  const [porcentaje, setPorcentaje] = useState('')
   const [errorDescarga, setErrorDescarga] = useState<string | null>(null)
+  // What the last refresh found, and whether it already moved the study out of the tray.
+  const [estado, setEstado] = useState<EstadoSolicitud | null>(null)
 
   const bandeja = useQuery({
     queryKey: PENDIENTES_KEY,
     queryFn: () => api<Pendiente[]>(`${RAIZ}/autorizaciones-pendientes`),
   })
 
+  const estudio = bandeja.data?.find((p) => p.estudio_id === seleccionado)
+  const conPorcentaje = Boolean(estudio?.con_demanda) && resultado === 'Autorizado'
+  const motivoLimpio = motivo.trim()
+  const errorDelMotivo =
+    resultado === 'Rechazado' && motivoLimpio.length < MOTIVO_MINIMO
+      ? motivoTocado || motivoLimpio.length > 0
+        ? `El motivo necesita al menos ${MOTIVO_MINIMO} caracteres.`
+        : null
+      : null
+  const faltaMotivo = resultado === 'Rechazado' && motivoLimpio.length < MOTIVO_MINIMO
+  const { valor: porcentajeValido, error: errorDelPorcentaje } = conPorcentaje
+    ? validarPorcentaje(porcentaje)
+    : { valor: null, error: null }
+
   const registrar = useMutation({
-    mutationFn: (estudio: number) =>
-      api<Registrada>(`${RAIZ}/estudios/${estudio}/autorizacion`, {
+    mutationFn: (id: number) =>
+      api<Registrada>(`${RAIZ}/estudios/${id}/autorizacion`, {
         method: 'POST',
-        ...json({ resultado, ...(resultado === 'Rechazado' ? { motivo: motivo.trim() } : {}) }),
+        ...json({
+          resultado,
+          ...(resultado === 'Rechazado' ? { motivo: motivoLimpio } : {}),
+          ...(conPorcentaje && porcentajeValido !== null ? { porcentaje: porcentajeValido } : {}),
+        }),
       }),
     onSuccess: () => {
+      limpiarFormulario()
       setSeleccionado(null)
-      setMotivo('')
-      setResultado('Autorizado')
       return queryClient.invalidateQueries({ queryKey: PENDIENTES_KEY })
     },
   })
 
-  const estudio = bandeja.data?.find((p) => p.estudio_id === seleccionado)
-  const faltaMotivo = resultado === 'Rechazado' && motivo.trim() === ''
+  const actualizar = useMutation({
+    mutationFn: (id: number) =>
+      api<EstadoSolicitud>(`${RAIZ}/estudios/${id}/autorizacion/actualizar-estado`, {
+        method: 'POST',
+      }),
+    onSuccess: (datos) => {
+      setEstado(datos)
+      if (datos.actualizado) {
+        // The obra social had answered outside GenLab: the study leaves the tray.
+        notify('La obra social ya había respondido: el estudio se actualizó.')
+        setSeleccionado(null)
+        return queryClient.invalidateQueries({ queryKey: PENDIENTES_KEY })
+      }
+    },
+  })
+
+  function limpiarFormulario() {
+    setMotivo('')
+    setMotivoTocado(false)
+    setPorcentaje('')
+    setResultado('Autorizado')
+  }
+
+  const huboCambioAfuera = actualizar.isSuccess && actualizar.data.actualizado
+  const bloqueado =
+    faltaMotivo || errorDelPorcentaje !== null || actualizar.isPending || registrar.isPending
 
   return (
     <section>
       <PageHeader
         title="Registrar la autorización de la obra social"
-        reference="Escenario 18 · M4-RF7"
+        reference="Escenarios 18 y 19 · M4-RF7, RF8"
       />
 
       <div className="mt-4 space-y-3">
-        {registrar.isError && <Alert kind="error">{registrar.error.message}</Alert>}
+        {registrar.isError && <Alert kind="error">{mensajeDeError(registrar.error)}</Alert>}
+        {actualizar.isError && <Alert kind="error">{mensajeDeError(actualizar.error)}</Alert>}
         {registrar.isSuccess && (
           <Alert kind="success">
-            Respuesta registrada: estudio {registrar.data.resultado}.
+            Respuesta registrada: estudio {registrar.data.resultado}
+            {registrar.data.porcentaje != null &&
+              ` (la obra social cubre el ${registrar.data.porcentaje}%)`}
+            .
             {registrar.data.paciente_avisado
               ? ' El paciente recibió un aviso.'
               : ' No se pudo avisar al paciente.'}
+          </Alert>
+        )}
+        {huboCambioAfuera && estado && (
+          <Alert kind="success">
+            La obra social ya había respondido fuera de GenLab. {resumenDelEstado(estado)} El
+            estudio {estado.estudio_id} pasó a {estado.estado_estudio}.
           </Alert>
         )}
       </div>
@@ -99,6 +223,9 @@ export default function AutorizacionesPantalla() {
                   aria-pressed={seleccionado === p.estudio_id}
                   onClick={() => {
                     registrar.reset()
+                    actualizar.reset()
+                    setEstado(null)
+                    limpiarFormulario()
                     setErrorDescarga(null)
                     setSeleccionado(p.estudio_id)
                   }}
@@ -122,7 +249,11 @@ export default function AutorizacionesPantalla() {
             className="space-y-4 rounded-card border border-hair bg-panel shadow-card p-4 text-sm"
             onSubmit={(event) => {
               event.preventDefault()
-              if (!faltaMotivo) registrar.mutate(estudio.estudio_id)
+              setMotivoTocado(true)
+              if (bloqueado) return
+              actualizar.reset()
+              setEstado(null)
+              registrar.mutate(estudio.estudio_id)
             }}
           >
             <h2 className="font-medium text-ink">Respuesta de la obra social</h2>
@@ -133,6 +264,33 @@ export default function AutorizacionesPantalla() {
               <br />
               Importe del presupuesto: USD {estudio.importe_usd}
             </p>
+
+            <div className="space-y-2 rounded-md bg-panel-2 p-3">
+              <p className="text-muted">
+                Si la obra social ya respondió por otro medio, consultá su módulo antes de registrar
+                la respuesta.
+              </p>
+              <Button
+                variant="secondary"
+                loading={actualizar.isPending}
+                disabled={registrar.isPending}
+                onClick={() => {
+                  registrar.reset()
+                  actualizar.mutate(estudio.estudio_id)
+                }}
+              >
+                Actualizar estado
+              </Button>
+              {actualizar.isPending && (
+                <p role="status" className="text-muted">
+                  Consultando a la obra social…
+                </p>
+              )}
+              {estado && estado.estudio_id === estudio.estudio_id && !estado.actualizado && (
+                <Alert kind="info">{resumenDelEstado(estado)}</Alert>
+              )}
+            </div>
+
             {estudio.con_demanda ? (
               <div className="space-y-1 rounded-md bg-panel-2 p-3">
                 <p>
@@ -178,6 +336,20 @@ export default function AutorizacionesPantalla() {
                 </label>
               ))}
             </fieldset>
+            {conPorcentaje && (
+              <div>
+                <TextField
+                  label="Porcentaje de cobertura de la demanda (opcional)"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="Por ejemplo, 100"
+                  value={porcentaje}
+                  error={errorDelPorcentaje ?? undefined}
+                  onChange={(e) => setPorcentaje(e.target.value)}
+                />
+                <p className="mt-1 text-sm text-muted">{ACLARACION_DEL_PORCENTAJE}</p>
+              </div>
+            )}
             {resultado === 'Rechazado' && (
               <div>
                 <label htmlFor="motivo" className="block font-medium text-ink">
@@ -187,13 +359,22 @@ export default function AutorizacionesPantalla() {
                   id="motivo"
                   rows={3}
                   maxLength={500}
+                  aria-invalid={errorDelMotivo ? true : undefined}
+                  aria-describedby="motivo-ayuda"
                   className={FIELD_CLASS}
                   value={motivo}
                   onChange={(e) => setMotivo(e.target.value)}
+                  onBlur={() => setMotivoTocado(true)}
                 />
+                <p
+                  id="motivo-ayuda"
+                  className={`mt-1 text-sm ${errorDelMotivo ? 'text-error' : 'text-muted'}`}
+                >
+                  {errorDelMotivo ?? `Mínimo ${MOTIVO_MINIMO} caracteres (lo pide el módulo).`}
+                </p>
               </div>
             )}
-            <Button type="submit" loading={registrar.isPending} disabled={faltaMotivo}>
+            <Button type="submit" loading={registrar.isPending} disabled={bloqueado}>
               Registrar la respuesta
             </Button>
           </form>
