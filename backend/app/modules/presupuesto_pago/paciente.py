@@ -8,7 +8,7 @@ from app.core.enums import EstadoEstudio
 from app.core.errors import BusinessRuleError, InvalidIntegration
 from app.documentos.pdf import MAX_UPLOAD_BYTES, is_pdf
 from app.integrations.avisos import AvisosIntegracion
-from app.integrations.cupones import CuponesIntegracion
+from app.integrations.cupones import CuponesError, CuponesIntegracion
 from app.integrations.obras_sociales import ObrasSocialesIntegracion
 from app.modules.cupones.repositorio import RepositorioCupones
 from app.modules.presupuesto_pago.repositorio import (
@@ -181,8 +181,15 @@ class PacienteServicio:
 
     def informar_uso_del_cupon(self, codigo: str) -> None:
         """M4-RF6: the use is reported to the coupons module. Nothing is recorded if it fails."""
+        conocido = self.repositorio_cupones.obtener(codigo)
         try:
-            self.cupones.marcar_cupon_usado(codigo)
+            self.cupones.marcar_cupon_usado(
+                codigo, None if conocido is None else conocido.paciente_id
+            )
+        except CuponesError as error:
+            raise BusinessRuleError(
+                error.message, status_code=error.status_code, code=error.code
+            ) from None
         except Exception:
             raise InvalidIntegration(INTEGRACION_CUPONES) from None
         self.repositorio_cupones.marcar_usado(codigo)
@@ -285,6 +292,10 @@ class PacienteServicio:
             if conocido is not None:
                 self.cupones.recordar_cupones([conocido.para_el_modulo()])
             return self.cupones.validar_cupon(codigo)
+        except CuponesError as error:
+            raise BusinessRuleError(
+                error.message, status_code=error.status_code, code=error.code
+            ) from None
         except Exception:
             raise InvalidIntegration(INTEGRACION_CUPONES) from None
 

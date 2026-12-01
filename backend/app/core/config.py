@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     apigen_apikey: str = ""
     familiograma_url: str = ""
     familiograma_apikey: str = ""
+    # Cupones (Exoma Care API v2, con INTEGRACION_CUPONES=real). La apikey es un secreto del servidor.
+    cupones_url: str = ""
+    cupones_apikey: str = ""
     # Solo desarrollo: acepta X-Dev-Role en lugar del login. Nunca activarlo fuera de la máquina
     # de quien desarrolla (ver app/core/dev_auth.py).
     dev_auth: bool = False
