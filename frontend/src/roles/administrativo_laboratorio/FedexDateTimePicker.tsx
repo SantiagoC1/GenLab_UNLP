@@ -167,7 +167,7 @@ export default function FedexDateTimePicker({
                   className={[
                     'h-10 w-full rounded-lg text-sm transition-colors',
                     isSelected
-                      ? 'bg-brand font-semibold text-white'
+                      ? 'bg-brand-solid font-semibold text-on-brand'
                       : isUnavailable
                         ? 'cursor-not-allowed bg-panel-2 text-muted'
                         : 'hover:bg-brand-soft',

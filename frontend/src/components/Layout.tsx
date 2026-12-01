@@ -5,8 +5,10 @@ import { isMockRole, useMockActor, type MockRole } from '../lib/mockIdentity'
 import { PANTALLAS } from '../roles/pantallas'
 import { useRol } from '../roles/rol-context'
 import { ETIQUETA_ROL } from '../roles/roles'
+import { BrandLogo } from './BrandLogo'
 import { ChatbotPopup } from './ChatbotPopup'
 import { SelectorDeRol } from './RoleSelector'
+import { ThemeToggle } from './ThemeToggle'
 
 type NoticeSummary = {
   total: number
@@ -111,7 +113,7 @@ export function Layout() {
     <div className="min-h-dvh lg:flex">
       <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-hair bg-panel px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden">
         <span className="flex items-center gap-2 text-lg font-semibold text-ink">
-          <img src="/brand/02_icono_light_transparente.svg" alt="" width="28" height="28" />
+          <BrandLogo variant="icon" alt="" width="28" height="28" />
           GenLab
         </span>
         <button
@@ -131,7 +133,7 @@ export function Layout() {
         <div
           aria-hidden="true"
           onClick={() => close(true)}
-          className="fixed inset-0 z-40 animate-fade-in bg-ink/40 lg:hidden"
+          className="fixed inset-0 z-40 animate-fade-in bg-scrim lg:hidden"
         />
       )}
 
@@ -143,7 +145,7 @@ export function Layout() {
         <div className="mb-4 flex items-start justify-between gap-2">
           <div>
             <p className="flex items-center gap-2 text-lg font-semibold text-ink">
-              <img src="/brand/02_icono_light_transparente.svg" alt="" width="28" height="28" />
+              <BrandLogo variant="icon" alt="" width="28" height="28" />
               GenLab
             </p>
             <p className="text-sm text-muted">{ETIQUETA_ROL[rol]}</p>
@@ -175,6 +177,7 @@ export function Layout() {
         </nav>
 
         <div className="mt-auto space-y-3 pt-6">
+          <ThemeToggle />
           <SelectorDeRol />
           {session && (
             <button

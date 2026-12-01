@@ -1,5 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { BrandLogo } from './components/BrandLogo'
 import { Layout } from './components/Layout'
+import { ThemeToggle } from './components/ThemeToggle'
 import { isDevAuth } from './lib/session'
 import { PANTALLAS, initialScreen } from './roles/pantallas'
 import { useRol } from './roles/rol-context'
@@ -24,12 +26,17 @@ export default function App() {
           path={`/${ruta}`}
           element={
             <main className="mx-auto max-w-md p-4 sm:p-8">
-              <img
-                src="/brand/01_horizontal_light_transparente.svg"
-                alt="GenLab, genética y biotecnología"
-                width="200"
-                className="mb-8 h-auto w-48"
-              />
+              <div className="mb-8 flex items-start justify-between gap-4">
+                <BrandLogo
+                  variant="horizontal"
+                  alt="GenLab, genética y biotecnología"
+                  width="200"
+                  className="h-auto w-48"
+                />
+                <div className="w-36 shrink-0">
+                  <ThemeToggle compact />
+                </div>
+              </div>
               <Pantalla />
             </main>
           }
