@@ -9,12 +9,12 @@ from app.modules.cupones.repositorio_memoria import RepositorioCuponesEnMemoria
 
 
 class CuponesRechazados(CuponesSimulador):
-    def obtener_cupones(self, descuento: int, cantidad: int) -> list[dict]:
+    def obtener_cupones(self, descuento: int, cantidad: int, gerente_id=None) -> list[dict]:
         raise CuponesError("No hay cupos disponibles.")
 
 
 class CuponesCaido(CuponesSimulador):
-    def obtener_cupones(self, descuento: int, cantidad: int) -> list[dict]:
+    def obtener_cupones(self, descuento: int, cantidad: int, gerente_id=None) -> list[dict]:
         raise ConnectionError("sin servicio")
 
 

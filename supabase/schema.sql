@@ -761,3 +761,23 @@ select setval(
 
 commit;
 -- FIN DE LA MIGRACIÓN N2
+
+
+-- ============================================================================
+-- MIGRACIÓN obras sociales (cliente real)
+-- ============================================================================
+-- Bloque para copiar y ejecutar a mano en el SQL Editor de Supabase, antes de mergear el PR.
+-- Solo agrega columnas (add column if not exists) y va en una transaccion: o se aplica entero o
+-- no se aplica. Las bases nuevas lo ejecutan como parte de este mismo archivo.
+--
+-- El modulo de obras sociales identifica cada obra social por su id y resuelve cada solicitud
+-- con dos direcciones. El token de cada direccion es la unica credencial de esa llamada: son
+-- secretos. El backend las guarda aca y nunca las devuelve en su API ni las escribe en los logs.
+begin;
+
+alter table public.authorizations add column if not exists insurance_id  text;
+alter table public.authorizations add column if not exists authorize_url text;
+alter table public.authorizations add column if not exists reject_url    text;
+
+commit;
+-- FIN DE LA MIGRACION obras sociales (cliente real)
