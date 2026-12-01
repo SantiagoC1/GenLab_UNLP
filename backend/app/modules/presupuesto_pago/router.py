@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import Response
 
 from app.core.enums import Rol
@@ -28,6 +28,7 @@ from app.modules.presupuesto_pago.schemas import (
     DemandaEnviadaSalida,
     DetalleEstudioSalida,
     ElegirCoberturaEntrada,
+    EstadoSolicitudSalida,
     EstudioDelPacienteSalida,
     EstudioPendienteSalida,
     ObraSocialSalida,
@@ -91,8 +92,9 @@ ServicioMercadoPago = Annotated[MercadoPagoServicio, Depends(obtener_servicio_me
 def obtener_servicio_autorizacion(
     repositorio: Annotated[RepositorioEstudios, Depends(obtener_repositorio)],
     avisos: Annotated[AvisosIntegracion, Depends(obtener_avisos)],
+    obras_sociales: Annotated[ObrasSocialesIntegracion, Depends(obtener_obras_sociales)],
 ) -> AutorizacionServicio:
-    return AutorizacionServicio(repositorio, avisos)
+    return AutorizacionServicio(repositorio, avisos, obras_sociales)
 
 
 ServicioAutorizacion = Annotated[AutorizacionServicio, Depends(obtener_servicio_autorizacion)]
@@ -138,9 +140,11 @@ def listar_mis_estudios(
 
 
 @router.get("/obras-sociales", dependencies=[Depends(exigir_paciente)])
-def listar_obras_sociales(servicio: ServicioPaciente) -> list[ObraSocialSalida]:
-    """Lista de obras sociales con su porcentaje de cobertura (módulo adicional 6)."""
-    return servicio.listar_obras_sociales()
+def listar_obras_sociales(
+    servicio: ServicioPaciente, buscar: Annotated[str | None, Query(max_length=100)] = None
+) -> list[ObraSocialSalida]:
+    """Lista de obras sociales con su id y su porcentaje de cobertura (módulo adicional 6)."""
+    return servicio.listar_obras_sociales(buscar)
 
 
 @router.post("/mis-estudios/{estudio_id}/cobertura", status_code=201)
@@ -151,7 +155,9 @@ def elegir_cobertura(
     servicio: ServicioPaciente,
 ) -> EstudioDelPacienteSalida:
     """Deja el estudio a la espera de la autorización de la obra social."""
-    return servicio.elegir_cobertura(usuario["email"], estudio_id, datos.obra_social)
+    return servicio.elegir_cobertura(
+        usuario["email"], estudio_id, datos.obra_social, datos.obra_social_id
+    )
 
 
 @router.post("/mis-estudios/{estudio_id}/pago", status_code=201)
@@ -257,7 +263,18 @@ def registrar_autorizacion(
     servicio: ServicioAutorizacion,
 ) -> AutorizacionRegistradaSalida:
     """Registra la respuesta de la obra social (Autorizado o Rechazado con motivo)."""
-    return servicio.registrar_respuesta(estudio_id, datos.resultado, datos.motivo, usuario["id"])
+    return servicio.registrar_respuesta(
+        estudio_id, datos.resultado, datos.motivo, usuario["id"], datos.porcentaje
+    )
+
+
+@router.post("/estudios/{estudio_id}/autorizacion/actualizar-estado")
+def actualizar_estado_de_la_solicitud(
+    estudio_id: int, usuario: UsuarioAdministrativo, servicio: ServicioAutorizacion
+) -> EstadoSolicitudSalida:
+    """Consulta al módulo de obras sociales el estado de la solicitud y, si la obra social ya
+    respondió, lo registra en el estudio."""
+    return servicio.actualizar_estado(estudio_id, usuario["id"])
 
 
 @router.post("/mis-estudios/{estudio_id}/demanda", status_code=201)

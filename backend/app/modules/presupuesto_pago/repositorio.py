@@ -29,6 +29,12 @@ class Cobertura:
     elegida_en: datetime | None = None
     resuelta_en: datetime | None = None
     registrada_por: str | None = None  # id of the user who recorded the answer
+    # What the module of the obras sociales knows: the obra social by its id (not by name) and the
+    # two URLs that resolve the request. The tokens in the URLs are secrets: they are left out of
+    # the representation, and nothing returns them to the user.
+    obra_social_id: str | None = None
+    url_autorizar: str | None = field(default=None, repr=False)
+    url_rechazar: str | None = field(default=None, repr=False)
     # Court decision attached by the patient to ask for the reauthorization (M4-RF8).
     demanda_nombre: str | None = None
     demanda: bytes | None = None

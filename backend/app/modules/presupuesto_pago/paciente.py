@@ -9,7 +9,7 @@ from app.core.errors import BusinessRuleError, InvalidIntegration
 from app.documentos.pdf import MAX_UPLOAD_BYTES, is_pdf
 from app.integrations.avisos import AvisosIntegracion
 from app.integrations.cupones import CuponesError, CuponesIntegracion
-from app.integrations.obras_sociales import ObrasSocialesIntegracion
+from app.integrations.obras_sociales import ObrasSocialesError, ObrasSocialesIntegracion
 from app.modules.cupones.repositorio import RepositorioCupones
 from app.modules.presupuesto_pago.repositorio import (
     PENDIENTE,
@@ -46,6 +46,19 @@ CANAL_AVISO = "email"
 METODO_PAGO_SIMULADO = "simulado"
 
 
+def llamar_obras_sociales(operacion, *args, **kwargs):
+    """Calls the obras sociales module. What it refuses is a domain error with its own message;
+    a module that does not answer is 503 (M10-RF3)."""
+    try:
+        return operacion(*args, **kwargs)
+    except ObrasSocialesError as error:
+        raise BusinessRuleError(
+            error.message, status_code=error.status_code, code=error.code
+        ) from None
+    except Exception:
+        raise InvalidIntegration(INTEGRACION_OBRAS_SOCIALES) from None
+
+
 def avisar(avisos: AvisosIntegracion, destinatario: str, mensaje: str) -> bool:
     """A failing notice never undoes the operation that triggered it."""
     try:
@@ -74,17 +87,20 @@ class PacienteServicio:
     def listar_estudios(self, contacto: str) -> list[EstudioDelPacienteSalida]:
         return [self._salida(e) for e in self.repositorio.listar_de_paciente(contacto)]
 
-    def listar_obras_sociales(self) -> list[ObraSocialSalida]:
-        try:
-            items = self.obras_sociales.listar_obras_sociales()
-        except Exception:
-            raise InvalidIntegration(INTEGRACION_OBRAS_SOCIALES) from None
-        return [ObraSocialSalida(nombre=i["nombre"], cobertura=i["cobertura"]) for i in items]
+    def listar_obras_sociales(self, buscar: str | None = None) -> list[ObraSocialSalida]:
+        items = llamar_obras_sociales(self.obras_sociales.listar_obras_sociales, buscar=buscar)
+        return [
+            ObraSocialSalida(id=o.id, nombre=o.nombre, cobertura=round(o.porcentaje)) for o in items
+        ]
 
     # --- M4-RF3 and M4-RF4: choose the social security coverage -----------------------------
 
     def elegir_cobertura(
-        self, contacto: str, estudio_id: int, obra_social: str
+        self,
+        contacto: str,
+        estudio_id: int,
+        obra_social: str | None = None,
+        obra_social_id: str | None = None,
     ) -> EstudioDelPacienteSalida:
         estudio = self.estudio_del_paciente(contacto, estudio_id)
         self._exigir_presupuesto_sin_resolver(estudio)
@@ -96,7 +112,17 @@ class PacienteServicio:
                 code="cobertura_ya_elegida",
             )
 
-        elegida = next((o for o in self.listar_obras_sociales() if o.nombre == obra_social), None)
+        # The id of the module is what identifies the obra social; the name is only the way
+        # the screens that do not send the id yet still work.
+        lista = llamar_obras_sociales(self.obras_sociales.listar_obras_sociales)
+        elegida = next(
+            (
+                o
+                for o in lista
+                if (o.id == obra_social_id if obra_social_id else o.nombre == obra_social)
+            ),
+            None,
+        )
         if elegida is None:
             raise BusinessRuleError(
                 "Tu obra social no figura en la lista: solo podés pagar de forma particular.",
@@ -104,18 +130,22 @@ class PacienteServicio:
             )
 
         ahora = datetime.now(UTC)
-        try:
-            identificador = self.obras_sociales.dar_de_alta_estudio(
-                f"Estudio {estudio.id} - {estudio.paciente}", ahora.date().isoformat()
-            )
-        except Exception:
-            raise InvalidIntegration(INTEGRACION_OBRAS_SOCIALES) from None
+        solicitud = llamar_obras_sociales(
+            self.obras_sociales.crear_solicitud,
+            elegida.id,
+            estudio.paciente,
+            ahora.date().isoformat(),
+            estudio.id,
+        )
 
         cobertura = Cobertura(
             obra_social=elegida.nombre,
-            porcentaje=elegida.cobertura,
-            identificador_externo=identificador,
+            porcentaje=round(elegida.porcentaje),
+            identificador_externo=solicitud.id,
             elegida_en=ahora,
+            obra_social_id=elegida.id,
+            url_autorizar=solicitud.url_autorizar,
+            url_rechazar=solicitud.url_rechazar,
         )
         # The study stays in Creado until the administrative user records the answer.
         return self._salida(self.repositorio.guardar_cobertura(estudio.id, cobertura))
@@ -262,6 +292,15 @@ class PacienteServicio:
                 code="demanda_ya_enviada",
             )
         self.exigir_pdf(contenido)
+
+        # The module first: if it refuses (not rejected there, one already open, too big) nothing
+        # is stored here. It answers with the same two URLs, which are kept.
+        if cobertura.identificador_externo:
+            solicitud = llamar_obras_sociales(
+                self.obras_sociales.cargar_demanda, cobertura.identificador_externo, contenido
+            )
+            cobertura.url_autorizar = solicitud.url_autorizar or cobertura.url_autorizar
+            cobertura.url_rechazar = solicitud.url_rechazar or cobertura.url_rechazar
 
         cobertura.demanda = contenido
         cobertura.demanda_nombre = (unquote(nombre or "").strip() or "demanda.pdf")[:120]

@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -34,8 +35,8 @@ def test_el_paciente_ve_la_lista_de_obras_sociales_con_su_cobertura(client, ento
     r = client.get("/presupuesto_pago/obras-sociales")
     assert r.status_code == 200
     assert r.json() == [
-        {"nombre": "OSDE", "cobertura": 80},
-        {"nombre": "Swiss Medical", "cobertura": 60},
+        {"id": "os-osde", "nombre": "OSDE", "cobertura": 80},
+        {"id": "os-swiss", "nombre": "Swiss Medical", "cobertura": 60},
     ]
 
 
@@ -61,7 +62,10 @@ def test_elegir_la_cobertura_deja_el_estudio_a_la_espera_de_la_autorizacion(clie
     # does not advance until the administrative user answers
     assert r.json()["estado"] == "Creado"
     assert repositorio.obtener(1).estado == EstadoEstudio.CREADO
-    assert obras.altas[0][0] == "Estudio 1 - Lucía Fernández"
+    # the module is asked by the id of the obra social, with the patient, the date and the study
+    obra_social_id, paciente, fecha, estudio_id = obras.altas[0]
+    assert (obra_social_id, paciente, estudio_id) == ("os-osde", "Lucía Fernández", 1)
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha)
 
 
 def test_una_obra_social_que_no_figura_en_la_lista_solo_deja_el_pago_particular(client, entorno):
