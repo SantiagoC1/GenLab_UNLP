@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { BrandLogo } from './components/BrandLogo'
 import { Layout } from './components/Layout'
@@ -6,6 +7,10 @@ import { isDevAuth } from './lib/session'
 import { PANTALLAS, initialScreen } from './roles/pantallas'
 import { useRol } from './roles/rol-context'
 import AvisosPantalla from './roles/comun/AvisosPantalla'
+
+// Development only: the page that shows every component of the UI kit (/dev/ui). In a build
+// import.meta.env.DEV is false, so this is removed and the page is never shipped.
+const DevUiPage = import.meta.env.DEV ? lazy(() => import('./components/ui/DevUiPage')) : null
 
 function ProtectedRoute() {
   const { session } = useRol()
@@ -42,6 +47,16 @@ export default function App() {
           }
         />
       ))}
+      {DevUiPage && (
+        <Route
+          path="/dev/ui"
+          element={
+            <Suspense fallback={null}>
+              <DevUiPage />
+            </Suspense>
+          }
+        />
+      )}
       <Route element={<ProtectedRoute />}>
         {PANTALLAS.filter((p) => p.rol !== 'publico').map(
           ({ rol: r, ruta, componente: Pantalla }) => (
