@@ -141,6 +141,8 @@ class RepositorioCuponesSupabase(RepositorioCupones):
                 generado_en=datetime.fromisoformat(r["created_at"]),
                 medico=correos.get(r["doctor_id"]),
                 paciente=correos.get(pacientes.get(r["patient_id"])),
+                medico_id=r["doctor_id"],
+                paciente_id=r["patient_id"],
             )
             for r in rows
         ]
@@ -151,6 +153,7 @@ def _medico(row: dict) -> Medico:
         contacto=row["email"],
         nombre=f"{row['first_name']} {row['last_name']}",
         matricula=row["license_number"] or "",
+        id=row["id"],
     )
 
 
@@ -198,6 +201,7 @@ class RepositorioPacientesSupabase(RepositorioPacientes):
                 contacto=correos[r["account_user_id"]],
                 nombre=f"{r['first_name']} {r['last_name']}",
                 medico=contacto_medico,
+                id=r["id"],
             )
             for r in rows
         ]
@@ -219,4 +223,6 @@ class RepositorioPacientesSupabase(RepositorioPacientes):
         medico_id = None if contacto_medico is None else _user_id(contacto_medico)
         elegido = next((r for r in rows if r["registered_by"] == medico_id), rows[0])
         medico = _emails([elegido["registered_by"]]).get(elegido["registered_by"], "")
-        return Paciente(contacto, f"{elegido['first_name']} {elegido['last_name']}", medico)
+        return Paciente(
+            contacto, f"{elegido['first_name']} {elegido['last_name']}", medico, elegido["id"]
+        )

@@ -19,6 +19,7 @@ class Medico:
     contacto: str  # e-mail, which also identifies the account
     nombre: str
     matricula: str
+    id: str = ""  # the user id: it identifies the doctor in the coupons module
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,9 @@ class Paciente:
     contacto: str  # e-mail of the patient's account
     nombre: str
     medico: str  # contact of the treating doctor
+    id: str = (
+        ""  # the id of the patient (not of the account): it identifies it in the coupons module
+    )
 
 
 @dataclass
@@ -36,6 +40,8 @@ class Cupon:
     generado_en: datetime
     medico: str | None = None  # contact (e-mail) of the doctor who holds it
     paciente: str | None = None  # contact (e-mail) of the patient it was given to
+    medico_id: str | None = None  # user id of that doctor
+    paciente_id: str | None = None  # id of that patient
 
     def para_el_modulo(self) -> dict:
         """What the coupons module is told about a coupon the platform holds."""

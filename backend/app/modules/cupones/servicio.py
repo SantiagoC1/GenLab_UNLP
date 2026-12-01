@@ -45,20 +45,13 @@ class CuponesServicio:
 
     # --- M5-RF1 and M5-RF5: generate coupons -------------------------------------------------
 
-    def generar(self, descuento: int, cantidad: int) -> list[CuponSalida]:
+    def generar(
+        self, descuento: int, cantidad: int, gerente_id: str | None = None
+    ) -> list[CuponSalida]:
         # The module may have restarted: it has to know the coupons already stored to number
         # the new ones after them.
         self.cupones.recordar_cupones([c.para_el_modulo() for c in self.repositorio.listar()])
-        try:
-            nuevos = self.cupones.obtener_cupones(descuento, cantidad)
-        except CuponesError as error:
-            raise BusinessRuleError(
-                f"El módulo de cupones rechazó la solicitud: {error}",
-                status_code=502,
-                code="cupones_rechazados",
-            ) from None
-        except Exception:
-            raise InvalidIntegration(INTEGRACION) from None
+        nuevos = self._modulo(self.cupones.obtener_cupones, descuento, cantidad, gerente_id)
 
         ahora = datetime.now(UTC)
         guardados = [
@@ -76,7 +69,9 @@ class CuponesServicio:
     def buscar_medicos(self, texto: str) -> list[MedicoSalida]:
         return [MedicoSalida(**vars(m)) for m in self.medicos.buscar(texto)]
 
-    def asignar_a_medico(self, contacto_medico: str, codigos: list[str]) -> AsignacionSalida:
+    def asignar_a_medico(
+        self, contacto_medico: str, codigos: list[str], gerente_id: str | None = None
+    ) -> AsignacionSalida:
         medico = self.medicos.obtener(contacto_medico)
         if medico is None:
             raise BusinessRuleError("No existe el médico tratante.", status_code=404)
@@ -98,7 +93,16 @@ class CuponesServicio:
                     f"El cupón {cupon.codigo} no está Vigente.", code="cupon_no_vigente"
                 )
 
-        self.repositorio.asignar_a_medico(codigos, medico.contacto)
+        # The module first, coupon by coupon. If one is refused, the ones it already accepted stay
+        # assigned here too, so both sides tell the same.
+        aceptados = []
+        try:
+            for codigo in codigos:
+                self._modulo(self.cupones.asignar_cupon_a_medico, codigo, medico.id, gerente_id)
+                aceptados.append(codigo)
+        finally:
+            if aceptados:
+                self.repositorio.asignar_a_medico(aceptados, medico.contacto)
         return AsignacionSalida(
             medico=MedicoSalida(**vars(medico)),
             codigos=codigos,
@@ -123,7 +127,11 @@ class CuponesServicio:
         return [self.salida(c) for c in self.repositorio.listar_de_paciente(contacto_paciente)]
 
     def asignar_a_paciente(
-        self, contacto_medico: str, contacto_paciente: str, codigo: str
+        self,
+        contacto_medico: str,
+        contacto_paciente: str,
+        codigo: str,
+        medico_id: str | None = None,
     ) -> AsignacionAPacienteSalida:
         disponibles = self.repositorio.listar_de_medico(contacto_medico)
         if not disponibles:
@@ -141,6 +149,7 @@ class CuponesServicio:
                 f"El cupón {cupon.codigo} no está Vigente.", code="cupon_no_vigente"
             )
 
+        self._modulo(self.cupones.asignar_cupon_a_paciente, cupon.codigo, paciente.id, medico_id)
         asignado = self.repositorio.asignar_a_paciente(cupon.codigo, paciente.contacto)
         return AsignacionAPacienteSalida(
             paciente=PacienteSalida(contacto=paciente.contacto, nombre=paciente.nombre),
@@ -160,9 +169,29 @@ class CuponesServicio:
             return False
 
     def _estado_en_el_modulo(self, cupon: Cupon) -> str:
+        self._modulo(self.cupones.recordar_cupones, [cupon.para_el_modulo()])
+        estado = self._modulo(self.cupones.validar_cupon, cupon.codigo)["estado"]
+        if estado == "Inexistente":
+            raise BusinessRuleError(
+                f"El módulo de cupones no conoce el cupón {cupon.codigo}.",
+                status_code=404,
+                code="cupon_inexistente",
+            )
+        return estado
+
+    @staticmethod
+    def _modulo(operacion, *args):
+        """Calls the coupons module. What it refuses is a domain error with its own message;
+        a module that does not answer is 503 (M10-RF3)."""
         try:
-            self.cupones.recordar_cupones([cupon.para_el_modulo()])
-            return self.cupones.validar_cupon(cupon.codigo)["estado"]
+            return operacion(*args)
+        except CuponesError as error:
+            prefijo = "El módulo de cupones rechazó la solicitud: "
+            raise BusinessRuleError(
+                prefijo + error.message if error.code == "cupones_rechazados" else error.message,
+                status_code=error.status_code,
+                code=error.code,
+            ) from None
         except Exception:
             raise InvalidIntegration(INTEGRACION) from None
 

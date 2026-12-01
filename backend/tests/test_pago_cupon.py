@@ -21,7 +21,7 @@ PDF = {"Content-Type": "application/pdf"}
 
 
 class CuponesCaidoAlUsar(CuponesSimulador):
-    def marcar_cupon_usado(self, codigo: str) -> dict:
+    def marcar_cupon_usado(self, codigo: str, paciente_id=None) -> dict:
         raise ConnectionError("sin servicio")
 
 
