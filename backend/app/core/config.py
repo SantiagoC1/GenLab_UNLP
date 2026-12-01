@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # Cupones (Exoma Care API v2, con INTEGRACION_CUPONES=real). La apikey es un secreto del servidor.
     cupones_url: str = ""
     cupones_apikey: str = ""
+    # Obras sociales, Grupo 9 (con INTEGRACION_OBRAS_SOCIALES=real). La apikey es un secreto del servidor.
+    obras_sociales_url: str = ""
+    obras_sociales_apikey: str = ""
     # Solo desarrollo: acepta X-Dev-Role en lugar del login. Nunca activarlo fuera de la máquina
     # de quien desarrolla (ver app/core/dev_auth.py).
     dev_auth: bool = False

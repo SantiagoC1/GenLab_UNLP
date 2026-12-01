@@ -281,7 +281,7 @@ def test_authorizing_answers_with_the_new_state_and_records_the_entry(repo, db):
         LUCIA, 1, "OSDE"
     )
 
-    respuesta = AutorizacionServicio(repo, AvisosEspia()).registrar_respuesta(
+    respuesta = AutorizacionServicio(repo, AvisosEspia(), ObrasSocialesFalsa()).registrar_respuesta(
         1, AUTORIZADO, None, ADMIN_ID
     )
 

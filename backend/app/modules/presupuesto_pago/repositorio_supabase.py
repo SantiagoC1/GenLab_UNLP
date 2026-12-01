@@ -29,7 +29,8 @@ GENE_COLUMNS = "study_id, gene"
 BUDGET_COLUMNS = "study_id, amount_usd, issued_at, applied_coupon_code, applied_coupon_pct"
 AUTHORIZATION_COLUMNS = (
     "id, study_id, insurance_name, coverage_pct, status, rejection_reason, external_id, "
-    "chosen_at, resolved_at, demand_name, demand_at, registered_by"
+    "chosen_at, resolved_at, demand_name, demand_at, registered_by, "
+    "insurance_id, authorize_url, reject_url"
 )
 HISTORY_COLUMNS = "id, study_id, from_state, to_state, changed_at"
 PAYMENT_COLUMNS = (
@@ -75,6 +76,9 @@ def _cobertura(row: dict) -> Cobertura:
         registrada_por=row["registered_by"],
         demanda_nombre=row["demand_name"],
         demanda_en=_when(row["demand_at"]),
+        obra_social_id=row.get("insurance_id"),
+        url_autorizar=row.get("authorize_url"),
+        url_rechazar=row.get("reject_url"),
     )
 
 
@@ -164,6 +168,9 @@ class RepositorioEstudiosSupabase(RepositorioEstudios):
             "resolved_at": _iso(cobertura.resuelta_en),
             "demand_name": cobertura.demanda_nombre,
             "demand_at": _iso(cobertura.demanda_en),
+            "insurance_id": cobertura.obra_social_id,
+            "authorize_url": cobertura.url_autorizar,
+            "reject_url": cobertura.url_rechazar,
         }
         if cobertura.registrada_por is not None:
             fila["registered_by"] = cobertura.registrada_por

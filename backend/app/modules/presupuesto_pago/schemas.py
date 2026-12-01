@@ -29,12 +29,23 @@ class PresupuestoEmitidoSalida(BaseModel):
 
 
 class ObraSocialSalida(BaseModel):
+    # The id of the obras sociales module: what identifies the obra social when choosing it.
+    id: str
     nombre: str
     cobertura: int
 
 
 class ElegirCoberturaEntrada(BaseModel):
-    obra_social: str = Field(min_length=1, max_length=120)
+    """The obra social, by the id of the module (preferred) or by its name."""
+
+    obra_social_id: str | None = Field(default=None, min_length=1, max_length=64)
+    obra_social: str | None = Field(default=None, min_length=1, max_length=120)
+
+    @model_validator(mode="after")
+    def _lleva_la_obra_social(self):
+        if not (self.obra_social_id or self.obra_social):
+            raise ValueError("Indicá la obra social.")
+        return self
 
 
 class CoberturaSalida(BaseModel):
@@ -164,11 +175,15 @@ class DemandaEnviadaSalida(BaseModel):
 class RespuestaObraSocialEntrada(BaseModel):
     resultado: Literal["Autorizado", "Rechazado"]
     motivo: str | None = Field(default=None, max_length=500)
+    # What the obra social covers when it authorizes (a court decision can change it). It is the
+    # percentage the module receives; without it the module uses the one of the obra social.
+    porcentaje: float | None = Field(default=None, ge=0, le=100, multiple_of=0.01)
 
     @model_validator(mode="after")
     def _el_rechazo_lleva_motivo(self):
-        if self.resultado == "Rechazado" and not (self.motivo or "").strip():
-            raise ValueError("El rechazo necesita el motivo.")
+        # The obras sociales module asks for at least 3 characters.
+        if self.resultado == "Rechazado" and len((self.motivo or "").strip()) < 3:
+            raise ValueError("El rechazo necesita el motivo (3 caracteres como mínimo).")
         return self
 
 
@@ -178,3 +193,19 @@ class AutorizacionRegistradaSalida(BaseModel):
     resultado: str
     motivo: str | None
     paciente_avisado: bool
+    # The percentage the obra social covers, as its module answered it (only when authorized).
+    porcentaje: int | None = None
+
+
+class EstadoSolicitudSalida(BaseModel):
+    """What the obras sociales module says about the request of a study."""
+
+    estudio_id: int
+    estado_estudio: EstadoEstudio
+    # pendiente, autorizada, rechazada or demanda_en_curso
+    estado_solicitud: str
+    porcentaje: int | None = None
+    motivo_rechazo: str | None = None
+    demandas_presentadas: int = 0
+    # True if the obra social had already answered and the study was updated now.
+    actualizado: bool = False
