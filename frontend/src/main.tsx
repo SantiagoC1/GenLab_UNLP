@@ -5,9 +5,15 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import { ToastProvider } from './components/ToastProvider'
 import './index.css'
+import { followSystemTheme, syncThemeFromStorage } from './lib/theme'
 import { RolProvider } from './roles/RolProvider'
 
 const queryClient = new QueryClient()
+
+// index.html already applied the saved theme before the first paint: this keeps the state of the
+// app in step with it and follows the operating system while the choice is "Sistema".
+syncThemeFromStorage()
+followSystemTheme()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

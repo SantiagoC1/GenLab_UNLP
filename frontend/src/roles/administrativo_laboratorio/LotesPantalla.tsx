@@ -181,7 +181,7 @@ export default function LotesPantalla() {
                     <a
                       href={`${API_URL}/logistics/batches/${batch.id}/permit`}
                       download
-                      className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-strong"
+                      className="rounded-lg bg-brand-solid px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-hover"
                     >
                       Descargar permiso PDF
                     </a>

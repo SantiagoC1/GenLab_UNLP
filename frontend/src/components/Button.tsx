@@ -10,10 +10,10 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
 // One primary action per screen. Hover styles only apply on devices that can hover (Tailwind v4 default).
 const VARIANTS = {
   primary:
-    'border border-transparent bg-brand text-white hover:bg-brand-strong disabled:hover:bg-brand',
+    'border border-transparent bg-brand-solid text-on-brand hover:bg-brand-hover disabled:hover:bg-brand-solid',
   secondary: 'border border-line bg-panel text-ink hover:bg-panel-2 disabled:hover:bg-panel',
   danger:
-    'border border-transparent bg-error text-white hover:brightness-90 disabled:hover:brightness-100',
+    'border border-transparent bg-error text-on-error hover:brightness-90 disabled:hover:brightness-100',
   ghost: 'border border-transparent text-brand hover:bg-brand-soft disabled:hover:bg-transparent',
 }
 

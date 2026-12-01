@@ -2,14 +2,33 @@
 
 /*
  * Design tokens. Components use these names (bg-brand, text-muted, ...) and never raw colors.
- * Values come from docs/instrucciones_paleta_genlab.md (light theme). `scripts/check-contrast.mjs`
- * reads this file and checks every text/background pair against WCAG AA.
- * Plain hex only, so that script can read the values.
+ * Values below are the light theme (docs/instrucciones_paleta_genlab.md); the dark theme redefines
+ * the same names further down. `scripts/check-contrast.mjs` reads this file and checks every
+ * text/background pair of both themes against WCAG AA. Plain hex only, so that script can read them.
+ *
+ * One color can not serve two jobs in both themes, so a role has its own token:
+ *  - brand: text, links, focus rings (the color ON a surface).
+ *  - brand-solid + on-brand: a filled control and the text on it (the color BEHIND text).
+ *  - error: text and borders; on-error is the text on an error fill (the danger button).
+ *  - paper: a surface that stays white in both themes, for content that carries its own colors
+ *    (the QR, the family tree drawn by the other module).
  */
+/* Hover effects only where a pointer can really hover: not on touch screens that emulate it. */
+@custom-variant hover {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
 @theme {
   /* Brand accent: primary actions, focus, active navigation. Never decoration. */
   --color-brand: #5b34d6;
   --color-brand-strong: #4a27b8;
+  --color-brand-solid: #5b34d6;
+  --color-brand-hover: #4a27b8;
+  --color-on-brand: #ffffff;
   --color-brand-soft: #ece8fb;
   --color-brand-tint: #f5f3fd;
 
@@ -20,6 +39,8 @@
   --color-code: #eaedf6;
   --color-page: #f6f7fb; /* alias of bg */
   --color-surface: #ffffff; /* alias of panel */
+  --color-paper: #ffffff;
+  --color-scrim: rgb(20 18 43 / 0.45);
 
   /* Lines. hair is decorative (cards, dividers); line is the border of controls (3:1 on surfaces). */
   --color-hair: #d5d9e8;
@@ -41,6 +62,7 @@
   --color-error: #b72c2a;
   --color-warn: #8a5d0e;
   --color-info: #0a6674;
+  --color-on-error: #ffffff;
   --color-ok-soft: #e7f3ee;
   --color-error-soft: #fbeceb;
   --color-warn-soft: #f6f0e4;
@@ -75,6 +97,85 @@
   --duration-press: 120ms;
   --duration-popover: 180ms;
   --duration-overlay: 240ms;
+}
+
+/*
+ * Dark theme. The same token names as above, with the values of the GenLab dark palette (the real
+ * values of the brand deck, Presentacion/src/styles/tokens.css). It applies when <html> has
+ * data-theme="dark", which the script of index.html sets before the first paint and
+ * src/lib/theme.ts keeps up to date. `scripts/check-contrast.mjs` checks both themes.
+ *
+ * Where the deck has no value, the token is derived and says so:
+ *  - ink-soft, brand-strong (text), brand-hover, brand-tint, the *-soft and *-line surfaces of the
+ *    status colors: mixes of the deck colors over panel (12% soft, 45% line, as in the light theme).
+ *  - error is lightened from #F0504E to #F56A68 so its text reaches 4.5:1 on its soft background.
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-brand: #9b7bff; /* text, links, focus rings on dark surfaces */
+  --color-brand-strong: #c4b2ff; /* strong text on brand-soft */
+  --color-brand-solid: #6d3df0; /* fill behind on-brand text (primary button, own bubble) */
+  --color-brand-hover: #7a52f4;
+  --color-on-brand: #ffffff;
+  --color-brand-soft: #232043;
+  --color-brand-tint: #1c1d32;
+
+  --color-bg: #0d1015;
+  --color-panel: #151a22;
+  --color-panel-2: #1b2230;
+  --color-code: #080b10;
+  --color-page: #0d1015;
+  --color-surface: #151a22;
+  --color-paper: #ffffff;
+  --color-scrim: rgb(0 0 0 / 0.65);
+
+  --color-hair: #252c38;
+  --color-line-soft: #252c38;
+  --color-line: #6c7582;
+
+  --color-ink: #eaf0f6;
+  --color-ink-soft: #b4bfcc;
+  --color-muted: #8b97a6;
+
+  --color-magenta: #ff5fb7;
+  --color-cyan: #74d7ec;
+  --color-signal: #ff8a4c;
+
+  --color-ok: #34d399;
+  --color-error: #f56a68;
+  --color-warn: #e5b567;
+  --color-info: #74d7ec;
+  --color-on-error: #0d1015;
+  --color-ok-soft: #193030;
+  --color-error-soft: #30242a;
+  --color-warn-soft: #2e2d2a;
+  --color-info-soft: #20313a;
+  --color-danger: #f56a68;
+  --color-danger-soft: #30242a;
+  --color-danger-line: #7a3e42;
+  --color-warning: #e5b567;
+  --color-warning-soft: #2e2d2a;
+  --color-warning-line: #736041;
+  --color-success: #34d399;
+  --color-success-soft: #193030;
+  --color-success-line: #236d58;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
+  --shadow-float: 0 10px 30px rgb(0 0 0 / 0.6);
+
+  --selection-bg: rgb(255 95 183 / 0.35);
+  --selection-text: var(--color-ink);
+}
+
+/* Browser surfaces that take their color from the theme */
+:root {
+  --selection-bg: var(--color-brand-solid);
+  --selection-text: #ffffff;
+}
+:root[data-theme='dark'] {
+  --selection-bg: rgb(255 95 183 / 0.35);
+  --selection-text: var(--color-ink);
 }
 
 @layer base {
@@ -113,8 +214,8 @@
   }
 
   ::selection {
-    background: var(--color-brand);
-    color: #ffffff;
+    background: var(--selection-bg);
+    color: var(--selection-text);
   }
 
   input,
@@ -180,7 +281,7 @@
     }
   }
   dialog::backdrop {
-    background: rgb(20 18 43 / 0.45);
+    background: var(--color-scrim);
     opacity: 0;
     transition:
       opacity var(--duration-popover) ease-out,

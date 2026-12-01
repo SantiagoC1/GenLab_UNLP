@@ -20,7 +20,7 @@ export function Stepper({ steps, current }: Props) {
                 className={`flex size-7 items-center justify-center rounded-full border text-xs font-semibold ${
                   state === 'todo'
                     ? 'border-line bg-panel text-muted'
-                    : 'border-brand bg-brand text-white'
+                    : 'border-brand-solid bg-brand-solid text-on-brand'
                 }`}
               >
                 {state === 'done' ? '✓' : index + 1}

@@ -56,7 +56,7 @@ export function MapaLaboratorios({ laboratorios, seleccionado, onElegir }: Props
               cx={x}
               cy={y}
               r={activo ? 7 : 4}
-              className={activo ? 'fill-brand stroke-white' : 'fill-muted stroke-white'}
+              className={activo ? 'fill-brand stroke-panel' : 'fill-muted stroke-panel'}
               strokeWidth={1}
             />
           </g>
