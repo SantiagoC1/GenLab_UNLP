@@ -1,6 +1,13 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class RouteSampleResponse(BaseModel):
+    sample_id: int
+    study_id: int
+    volume_ml: float
+    taken_at: datetime
 
 
 class RouteStopResponse(BaseModel):
@@ -12,6 +19,9 @@ class RouteStopResponse(BaseModel):
     latitude: float | None = None
     longitude: float | None = None
     picked_up_at: datetime | None = None
+    samples: list[RouteSampleResponse] = Field(
+        default_factory=list
+    )
 
 
 class DailyRouteResponse(BaseModel):

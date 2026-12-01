@@ -538,3 +538,242 @@ revoke all on all tables    in schema public from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
 alter default privileges in schema public revoke all on tables    from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
+
+
+-- ============================================================
+-- M7 - Logística
+-- Asociación de muestras con turnos y recorridos diarios.
+-- ============================================================
+
+-- Permite identificar el turno exacto en el que se tomó
+-- cada muestra, incluso cuando existen remuestreos.
+
+ALTER TABLE public.samples
+ADD COLUMN IF NOT EXISTS appointment_id integer;
+
+-- Garantiza que el turno y la muestra correspondan
+-- al mismo estudio.
+
+CREATE UNIQUE INDEX IF NOT EXISTS appointments_id_study_idx
+ON public.appointments (id, study_id);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'samples_appointment_study_fkey'
+          AND conrelid = 'public.samples'::regclass
+    ) THEN
+        ALTER TABLE public.samples
+        ADD CONSTRAINT samples_appointment_study_fkey
+        FOREIGN KEY (appointment_id, study_id)
+        REFERENCES public.appointments (id, study_id);
+    END IF;
+END
+$$;
+
+CREATE INDEX IF NOT EXISTS samples_appointment_idx
+ON public.samples (appointment_id);
+
+
+-- Muestras asignadas a cada parada de un recorrido.
+
+CREATE TABLE IF NOT EXISTS public.route_stop_samples (
+    route_id integer NOT NULL,
+    lab_id integer NOT NULL,
+    sample_id integer NOT NULL,
+
+    PRIMARY KEY (route_id, lab_id, sample_id),
+
+    CONSTRAINT route_stop_samples_stop_fkey
+        FOREIGN KEY (route_id, lab_id)
+        REFERENCES public.route_stops (route_id, lab_id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT route_stop_samples_sample_fkey
+        FOREIGN KEY (sample_id)
+        REFERENCES public.samples (id),
+
+    CONSTRAINT route_stop_samples_one_stop_per_route
+        UNIQUE (route_id, sample_id)
+);
+
+CREATE INDEX IF NOT EXISTS route_stop_samples_sample_idx
+ON public.route_stop_samples (sample_id);
+
+
+-- Acceso desde el backend de GenLab.
+
+ALTER TABLE public.route_stop_samples
+ENABLE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.route_stop_samples
+TO service_role;
+
+
+-- ============================================================
+-- M7 - Generación atómica de recorridos diarios.
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION public.create_daily_route(
+    p_carrier_id uuid,
+    p_day date,
+    p_province text,
+    p_stops jsonb
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+    v_route_id integer;
+    v_stop jsonb;
+    v_sample jsonb;
+    v_lab_id integer;
+    v_sample_id integer;
+    v_position integer := 0;
+BEGIN
+    -- Validar transportista y provincia.
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.users
+        WHERE id = p_carrier_id
+          AND role = 'transportista'
+          AND province = p_province
+          AND blocked = false
+    ) THEN
+        RAISE EXCEPTION 'Transportista o provincia inválidos';
+    END IF;
+
+    -- No generar recorridos durante fines de semana.
+    IF EXTRACT(ISODOW FROM p_day) IN (6, 7) THEN
+        RAISE EXCEPTION 'No se generan recorridos los fines de semana';
+    END IF;
+
+    -- Validar estructura de las paradas.
+    IF p_stops IS NULL
+       OR jsonb_typeof(p_stops) <> 'array' THEN
+        RAISE EXCEPTION 'Las paradas deben ser un arreglo';
+    END IF;
+
+    -- Crear un único recorrido por transportista y fecha.
+    INSERT INTO public.daily_routes (
+        carrier_id,
+        day,
+        province
+    )
+    VALUES (
+        p_carrier_id,
+        p_day,
+        p_province
+    )
+    ON CONFLICT (carrier_id, day)
+    DO NOTHING
+    RETURNING id INTO v_route_id;
+
+    -- Si ya existe, devolverlo sin modificar su contenido.
+    IF v_route_id IS NULL THEN
+        SELECT id
+        INTO v_route_id
+        FROM public.daily_routes
+        WHERE carrier_id = p_carrier_id
+          AND day = p_day;
+
+        RETURN v_route_id;
+    END IF;
+
+    -- Crear las paradas respetando el orden recibido.
+    FOR v_stop IN
+        SELECT value
+        FROM jsonb_array_elements(p_stops)
+    LOOP
+        v_lab_id := (v_stop ->> 'lab_id')::integer;
+        v_position := v_position + 1;
+
+        -- Verificar que el laboratorio pertenezca a la provincia.
+        IF NOT EXISTS (
+            SELECT 1
+            FROM public.extraction_labs
+            WHERE id = v_lab_id
+              AND province = p_province
+        ) THEN
+            RAISE EXCEPTION
+                'Laboratorio inválido para el recorrido: %',
+                v_lab_id;
+        END IF;
+
+        IF jsonb_typeof(v_stop -> 'sample_ids')
+            IS DISTINCT FROM 'array' THEN
+            RAISE EXCEPTION
+                'Las muestras deben ser un arreglo';
+        END IF;
+
+        IF jsonb_array_length(v_stop -> 'sample_ids') = 0 THEN
+            RAISE EXCEPTION
+                'Una parada debe tener al menos una muestra';
+        END IF;
+
+        INSERT INTO public.route_stops (
+            route_id,
+            lab_id,
+            position
+        )
+        VALUES (
+            v_route_id,
+            v_lab_id,
+            v_position
+        );
+
+        -- Asociar las muestras correspondientes.
+        FOR v_sample IN
+            SELECT value
+            FROM jsonb_array_elements(v_stop -> 'sample_ids')
+        LOOP
+            v_sample_id := (v_sample #>> '{}')::integer;
+
+            -- Validar estado del estudio y laboratorio de extracción.
+            IF NOT EXISTS (
+                SELECT 1
+                FROM public.samples s
+                INNER JOIN public.studies e
+                    ON e.id = s.study_id
+                INNER JOIN public.appointments a
+                    ON a.id = s.appointment_id
+                    AND a.study_id = s.study_id
+                WHERE s.id = v_sample_id
+                  AND e.state = 'ListoParaRetirar'
+                  AND a.status = 'Realizado'
+                  AND a.lab_id = v_lab_id
+            ) THEN
+                RAISE EXCEPTION
+                    'Muestra inválida para la parada: %',
+                    v_sample_id;
+            END IF;
+
+            INSERT INTO public.route_stop_samples (
+                route_id,
+                lab_id,
+                sample_id
+            )
+            VALUES (
+                v_route_id,
+                v_lab_id,
+                v_sample_id
+            );
+        END LOOP;
+    END LOOP;
+
+    RETURN v_route_id;
+END;
+$$;
+
+REVOKE ALL
+ON FUNCTION public.create_daily_route(uuid, date, text, jsonb)
+FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE
+ON FUNCTION public.create_daily_route(uuid, date, text, jsonb)
+TO service_role;

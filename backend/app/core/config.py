@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     integracion_obras_sociales: ModoIntegracion = "simulador"
     integracion_avisos: ModoIntegracion = "simulador"
     integracion_optimizacion_recorrido: ModoIntegracion = "simulador"
+    optimizacion_recorrido_url: str = ""
     integracion_fedex: ModoIntegracion = "simulador"
     integracion_ministerio_salud: ModoIntegracion = "simulador"
     chatbot_integration: ModoIntegracion = "simulador"

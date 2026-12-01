@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 
+type RouteSample = {
+  sample_id: number
+  study_id: number
+  volume_ml: number
+  taken_at: string
+}
+
 type RouteStop = {
   laboratory_id: number
   laboratory: string
@@ -10,6 +17,7 @@ type RouteStop = {
   latitude: number | null
   longitude: number | null
   picked_up_at: string | null
+  samples: RouteSample[]
 }
 
 type DailyRoute = {
@@ -23,7 +31,9 @@ type DailyRoute = {
 function getLocalDate(): string {
   const now = new Date()
 
-  const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+  const localDate = new Date(
+    now.getTime() - now.getTimezoneOffset() * 60000
+  )
 
   return localDate.toISOString().slice(0, 10)
 }
@@ -39,7 +49,9 @@ export default function DailyRoutePage() {
 
     setIsLoading(true)
 
-    api<DailyRoute>(`/logistics/daily-route?date=${encodeURIComponent(selectedDate)}`)
+    api<DailyRoute>(
+      `/logistics/daily-route?date=${encodeURIComponent(selectedDate)}`
+    )
       .then((result) => {
         if (isActive) {
           setDailyRoute(result)
@@ -63,23 +75,35 @@ export default function DailyRoutePage() {
     }
   }, [selectedDate])
 
+  const totalSamples =
+    dailyRoute?.stops.reduce(
+      (total, stop) => total + stop.samples.length,
+      0
+    ) ?? 0
+
   return (
     <section className="space-y-5 p-6">
       <header>
-        <h1 className="text-2xl font-semibold">Orden del día</h1>
+        <h1 className="text-2xl font-semibold">
+          Orden del día
+        </h1>
 
         <p className="text-sm text-gray-500">
-          Consultá los laboratorios asignados para la fecha seleccionada.
+          Consultá los laboratorios y las muestras asignadas
+          para la fecha seleccionada.
         </p>
       </header>
 
       <label className="flex max-w-xs flex-col gap-1 text-sm">
         Fecha
+
         <input
           className="rounded border p-2"
           type="date"
           value={selectedDate}
-          onChange={(event) => setSelectedDate(event.target.value)}
+          onChange={(event) =>
+            setSelectedDate(event.target.value)
+          }
         />
       </label>
 
@@ -92,38 +116,98 @@ export default function DailyRoutePage() {
       ) : (
         <>
           <p>
-            Provincia: {dailyRoute.province} · {dailyRoute.stops.length}{' '}
-            {dailyRoute.stops.length === 1 ? 'parada' : 'paradas'}
-          </p>
-
-          <p className="text-sm text-gray-600">
-            El recorrido tiene un orden establecido. Las paradas no se pueden saltear ni reordenar.
+            Provincia: {dailyRoute.province}
+            {' · '}
+            {dailyRoute.stops.length}{' '}
+            {dailyRoute.stops.length === 1
+              ? 'parada'
+              : 'paradas'}
+            {' · '}
+            {totalSamples}{' '}
+            {totalSamples === 1 ? 'muestra' : 'muestras'}
           </p>
 
           {dailyRoute.stops.length === 0 ? (
-            <p>Este recorrido todavía no tiene paradas asignadas.</p>
+            <p>
+              No hay muestras pendientes de retiro
+              para esta fecha.
+            </p>
           ) : (
-            <ol className="space-y-3">
-              {dailyRoute.stops.map((stop) => (
-                <li key={stop.laboratory_id} className="rounded-lg border p-4">
-                  <strong>
-                    {stop.position}. {stop.laboratory}
-                  </strong>
+            <>
+              <p className="text-sm text-gray-600">
+                El recorrido tiene un orden establecido.
+                Las paradas no se pueden saltear ni reordenar.
+              </p>
 
-                  <p>
-                    {stop.address}, {stop.province}
-                  </p>
-
-                  <p
-                    className={`mt-2 text-sm font-medium ${
-                      stop.picked_up_at ? 'text-green-700' : 'text-amber-700'
-                    }`}
+              <ol className="space-y-3">
+                {dailyRoute.stops.map((stop) => (
+                  <li
+                    key={stop.laboratory_id}
+                    className="rounded-lg border p-4"
                   >
-                    {stop.picked_up_at ? 'Completado' : 'Sin recolectar'}
-                  </p>
-                </li>
-              ))}
-            </ol>
+                    <strong>
+                      {stop.position}. {stop.laboratory}
+                    </strong>
+
+                    <p>
+                      {stop.address}, {stop.province}
+                    </p>
+
+                    <p
+                      className={`mt-2 text-sm font-medium ${
+                        stop.picked_up_at
+                          ? 'text-green-700'
+                          : 'text-amber-700'
+                      }`}
+                    >
+                      {stop.picked_up_at
+                        ? 'Completado'
+                        : 'Sin recolectar'}
+                    </p>
+
+                    <div className="mt-4 border-t pt-3">
+                      <h2 className="text-sm font-semibold">
+                        Muestras asignadas ({stop.samples.length})
+                      </h2>
+
+                      {stop.samples.length === 0 ? (
+                        <p className="mt-2 text-sm text-gray-500">
+                          No hay muestras asignadas.
+                        </p>
+                      ) : (
+                        <ul className="mt-2 space-y-2">
+                          {stop.samples.map((sample) => (
+                            <li
+                              key={sample.sample_id}
+                              className="rounded border p-3 text-sm"
+                            >
+                              <p className="font-medium">
+                                Muestra #{sample.sample_id}
+                              </p>
+
+                              <p>
+                                Estudio #{sample.study_id}
+                              </p>
+
+                              <p>
+                                Volumen: {sample.volume_ml} ml
+                              </p>
+
+                              <p className="text-gray-500">
+                                Extracción:{' '}
+                                {new Date(
+                                  sample.taken_at
+                                ).toLocaleString('es-AR')}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </>
           )}
         </>
       )}
