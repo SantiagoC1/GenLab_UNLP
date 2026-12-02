@@ -75,6 +75,11 @@ export function formatearFechaHora(iso: string): string {
   return `${formatearFecha(iso)}, ${formatearHora(iso)}`
 }
 
+/** Whether the date and time already passed (`ahora` is only for tests). */
+export function yaPaso(iso: string, ahora: number = Date.now()): boolean {
+  return new Date(iso).getTime() < ahora
+}
+
 /** Hoy en Argentina, como AAAA-MM-DD (lo que espera un campo de fecha). */
 export function hoyEnArgentina(): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: ZONA })
