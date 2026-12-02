@@ -49,69 +49,18 @@ describe('api', () => {
     expect(readSession()).not.toBeNull()
   })
 
-  describe('DEV auth bypass', () => {
-    beforeEach(() => vi.stubEnv('VITE_DEV_AUTH', undefined))
-    afterEach(() => {
-      localStorage.clear()
-      vi.unstubAllEnvs()
-    })
+  describe('no role override', () => {
+    afterEach(() => localStorage.clear())
 
-    it('sends the role chosen in the DEV selector when there is no session', async () => {
+    it.each([true, false])('never sends X-Dev-* headers (session: %s)', async (withSession) => {
       localStorage.setItem('genlab.rol-dev', 'gerente_medico')
+      localStorage.setItem('genlab.user-dev', 'otro@example.com')
+      if (withSession) saveSession({ token: 'abc', rol: 'paciente', mustChangePassword: false })
       const mock = mockApi({ 'GET /something': { body: {} } })
       await api('/something')
-      expect(mock.mock.calls[0][1]?.headers).toMatchObject({ 'X-Dev-Role': 'gerente_medico' })
-      expect(mock.mock.calls[0][1]?.headers).not.toHaveProperty('X-Dev-User')
-    })
-
-    it('uses the same default role as the selector and ignores an unknown one', async () => {
-      localStorage.setItem('genlab.rol-dev', 'superusuario')
-      const mock = mockApi({ 'GET /something': { body: {} } })
-      await api('/something')
-      expect(mock.mock.calls[0][1]?.headers).toMatchObject({ 'X-Dev-Role': 'paciente' })
-    })
-
-    it('also sends X-Dev-User when one was chosen', async () => {
-      localStorage.setItem('genlab.rol-dev', 'paciente')
-      localStorage.setItem('genlab.user-dev', 'martin.gomez@example.com')
-      const mock = mockApi({ 'GET /something': { body: {} } })
-      await api('/something')
-      expect(mock.mock.calls[0][1]?.headers).toMatchObject({
-        'X-Dev-Role': 'paciente',
-        'X-Dev-User': 'martin.gomez@example.com',
-      })
-    })
-
-    it('sends nothing when there is a real session', async () => {
-      localStorage.setItem('genlab.rol-dev', 'gerente_medico')
-      saveSession({ token: 'abc', rol: 'paciente', mustChangePassword: false })
-      const mock = mockApi({ 'GET /something': { body: {} } })
-      await api('/something')
-      expect(mock.mock.calls[0][1]?.headers).not.toHaveProperty('X-Dev-Role')
-    })
-
-    it('sends nothing when VITE_DEV_AUTH is false', async () => {
-      vi.stubEnv('VITE_DEV_AUTH', 'false')
-      localStorage.setItem('genlab.rol-dev', 'gerente_medico')
-      const mock = mockApi({ 'GET /something': { body: {} } })
-      await api('/something')
-      expect(mock.mock.calls[0][1]?.headers).not.toHaveProperty('X-Dev-Role')
-    })
-
-    it('still sends the headers when VITE_DEV_AUTH is true', async () => {
-      vi.stubEnv('VITE_DEV_AUTH', 'true')
-      localStorage.setItem('genlab.rol-dev', 'gerente_medico')
-      const mock = mockApi({ 'GET /something': { body: {} } })
-      await api('/something')
-      expect(mock.mock.calls[0][1]?.headers).toMatchObject({ 'X-Dev-Role': 'gerente_medico' })
-    })
-
-    it('sends nothing in a production build', async () => {
-      vi.stubEnv('DEV', false)
-      localStorage.setItem('genlab.rol-dev', 'gerente_medico')
-      const mock = mockApi({ 'GET /something': { body: {} } })
-      await api('/something')
-      expect(mock.mock.calls[0][1]?.headers).not.toHaveProperty('X-Dev-Role')
+      const headers = mock.mock.calls[0][1]?.headers
+      expect(headers).not.toHaveProperty('X-Dev-Role')
+      expect(headers).not.toHaveProperty('X-Dev-User')
     })
   })
 })

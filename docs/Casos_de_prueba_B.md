@@ -16,7 +16,7 @@ Casos de prueba de los módulos propios: **presupuesto, cobertura por obra socia
 | **Auto + manual** | Hay test del comportamiento, pero conviene verlo también en pantalla. |
 | **Manual (módulo real)** | Se prueba a mano contra el módulo real del otro grupo (secciones 11 y 12). Lo que se puede simular, como el mapeo de cada código de error, tiene además un test automático con httpx simulado, que no necesita red ni clave. |
 
-**Entorno de los casos manuales.** Backend y frontend levantados (`make up`), `DEV_AUTH=false`, datos de `make seed`, `INTEGRACION_MERCADOPAGO=simulador` salvo que el caso diga «real». Roles: paciente (Joel Martínez), administrativo del laboratorio, gerente médico, médico tratante. Los estudios se nombran por paciente y orden, como en el recorrido.
+**Entorno de los casos manuales.** Backend y frontend levantados (`make up`), `DEV_AUTH=false`, datos de `make seed`, `INTEGRACION_MERCADOPAGO=simulador` salvo que el caso diga «real». Roles: paciente (Joel Martínez), administrativo del laboratorio, gerente médico, médico tratante; se ingresa con la cuenta de cada rol (no hay selector de rol). Los estudios se nombran por paciente y orden, como en el recorrido.
 
 **Convenciones de los datos.** Presupuesto del estudio de Joel: 8 genes, USD 590. «Hoy» es la fecha del reloj del servidor. Los códigos de error son los campos `code` de la respuesta.
 
