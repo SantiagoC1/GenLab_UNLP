@@ -77,16 +77,11 @@ Comandos útiles:
 
 Antes de la primera ejecución, completá en `.env` lo que necesites. Las claves (por ejemplo las de los modelos de IA del chatbot) nunca se suben al repositorio.
 
-### Modo desarrollo sin login (`DEV_AUTH`)
+### Ingresar con cada rol
 
-Con `DEV_AUTH=true` el backend acepta el encabezado `X-Dev-Role` en lugar del login y carga datos de demostración. El frontend, en `npm run dev`, lo acompaña con el selector «DEV · rol» y manda esos encabezados. `VITE_DEV_AUTH` controla el lado del frontend y **tiene que coincidir con `DEV_AUTH` del backend**:
+La aplicación no tiene ningún selector de rol: cada persona ve solo el menú del rol con el que ingresa. Para recorrerla con otro rol hay que cerrar la sesión e ingresar con la cuenta de ese rol (las cuentas de la demostración las crea `make seed`; ver `docs/Recorrido_demo.md`).
 
-| `DEV_AUTH` (backend) | `VITE_DEV_AUTH` (frontend) | Resultado |
-|---|---|---|
-| `true` | sin definir o `true` | Selector de rol, sin login |
-| `false` | `false` | Login real: sin sesión se redirige a `/ingresar` |
-
-Si el backend tiene `DEV_AUTH=false` y el frontend no, las pantallas protegidas se abren sin sesión y la API responde 401. Un build de producción nunca muestra el selector ni manda `X-Dev-*`.
+El backend conserva `DEV_AUTH` (apagado por defecto): con `DEV_AUTH=true` acepta el encabezado `X-Dev-Role` en lugar del login, para probar la API con una herramienta como curl. **El frontend no lo usa ni manda ese encabezado.** Nunca activarlo fuera de la máquina de quien desarrolla.
 
 ## Estructura del repositorio
 
@@ -162,7 +157,7 @@ Donde la consigna era ambigua, se eligió la opción más simple:
 - **Pantallas del frontend.** La especificación no incluye una lista de pantallas. Se derivaron de los módulos M1 a M11 y de los 41 escenarios, y cada pantalla indica su escenario y sus requerimientos. Si cambia el reparto, se edita `frontend/src/roles/pantallas.ts` y el archivo de la pantalla.
 - **Pantallas públicas.** Registrarse e Ingresar no pertenecen a un rol y viven en `src/roles/publico/`.
 - **Avisos.** Es una sola pantalla (`/avisos`) y aparece en el menú de todos los roles.
-- **Rol de desarrollo.** Hasta que exista el ingreso real (tarea 1.4), el rol sale de un selector visible solo en modo dev y se guarda en `localStorage`.
+- **Rol.** El rol sale de la sesión que abre el ingreso (se guarda en `sessionStorage`, solo en la pestaña). No hay selector de rol.
 - **Tests de humo.** Cada paquete de `modules/` expone `GET /<modulo>/ping` solo para probar que el router está registrado. Se borra cuando el paquete tenga endpoints reales.
 - **Estados.** `EstadoEstudio` usa valores sin espacios (`TurnoSacado`, `EnViajeACorea`). Pompe urgente es un booleano aparte.
 - **Chatbot.** `CHATBOT_AVAILABLE=false` lo apaga. Si fallan los modelos de lenguaje, el chatbot sigue respondiendo con reglas y `/health` no lo refleja.

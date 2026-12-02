@@ -1,18 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { SESSION_EXPIRED_EVENT } from '../lib/api'
-import { DEV_ROLE_KEY, clearSession, readSession, saveSession, type Session } from '../lib/session'
+import { clearSession, readSession, saveSession, type Session } from '../lib/session'
 import { RolContext } from './rol-context'
-import { ROLES, type Rol } from './roles'
-
-const CLAVE = DEV_ROLE_KEY
-
-function rolInicial(): Rol {
-  const guardado = localStorage.getItem(CLAVE)
-  return ROLES.find((r) => r === guardado) ?? 'paciente'
-}
 
 export function RolProvider({ children }: { children: ReactNode }) {
-  const [devRol, setDevRol] = useState<Rol>(rolInicial)
   const [session, setSession] = useState<Session | null>(readSession)
 
   useEffect(() => {
@@ -21,10 +12,6 @@ export function RolProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
   }, [])
 
-  const setRol = (nuevo: Rol) => {
-    localStorage.setItem(CLAVE, nuevo)
-    setDevRol(nuevo)
-  }
   const startSession = (next: Session) => {
     saveSession(next)
     setSession(next)
@@ -34,9 +21,9 @@ export function RolProvider({ children }: { children: ReactNode }) {
     setSession(null)
   }
 
-  const rol = session?.rol ?? devRol
+  const rol = session?.rol ?? 'paciente'
   return (
-    <RolContext.Provider value={{ rol, setRol, session, startSession, endSession }}>
+    <RolContext.Provider value={{ rol, session, startSession, endSession }}>
       {children}
     </RolContext.Provider>
   )

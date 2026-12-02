@@ -29,6 +29,7 @@ Guion de 10 a 15 minutos para el coloquio. Cubre mi parte: **presupuesto**, **co
 4. Módulos externos: la demostración corre con los **simuladores** (cupones, obras sociales y Mercado Pago). Para ensayar, dejar `INTEGRACION_CUPONES`, `INTEGRACION_OBRAS_SOCIALES` e `INTEGRACION_MERCADOPAGO` sin definir o en `simulador` (secciones 4 y 5).
    `make seed` **se niega a correr** si `INTEGRACION_CUPONES` está en `real`, y lo dice: el módulo real de cupones da un cupón por paciente y por grupo en total, así que el seed gastaría cupones reales. Con `INTEGRACION_OBRAS_SOCIALES=real` **sí corre**: busca OSDE por su código RNOS (4-0080-0) con una sola lectura del listado real y guarda las coberturas directamente, sin crear ninguna solicitud en el módulo real (ver la sección 5).
 5. Levantar todo con `make up` y abrir <http://localhost:5173>. **No** usar `DEV_AUTH=true`: con ese modo las pantallas leen datos en memoria y no los del seed.
+   No hay selector de rol: para cambiar de rol hay que cerrar la sesión («Cerrar sesión») e ingresar con la cuenta de ese rol (Joel como paciente, el administrativo, el médico, etc.).
 
 Al terminar, el seed imprime una tabla (estudio, paciente, estado). Los números de estudio los asigna la base: **buscar cada estudio por paciente y estado**, como en la tabla de abajo.
 
