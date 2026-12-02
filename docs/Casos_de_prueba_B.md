@@ -66,6 +66,8 @@ Casos de prueba de los módulos propios: **presupuesto, cobertura por obra socia
 
 ## 4. Pago particular simulado (M4-RF5, RF9)
 
+Solo existe con `INTEGRACION_MERCADOPAGO=simulador`. Con `real` no se ofrece en pantalla y el endpoint responde 409 (PA-12 a PA-14).
+
 | ID | Nombre | Req. | Precondiciones | Datos | Pasos | Resultado esperado | Estado |
 |---|---|---|---|---|---|---|---|
 | PA-01 | Pagar con tarjeta de crédito | M4-RF5 | Estudio Creado con presupuesto, sin cobertura | Método `tarjeta_credito` | Pagar el estudio | Se asienta el pago en el registro financiero; el estudio pasa a Pagado; aviso al paciente | Automatizado `test_pago.py` |
@@ -79,6 +81,9 @@ Casos de prueba de los módulos propios: **presupuesto, cobertura por obra socia
 | PA-09 | El administrativo ve el registro financiero | M4-RF5 | Pagos asentados | — | Pedir el registro financiero como administrativo | Lista de asientos, del más reciente al más antiguo | Automatizado `test_pago.py` |
 | PA-10 | Solo el paciente paga | M4-RF5 | — | Sesión de administrativo | Pagar | 403 | Automatizado `test_pago.py` |
 | PA-11 | El pago y el cambio de estado quedan en la base con su historial | M4-RF5 | Seed (2.º estudio de Sofía) | — | Mirar el estudio y su historial | Pagado, con el asiento y el cambio de estado registrado por quién lo hizo | Automatizado (base) `test_repositorio_estudios_supabase.py`; manual |
+| PA-12 | Con Mercado Pago real no se ofrece el pago simulado | M4-RF5 | `INTEGRACION_MERCADOPAGO=real`; estudio Creado con presupuesto | — | Abrir «Pagar el estudio» | No hay método de pago ni botón «Pagar USD»; se puede aplicar el cupón y hay un enlace a «Pagar con Mercado Pago» | Automatizado `test_pago_simulado.py`, `PagoPantalla.test.tsx`; manual |
+| PA-13 | Con Mercado Pago real el endpoint simulado se rechaza | M4-RF5 | Idem | — | Llamar directamente a `POST /presupuesto_pago/mis-estudios/{id}/pago` como paciente | 409 `pago_simulado_no_disponible` con mensaje amable; sin asiento y el estudio sigue Creado | Automatizado `test_pago_simulado.py`; manual |
+| PA-14 | Con Mercado Pago real un cupón del 100 % cierra el estudio | M4-RF5, RF6 | Idem, cupón del 100 % aplicado | — | Clic en «Confirmar el estudio sin costo» | Importe 0; el estudio pasa a Pagado | Automatizado `test_pago_simulado.py`, `PagoPantalla.test.tsx` |
 
 ## 5. Pago con Mercado Pago (M4-RF5 nuevo) — simulador y ambiente de prueba
 
@@ -305,7 +310,7 @@ Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_AP
 | M4-RF2 Aviso al emitir | PR-07 |
 | M4-RF3 Elegir cobertura | CO-01, CO-02, CO-04 a CO-07, CO-13, CO-15, OR-01 a OR-04 |
 | M4-RF4 Obra social no listada | CO-03, OR-05 |
-| M4-RF5 Pago particular simulado | PA-01 a PA-11 |
+| M4-RF5 Pago particular simulado | PA-01 a PA-14 |
 | M4-RF5 (nuevo) Pago con Mercado Pago | MP-01 a MP-29, CU-25 a CU-27 |
 | M4-RF6 Cupón de descuento | CU-12 a CU-28, CR-02, CR-05, CR-10, CR-11, CR-14 |
 | M4-RF7 Respuesta de la obra social | CO-08 a CO-13, CO-21, CO-22, OR-06 a OR-13, OR-23 a OR-27 |

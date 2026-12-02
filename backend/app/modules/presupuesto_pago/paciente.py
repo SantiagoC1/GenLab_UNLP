@@ -4,6 +4,7 @@ import re
 from datetime import UTC, datetime
 from urllib.parse import unquote
 
+from app.core.config import get_settings
 from app.core.enums import EstadoEstudio
 from app.core.errors import BusinessRuleError, InvalidIntegration
 from app.documentos.pdf import MAX_UPLOAD_BYTES, is_pdf
@@ -38,6 +39,12 @@ VIGENTE = "Vigente"
 DESTINO_ADMINISTRATIVO = "administrativo_laboratorio"
 # The coupon PDFs the platform issues print the code after the label "Código:".
 CODIGO_EN_EL_PDF = re.compile(rb"C.digo:\s*([A-Za-z0-9_-]{3,64})")
+
+
+def pago_simulado_disponible() -> bool:
+    """The simulated payment exists only while Mercado Pago is the simulator. It is decided by the
+    backend configuration (`INTEGRACION_MERCADOPAGO`), never by the client."""
+    return get_settings().integracion_mercadopago != "real"
 
 
 def importe_con_descuento(importe_usd: int, descuento: int) -> int:
@@ -168,6 +175,13 @@ class PacienteServicio:
         self.exigir_pago_posible(estudio)
 
         original, importe, codigo = self.preparar_cobro(estudio)
+        # With the real Mercado Pago nothing is marked as paid without a payment, so the simulated
+        # one is refused. A study the coupon leaves at zero has nothing to charge: it still closes.
+        if importe > 0 and not pago_simulado_disponible():
+            raise BusinessRuleError(
+                "El pago simulado no está disponible. Pagá el estudio con Mercado Pago.",
+                code="pago_simulado_no_disponible",
+            )
 
         informado = False
         if codigo is not None:

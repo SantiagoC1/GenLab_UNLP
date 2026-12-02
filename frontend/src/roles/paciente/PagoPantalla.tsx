@@ -9,7 +9,7 @@ import { api, json, errorMessage } from '../../lib/api'
 import type { Cupon } from '../../lib/cupones'
 import { downloadFile } from '../../lib/download'
 import { formatearArs, formatearUsd } from '../../lib/montos'
-import { MIS_ESTUDIOS_KEY, useMisEstudios } from '../../lib/presupuesto'
+import { MIS_ESTUDIOS_KEY, useMisEstudios, useModoDePago } from '../../lib/presupuesto'
 import { describirMetodo } from '../../lib/mercadopago'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
@@ -39,6 +39,7 @@ const METODOS = [
 export default function PagoPantalla() {
   const queryClient = useQueryClient()
   const estudios = useMisEstudios()
+  const modoDePago = useModoDePago()
   const [estudioId, setEstudioId] = useState<number | null>(null)
   const [metodo, setMetodo] = useState(METODOS[0].valor)
   const [codigo, setCodigo] = useState('')
@@ -100,6 +101,11 @@ export default function PagoPantalla() {
   const aplicado = estudio?.cupon_aplicado ?? null
   const importe = aplicado ? aplicado.importe_con_descuento_usd : estudio?.importe_usd
   const importeArs = aplicado ? aplicado.importe_con_descuento_ars : estudio?.importe_ars
+  // The simulated payment only exists with the simulator of Mercado Pago, except to close a study a
+  // full coupon leaves at zero. Until the backend answers it is not offered.
+  const simuladorActivo = modoDePago.data?.pago_simulado_disponible === true
+  const sinCosto = !simuladorActivo && importe === 0
+  const pagoSimulado = simuladorActivo || sinCosto
   const errorCupon = aplicarCodigo.error ?? aplicarPdf.error ?? quitar.error
 
   function aplicar(codigoCupon: string) {
@@ -224,31 +230,57 @@ export default function PagoPantalla() {
             )}
           </fieldset>
 
-          <form
-            className="space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault()
-              pagar.mutate(estudio.id)
-            }}
-          >
-            <SelectField
-              label="Método de pago"
-              value={metodo}
-              onChange={(e) => setMetodo(e.target.value)}
-            >
-              {METODOS.map((m) => (
-                <option key={m.valor} value={m.valor}>
-                  {m.texto}
-                </option>
-              ))}
-            </SelectField>
-            <p className="text-xs text-muted">
-              El pago es simulado: no se cobra nada, pero queda asentado en el registro financiero.
+          {!pagoSimulado && (
+            <p className="text-sm text-ink">
+              Para pagar el estudio usá{' '}
+              <Link
+                to="/paciente/pagar-con-mercadopago"
+                className="font-medium text-brand underline"
+              >
+                Pagar con Mercado Pago
+              </Link>
+              . Acá podés aplicar tu cupón de descuento antes de pagar.
             </p>
-            <Button type="submit" loading={pagar.isPending}>
-              Pagar {formatearUsd(importe ?? 0)}
-            </Button>
-          </form>
+          )}
+
+          {pagoSimulado && (
+            <form
+              className="space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault()
+                pagar.mutate(estudio.id)
+              }}
+            >
+              {sinCosto ? (
+                <p className="text-sm text-ink">
+                  El cupón cubre todo el importe: no hay nada para cobrar.
+                </p>
+              ) : (
+                <>
+                  <SelectField
+                    label="Método de pago"
+                    value={metodo}
+                    onChange={(e) => setMetodo(e.target.value)}
+                  >
+                    {METODOS.map((m) => (
+                      <option key={m.valor} value={m.valor}>
+                        {m.texto}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <p className="text-xs text-muted">
+                    El pago es simulado: no se cobra nada, pero queda asentado en el registro
+                    financiero.
+                  </p>
+                </>
+              )}
+              <Button type="submit" loading={pagar.isPending}>
+                {sinCosto
+                  ? 'Confirmar el estudio sin costo'
+                  : `Pagar ${formatearUsd(importe ?? 0)}`}
+              </Button>
+            </form>
+          )}
         </div>
       )}
 

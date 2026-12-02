@@ -14,7 +14,7 @@ from app.modules.cupones.repositorio import obtener_repositorio as obtener_repos
 from app.modules.presupuesto_pago.autorizacion import AutorizacionServicio
 from app.modules.presupuesto_pago.importes import importe_ars, total_pagado_ars
 from app.modules.presupuesto_pago.mercadopago import MercadoPagoConfig, MercadoPagoServicio
-from app.modules.presupuesto_pago.paciente import PacienteServicio
+from app.modules.presupuesto_pago.paciente import PacienteServicio, pago_simulado_disponible
 from app.modules.presupuesto_pago.repositorio import RepositorioEstudios, obtener_repositorio
 from app.modules.presupuesto_pago.schemas import (
     AplicarCuponEntrada,
@@ -32,6 +32,7 @@ from app.modules.presupuesto_pago.schemas import (
     EstadoSolicitudSalida,
     EstudioDelPacienteSalida,
     EstudioPendienteSalida,
+    ModoDePagoSalida,
     ObraSocialSalida,
     PagarEntrada,
     PagoSalida,
@@ -161,11 +162,19 @@ def elegir_cobertura(
     )
 
 
+@router.get("/modo-de-pago", dependencies=[Depends(exigir_paciente)])
+def ver_modo_de_pago() -> ModoDePagoSalida:
+    """Si el pago simulado está disponible (solo con el simulador de Mercado Pago)."""
+    return ModoDePagoSalida(pago_simulado_disponible=pago_simulado_disponible())
+
+
 @router.post("/mis-estudios/{estudio_id}/pago", status_code=201)
 def pagar_estudio(
     estudio_id: int, datos: PagarEntrada, usuario: UsuarioPaciente, servicio: ServicioPaciente
 ) -> PagoSalida:
-    """Pago particular simulado: asienta el pago y pasa el estudio a Pagado."""
+    """Pago particular simulado: asienta el pago y pasa el estudio a Pagado.
+
+    Con Mercado Pago real se rechaza (409), salvo que el cupón deje el importe en cero."""
     return servicio.pagar(usuario["email"], estudio_id, datos.metodo, usuario["id"])
 
 

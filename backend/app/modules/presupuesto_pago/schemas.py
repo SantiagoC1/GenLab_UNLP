@@ -95,6 +95,12 @@ class EstudioDelPacienteSalida(BaseModel):
     pago: "PagoRealizadoSalida | None" = None
 
 
+class ModoDePagoSalida(BaseModel):
+    """What the patient can use to pay, as the backend is configured."""
+
+    pago_simulado_disponible: bool
+
+
 class PagarEntrada(BaseModel):
     # The payment is simulated; Mercado Pago would replace these methods in the future.
     metodo: Literal["tarjeta_credito", "tarjeta_debito", "transferencia"]
