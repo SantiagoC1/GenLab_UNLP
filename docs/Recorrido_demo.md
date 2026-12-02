@@ -86,7 +86,7 @@ Ingresar como administrativo → **Emitir el presupuesto**.
 Ingresar como Joel → **Mis estudios** → 2.º estudio (presupuesto de USD 590) → **Pagar el estudio**.
 
 1. En «Mis cupones de descuento» está **CUP-0901** (20 %).
-2. Aplicar el cupón. El sistema consulta el módulo de cupones, confirma que está Vigente y muestra el nuevo importe: **USD 472** (590 con 20 % de descuento, redondeado a dólares enteros).
+2. Aplicar el cupón. El sistema consulta el módulo de cupones, confirma que está Vigente y muestra el nuevo importe: **USD 472** (590 con 20 % de descuento, redondeado a dólares enteros) y su equivalente en pesos (USD × `MERCADOPAGO_USD_RATE`), con el importe original tachado y el descuento. La pantalla avisa que, si se paga en cuotas, Mercado Pago puede sumar un costo de financiación.
 3. *Variante:* adjuntar el PDF del cupón en lugar del código; o ingresar un código inexistente para ver que se mantiene el importe original.
 
 *Se muestra:* M4-RF6, escenario 14. **El descuento se aplica sobre el total, antes de dividir en cuotas.**
@@ -95,11 +95,11 @@ Ingresar como Joel → **Mis estudios** → 2.º estudio (presupuesto de USD 590
 
 En la misma pantalla → **Pagar con Mercado Pago** (`/paciente/pagar-con-mercadopago`).
 
-1. La pantalla muestra el importe con el cupón (USD 472, en la moneda del cobro) y que se puede pagar en hasta 6 cuotas con tarjeta. **Las cuotas las elige y las maneja Mercado Pago**.
+1. La pantalla muestra el importe con el cupón (USD 472), lo que Mercado Pago cobra en pesos, la nota de que **las cuotas pueden tener un costo de financiación** y que se puede pagar en hasta 6 cuotas con tarjeta. **Las cuotas las elige y las maneja Mercado Pago**.
 2. Clic en **Pagar con Mercado Pago**.
    - **Simulador:** el pago se aprueba en el acto y se vuelve a la plataforma.
    - **Mercado Pago de prueba:** se abre el checkout; pagar con una tarjeta de prueba y 3 cuotas. Si Mercado Pago no devuelve al paciente (en desarrollo local las direcciones de retorno no son públicas), usar **Ya pagué, consultar mi pago**.
-3. Resultado: el estudio pasa a **Pagado**, el cupón queda como usado y el paciente recibe un aviso.
+3. Resultado: el estudio pasa a **Pagado**, el cupón queda como usado y el paciente recibe un aviso. «Tu plan de pago» muestra el importe abonado en pesos, la cantidad de cuotas y el valor de cada una, y el **total pagado** (cuotas × valor de la cuota, que incluye la financiación). El mismo detalle queda en «Estudios pagados», al pie de **Pagar el estudio**.
 4. El asiento del registro financiero guarda **las cuotas elegidas, el valor de cada cuota y el id del pago en Mercado Pago**. No hay un estado por cuota: es un solo pago aprobado (decisión del grupo, issue #88). Se ve en `GET /presupuesto_pago/registro-financiero` (Swagger en <http://localhost:8000/docs>, como administrativo); hoy no tiene pantalla propia.
 5. *Variante, 30 s:* volver a abrir el resultado o usar «Ya pagué» otra vez: no se repite el pago (es idempotente).
 

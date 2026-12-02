@@ -12,6 +12,7 @@ from app.integrations.obras_sociales import ObrasSocialesIntegracion, obtener_ob
 from app.modules.cupones.repositorio import RepositorioCupones
 from app.modules.cupones.repositorio import obtener_repositorio as obtener_repositorio_cupones
 from app.modules.presupuesto_pago.autorizacion import AutorizacionServicio
+from app.modules.presupuesto_pago.importes import importe_ars, total_pagado_ars
 from app.modules.presupuesto_pago.mercadopago import MercadoPagoConfig, MercadoPagoServicio
 from app.modules.presupuesto_pago.paciente import PacienteServicio
 from app.modules.presupuesto_pago.repositorio import RepositorioEstudios, obtener_repositorio
@@ -173,7 +174,14 @@ def ver_registro_financiero(
     repositorio: Annotated[RepositorioEstudios, Depends(obtener_repositorio)],
 ) -> list[AsientoFinancieroSalida]:
     """Todas las operaciones asentadas: importe, paciente, estudio, método, fecha y cupón."""
-    return [AsientoFinancieroSalida(**vars(a)) for a in repositorio.listar_asientos()]
+    return [
+        AsientoFinancieroSalida(
+            **vars(a),
+            importe_ars=importe_ars(a.importe_usd),
+            total_pagado_ars=total_pagado_ars(a.importe_usd, a.cuotas, a.valor_cuota),
+        )
+        for a in repositorio.listar_asientos()
+    ]
 
 
 @router.get("/mis-estudios/{estudio_id}/pago-mercadopago")

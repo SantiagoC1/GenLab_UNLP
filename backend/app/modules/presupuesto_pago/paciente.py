@@ -11,8 +11,10 @@ from app.integrations.avisos import AvisosIntegracion
 from app.integrations.cupones import CuponesError, CuponesIntegracion
 from app.integrations.obras_sociales import ObrasSocialesError, ObrasSocialesIntegracion
 from app.modules.cupones.repositorio import RepositorioCupones
+from app.modules.presupuesto_pago.importes import convertir_a_ars, importe_ars, total_pagado_ars
 from app.modules.presupuesto_pago.repositorio import (
     PENDIENTE,
+    AsientoFinanciero,
     Cobertura,
     CuponAplicado,
     EstudioParaPresupuesto,
@@ -24,6 +26,7 @@ from app.modules.presupuesto_pago.schemas import (
     DemandaEnviadaSalida,
     EstudioDelPacienteSalida,
     ObraSocialSalida,
+    PagoRealizadoSalida,
     PagoSalida,
 )
 
@@ -85,7 +88,13 @@ class PacienteServicio:
     # --- reading --------------------------------------------------------------------------
 
     def listar_estudios(self, contacto: str) -> list[EstudioDelPacienteSalida]:
-        return [self._salida(e) for e in self.repositorio.listar_de_paciente(contacto)]
+        estudios = self.repositorio.listar_de_paciente(contacto)
+        pagados = [e.id for e in estudios if e.estado != EstadoEstudio.CREADO]
+        # The newest entry of each study is the one that shows how it was paid.
+        asientos: dict[int, AsientoFinanciero] = {}
+        for asiento in reversed(self.repositorio.listar_asientos_de_estudios(pagados)):
+            asientos[asiento.estudio_id] = asiento
+        return [self._salida(e, asientos.get(e.id)) for e in estudios]
 
     def listar_obras_sociales(self, buscar: str | None = None) -> list[ObraSocialSalida]:
         items = llamar_obras_sociales(self.obras_sociales.listar_obras_sociales, buscar=buscar)
@@ -181,6 +190,9 @@ class PacienteServicio:
             estado=estudio.estado,
             importe_original_usd=original,
             importe_usd=asiento.importe_usd,
+            importe_original_ars=float(convertir_a_ars(original)),
+            importe_ars=float(convertir_a_ars(asiento.importe_usd)),
+            total_pagado_ars=total_pagado_ars(asiento.importe_usd, None, None),
             cupon=codigo,
             cupon_informado=informado,
             metodo=asiento.metodo,
@@ -340,13 +352,14 @@ class PacienteServicio:
 
     @staticmethod
     def _cupon_salida(estudio: EstudioParaPresupuesto, cupon: CuponAplicado) -> CuponAplicadoSalida:
+        con_descuento = importe_con_descuento(estudio.presupuesto_importe_usd, cupon.descuento)
         return CuponAplicadoSalida(
             codigo=cupon.codigo,
             descuento=cupon.descuento,
             importe_original_usd=estudio.presupuesto_importe_usd,
-            importe_con_descuento_usd=importe_con_descuento(
-                estudio.presupuesto_importe_usd, cupon.descuento
-            ),
+            importe_con_descuento_usd=con_descuento,
+            importe_original_ars=float(convertir_a_ars(estudio.presupuesto_importe_usd)),
+            importe_con_descuento_ars=float(convertir_a_ars(con_descuento)),
         )
 
     @staticmethod
@@ -390,13 +403,17 @@ class PacienteServicio:
             )
 
     @classmethod
-    def _salida(cls, estudio: EstudioParaPresupuesto) -> EstudioDelPacienteSalida:
+    def _salida(
+        cls, estudio: EstudioParaPresupuesto, asiento: AsientoFinanciero | None = None
+    ) -> EstudioDelPacienteSalida:
         cobertura = estudio.cobertura
         return EstudioDelPacienteSalida(
             id=estudio.id,
             estado=estudio.estado,
             cantidad_genes=len(estudio.genes),
             importe_usd=estudio.presupuesto_importe_usd,
+            importe_ars=importe_ars(estudio.presupuesto_importe_usd),
+            pago=None if asiento is None else cls._pago_salida(asiento),
             cupon_aplicado=None
             if estudio.cupon_aplicado is None
             else cls._cupon_salida(estudio, estudio.cupon_aplicado),
@@ -410,4 +427,19 @@ class PacienteServicio:
                 demanda_enviada=cobertura.tiene_demanda,
                 demanda_nombre=cobertura.demanda_nombre,
             ),
+        )
+
+    @staticmethod
+    def _pago_salida(asiento: AsientoFinanciero) -> PagoRealizadoSalida:
+        return PagoRealizadoSalida(
+            importe_usd=asiento.importe_usd,
+            importe_ars=float(convertir_a_ars(asiento.importe_usd)),
+            cupon=asiento.cupon,
+            metodo=asiento.metodo,
+            cuotas=asiento.cuotas,
+            valor_cuota=asiento.valor_cuota,
+            total_pagado_ars=total_pagado_ars(
+                asiento.importe_usd, asiento.cuotas, asiento.valor_cuota
+            ),
+            pagado_en=asiento.fecha,
         )

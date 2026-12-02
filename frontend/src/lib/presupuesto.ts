@@ -17,6 +17,20 @@ export interface CuponAplicado {
   descuento: number
   importe_original_usd: number
   importe_con_descuento_usd: number
+  importe_original_ars?: number
+  importe_con_descuento_ars?: number
+}
+
+/** How a paid study was paid (only present once it is paid). */
+export interface PagoRealizado {
+  importe_usd: number
+  importe_ars: number
+  cupon: string | null
+  metodo: string
+  cuotas: number | null
+  valor_cuota: number | null
+  total_pagado_ars: number
+  pagado_en: string
 }
 
 export interface EstudioDelPaciente {
@@ -24,8 +38,10 @@ export interface EstudioDelPaciente {
   estado: string
   cantidad_genes: number
   importe_usd: number | null
+  importe_ars?: number | null
   cobertura: Cobertura | null
   cupon_aplicado?: CuponAplicado | null
+  pago?: PagoRealizado | null
 }
 
 export const MIS_ESTUDIOS_KEY = ['presupuesto', 'mis-estudios']

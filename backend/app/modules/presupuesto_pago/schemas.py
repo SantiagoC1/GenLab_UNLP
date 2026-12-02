@@ -66,6 +66,19 @@ class CuponAplicadoSalida(BaseModel):
     descuento: int
     importe_original_usd: int
     importe_con_descuento_usd: int
+    importe_original_ars: float
+    importe_con_descuento_ars: float
+
+
+class PagoRealizadoSalida(BaseModel):
+    importe_usd: int
+    importe_ars: float
+    cupon: str | None = None
+    metodo: str
+    cuotas: int | None = None
+    valor_cuota: float | None = None
+    total_pagado_ars: float
+    pagado_en: datetime
 
 
 class EstudioDelPacienteSalida(BaseModel):
@@ -73,8 +86,13 @@ class EstudioDelPacienteSalida(BaseModel):
     estado: EstadoEstudio
     cantidad_genes: int
     importe_usd: int | None
+    # The budget in ARS (USD times the rate of the charge).
+    importe_ars: float | None = None
     cobertura: CoberturaSalida | None
     cupon_aplicado: CuponAplicadoSalida | None = None
+    # Only for a paid study: what was charged (with the coupon), the installments and the total
+    # the patient actually paid (financing included), in ARS.
+    pago: "PagoRealizadoSalida | None" = None
 
 
 class PagarEntrada(BaseModel):
@@ -87,6 +105,9 @@ class PagoSalida(BaseModel):
     estado: EstadoEstudio
     importe_original_usd: int
     importe_usd: int
+    importe_original_ars: float
+    importe_ars: float
+    total_pagado_ars: float
     cupon: str | None = None
     cupon_informado: bool = False
     metodo: str
@@ -100,6 +121,8 @@ class CondicionesPagoSalida(BaseModel):
     estudio_id: int
     importe_original_usd: int
     importe_usd: int
+    importe_original_ars: float
+    importe_ars: float
     cupon: str | None = None
     # What Mercado Pago charges, in its currency (the budget is in USD).
     moneda: str
@@ -130,6 +153,9 @@ class ConfirmacionPagoSalida(BaseModel):
     detalle_mp: str | None = None
     importe_original_usd: int | None = None
     importe_usd: int | None = None
+    importe_original_ars: float | None = None
+    importe_ars: float | None = None
+    total_pagado_ars: float | None = None
     cupon: str | None = None
     metodo: str | None = None
     cuotas: int | None = None
@@ -151,6 +177,8 @@ class AsientoFinancieroSalida(BaseModel):
     cuotas: int | None = None
     valor_cuota: float | None = None
     mp_payment_id: str | None = None
+    importe_ars: float | None = None
+    total_pagado_ars: float | None = None
 
 
 class AutorizacionPendienteSalida(BaseModel):

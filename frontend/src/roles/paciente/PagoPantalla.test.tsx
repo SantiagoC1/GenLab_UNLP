@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockApi, renderApp, sentTo, startTestSession } from '../../test-utils'
 
@@ -9,7 +9,14 @@ const CUPONES = 'GET /cupones/asignados'
 const CUPON = 'POST /presupuesto_pago/mis-estudios/1/cupon'
 const CUPON_PDF = 'POST /presupuesto_pago/mis-estudios/1/cupon-pdf'
 
-const CREADO = { id: 1, estado: 'Creado', cantidad_genes: 8, importe_usd: 590, cobertura: null }
+const CREADO = {
+  id: 1,
+  estado: 'Creado',
+  cantidad_genes: 8,
+  importe_usd: 590,
+  importe_ars: 590000,
+  cobertura: null,
+}
 
 const CON_CUPON = {
   ...CREADO,
@@ -18,6 +25,8 @@ const CON_CUPON = {
     descuento: 20,
     importe_original_usd: 590,
     importe_con_descuento_usd: 472,
+    importe_original_ars: 590000,
+    importe_con_descuento_ars: 472000,
   },
 }
 
@@ -27,7 +36,79 @@ beforeEach(() => {
   startTestSession('paciente')
 })
 
+const PAGADO = {
+  id: 1,
+  estado: 'Pagado',
+  cantidad_genes: 8,
+  importe_usd: 500,
+  importe_ars: 500000,
+  cobertura: null,
+  pago: {
+    importe_usd: 500,
+    importe_ars: 500000,
+    cupon: null,
+    metodo: 'mercadopago_credit_card',
+    cuotas: 6,
+    valor_cuota: 110116.67,
+    total_pagado_ars: 660700.02,
+    pagado_en: '2026-11-26T20:00:00Z',
+  },
+}
+
 describe('Pagar el estudio', () => {
+  it('antes de pagar muestra el importe en dólares y en pesos, y la nota de financiación', async () => {
+    mockApi({ [ESTUDIOS]: { body: [CREADO] }, [CUPONES]: { body: [] } })
+    renderApp(PATH)
+
+    expect(await screen.findByText('USD 590', { selector: 'strong' })).toBeInTheDocument()
+    expect(screen.getByText(/Equivalente en pesos/)).toHaveTextContent('$ 590.000,00')
+    expect(screen.getByText(/Mercado Pago puede sumar un costo de financiación/)).toBeVisible()
+  })
+
+  it('con un cupón muestra el descuento y el importe en pesos con el descuento', async () => {
+    mockApi({ [ESTUDIOS]: { body: [CON_CUPON] }, [CUPONES]: { body: [] } })
+    renderApp(PATH)
+
+    expect(await screen.findByText('USD 472', { selector: 'strong' })).toBeInTheDocument()
+    expect(screen.getByText('USD 590', { selector: 's' })).toBeInTheDocument()
+    expect(screen.getByText('$ 590.000,00', { selector: 's' })).toBeInTheDocument()
+    expect(screen.getByText(/20% de descuento/)).toBeInTheDocument()
+    expect(screen.getByText(/Equivalente en pesos/)).toHaveTextContent('$ 472.000,00')
+  })
+
+  it('lista el estudio pagado con las cuotas y el total pagado', async () => {
+    mockApi({ [ESTUDIOS]: { body: [PAGADO] }, [CUPONES]: { body: [] } })
+    renderApp(PATH)
+
+    const lista = within(
+      await screen
+        .findByRole('heading', { name: 'Estudios pagados' })
+        .then((h) => h.parentElement!),
+    )
+    expect(lista.getByText(/6 cuotas de \$\s110\.116,67/)).toBeInTheDocument()
+    expect(lista.getByText('Importe abonado').nextSibling).toHaveTextContent('$ 500.000,00')
+    expect(lista.getByText('Total pagado').nextSibling).toHaveTextContent('$ 660.700,02')
+    expect(lista.getByText('Tarjeta de crédito')).toBeInTheDocument()
+  })
+
+  it('después de pagar informa el total pagado en pesos', async () => {
+    mockApi({
+      [ESTUDIOS]: { body: [CREADO] },
+      [CUPONES]: { body: [] },
+      [PAGAR]: {
+        status: 201,
+        body: { estudio_id: 1, estado: 'Pagado', importe_usd: 590, total_pagado_ars: 590000 },
+      },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Pagar USD 590' }))
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Pago registrado: USD 590 ($ 590.000,00 en total).',
+    )
+  })
+
   it('informa el importe, paga con el método elegido y confirma', async () => {
     const mock = mockApi({
       [ESTUDIOS]: { body: [CREADO] },

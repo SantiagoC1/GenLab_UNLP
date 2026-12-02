@@ -10,6 +10,9 @@ export interface CondicionesDePago {
   estudio_id: number
   importe_original_usd: number
   importe_usd: number
+  /** The same amounts in ARS (USD times the rate of the charge). */
+  importe_original_ars?: number
+  importe_ars?: number
   cupon: string | null
   /** Lo que cobra Mercado Pago, en su moneda (el presupuesto está en USD). */
   moneda: string
@@ -33,6 +36,11 @@ export interface ConfirmacionDePago {
   detalle_mp: string | null
   importe_original_usd: number | null
   importe_usd: number | null
+  importe_original_ars?: number | null
+  /** What was charged, in ARS. */
+  importe_ars?: number | null
+  /** What the patient actually paid in ARS: with installments, they include the financing. */
+  total_pagado_ars?: number | null
   cupon: string | null
   metodo: string | null
   cuotas: number | null
@@ -124,15 +132,16 @@ export function useConsultarPago() {
   })
 }
 
-/** El monto en su moneda: "$ 1.000,00" en pesos, "US$ 500,00" en dólares. */
-export function formatearMonto(monto: number, moneda: string): string {
-  return new Intl.NumberFormat('es-AR', { style: 'currency', currency: moneda }).format(monto)
-}
+export { formatearMonto } from './montos'
 
 const METODOS: Record<string, string> = {
   mercadopago_credit_card: 'Tarjeta de crédito',
   mercadopago_debit_card: 'Tarjeta de débito',
   mercadopago_account_money: 'Dinero en cuenta de Mercado Pago',
+  // The simulated payment of "Pagar el estudio".
+  tarjeta_credito: 'Tarjeta de crédito',
+  tarjeta_debito: 'Tarjeta de débito',
+  transferencia: 'Transferencia',
 }
 
 /** El medio con el que se pagó, para el paciente. */

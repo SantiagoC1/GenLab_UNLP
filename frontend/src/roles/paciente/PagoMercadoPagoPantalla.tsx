@@ -11,7 +11,6 @@ import { LoadingBlock } from '../../components/Skeleton'
 import { useToast } from '../../components/toast-context'
 import { errorMessage } from '../../lib/api'
 import {
-  formatearMonto,
   navigation,
   useCondicionesDePago,
   useConsultarPago,
@@ -19,6 +18,7 @@ import {
 } from '../../lib/mercadopago'
 import { useMisEstudios } from '../../lib/presupuesto'
 import { useConsultaAutomatica } from '../../lib/useConsultaAutomatica'
+import { ImporteAPagar, NotaDeFinanciacion } from './DetalleDelCobro'
 import { ResultadoDelPago } from './ResultadoDelPago'
 
 /**
@@ -171,26 +171,15 @@ export default function PagoMercadoPagoPantalla() {
             {condiciones.data && (
               <>
                 <div>
-                  {condiciones.data.cupon && (
-                    <>
-                      <p>
-                        Importe del presupuesto: <s>USD {condiciones.data.importe_original_usd}</s>
-                      </p>
-                      <p>Cupón {condiciones.data.cupon} aplicado.</p>
-                    </>
-                  )}
-                  <p>
-                    Importe a abonar:{' '}
-                    <strong className="text-lg">USD {condiciones.data.importe_usd}</strong>
-                  </p>
-                  <p className="text-muted">Incluye la extracción y el turno.</p>
-                  <p className="mt-2">
-                    Mercado Pago te cobra{' '}
-                    <strong>
-                      {formatearMonto(condiciones.data.importe, condiciones.data.moneda)}
-                    </strong>
-                    .
-                  </p>
+                  <ImporteAPagar
+                    originalUsd={condiciones.data.importe_original_usd}
+                    originalArs={condiciones.data.importe_original_ars}
+                    usd={condiciones.data.importe_usd}
+                    ars={condiciones.data.importe}
+                    etiquetaArs="Mercado Pago te cobra"
+                    cupon={condiciones.data.cupon ? { codigo: condiciones.data.cupon } : null}
+                  />
+                  <NotaDeFinanciacion />
                 </div>
 
                 <dl className="space-y-2 rounded-control bg-brand-soft p-3">

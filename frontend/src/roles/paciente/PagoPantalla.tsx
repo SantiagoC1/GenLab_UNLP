@@ -8,15 +8,22 @@ import { TextField } from '../../components/TextField'
 import { api, json, errorMessage } from '../../lib/api'
 import type { Cupon } from '../../lib/cupones'
 import { downloadFile } from '../../lib/download'
+import { formatearArs, formatearUsd } from '../../lib/montos'
 import { MIS_ESTUDIOS_KEY, useMisEstudios } from '../../lib/presupuesto'
+import { describirMetodo } from '../../lib/mercadopago'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
+import { formatDateTime } from '../../components/ui/format'
+import { ImporteAPagar, NotaDeFinanciacion, ResumenDelPago } from './DetalleDelCobro'
 
 interface Pago {
   estudio_id: number
   estado: string
   importe_original_usd: number
   importe_usd: number
+  importe_original_ars?: number
+  importe_ars?: number
+  total_pagado_ars?: number
   cupon: string | null
   cupon_informado: boolean
   metodo: string
@@ -89,8 +96,10 @@ export default function PagoPantalla() {
     (e) => e.estado === 'Creado' && e.importe_usd !== null && e.cobertura === null,
   )
   const estudio = pagables.find((e) => e.id === (estudioId ?? pagables[0]?.id))
+  const pagados = (estudios.data ?? []).filter((e) => e.pago)
   const aplicado = estudio?.cupon_aplicado ?? null
   const importe = aplicado ? aplicado.importe_con_descuento_usd : estudio?.importe_usd
+  const importeArs = aplicado ? aplicado.importe_con_descuento_ars : estudio?.importe_ars
   const errorCupon = aplicarCodigo.error ?? aplicarPdf.error ?? quitar.error
 
   function aplicar(codigoCupon: string) {
@@ -110,8 +119,10 @@ export default function PagoPantalla() {
         {pagar.isError && <Alert kind="error">{errorMessage(pagar.error)}</Alert>}
         {pagar.isSuccess && (
           <Alert kind="success">
-            Pago registrado: USD {pagar.data.importe_usd}.
-            {pagar.data.cupon && ` Se informó el uso del cupón ${pagar.data.cupon}.`} Tu estudio
+            Pago registrado: {formatearUsd(pagar.data.importe_usd)}
+            {pagar.data.total_pagado_ars !== undefined &&
+              ` (${formatearArs(pagar.data.total_pagado_ars)} en total)`}
+            .{pagar.data.cupon && ` Se informó el uso del cupón ${pagar.data.cupon}.`} Tu estudio
             está Pagado y ya podés{' '}
             <Link to="../turno" className="font-medium underline">
               sacar tu turno de extracción
@@ -141,21 +152,15 @@ export default function PagoPantalla() {
             </SelectField>
           )}
 
-          <div className="text-sm text-ink">
-            {aplicado ? (
-              <>
-                <p>
-                  Importe del presupuesto: <s>USD {estudio.importe_usd}</s>
-                </p>
-                <p>
-                  Cupón {aplicado.codigo}: {aplicado.descuento}% de descuento
-                </p>
-              </>
-            ) : null}
-            <p>
-              Importe a abonar: <strong className="text-lg">USD {importe}</strong>
-            </p>
-            <p>Incluye la extracción y el turno.</p>
+          <div className="space-y-2 text-sm text-ink">
+            <ImporteAPagar
+              originalUsd={estudio.importe_usd ?? 0}
+              originalArs={aplicado ? aplicado.importe_original_ars : estudio.importe_ars}
+              usd={importe ?? 0}
+              ars={importeArs}
+              cupon={aplicado}
+            />
+            <NotaDeFinanciacion />
           </div>
 
           <fieldset className="space-y-3 rounded-card border border-hair bg-panel shadow-card p-3">
@@ -241,9 +246,41 @@ export default function PagoPantalla() {
               El pago es simulado: no se cobra nada, pero queda asentado en el registro financiero.
             </p>
             <Button type="submit" loading={pagar.isPending}>
-              Pagar USD {importe}
+              Pagar {formatearUsd(importe ?? 0)}
             </Button>
           </form>
+        </div>
+      )}
+
+      {pagados.length > 0 && (
+        <div className="mt-8">
+          <h2 className="font-medium text-ink">Estudios pagados</h2>
+          <ul className="mt-2 grid gap-3 sm:grid-cols-2">
+            {pagados.map((e) => (
+              <li
+                key={e.id}
+                className="rounded-card border border-hair bg-panel p-3 text-sm text-ink shadow-card"
+              >
+                <p className="mb-2 font-semibold">
+                  Estudio {e.id}
+                  {e.pago?.pagado_en && ` · ${formatDateTime(e.pago.pagado_en)}`}
+                </p>
+                {e.pago && (
+                  <>
+                    <ResumenDelPago
+                      usd={e.pago.importe_usd}
+                      cupon={e.pago.cupon}
+                      ars={e.pago.importe_ars}
+                      cuotas={e.pago.cuotas}
+                      valorCuota={e.pago.valor_cuota}
+                      totalPagadoArs={e.pago.total_pagado_ars}
+                    />
+                    <p className="mt-2 text-muted">{describirMetodo(e.pago.metodo)}</p>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

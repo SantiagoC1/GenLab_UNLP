@@ -12,6 +12,7 @@ import { SelectField } from '../../components/SelectField'
 import { LoadingBlock } from '../../components/Skeleton'
 import { api, json, errorMessage } from '../../lib/api'
 import { MIS_ESTUDIOS_KEY, useMisEstudios, type EstudioDelPaciente } from '../../lib/presupuesto'
+import { formatearArs, formatearUsd } from '../../lib/montos'
 
 interface ObraSocial {
   // The id of the obras sociales module: it is what identifies the obra social when choosing it.
@@ -128,8 +129,13 @@ export default function CoberturaPantalla() {
             <div className="rounded-control bg-brand-tint p-4">
               <p className="text-sm text-muted">Presupuesto</p>
               <p className="text-3xl font-semibold text-brand-strong">
-                <strong>USD {estudio.importe_usd}</strong>
+                <strong>{formatearUsd(estudio.importe_usd ?? 0)}</strong>
               </p>
+              {estudio.importe_ars != null && (
+                <p className="text-sm text-muted">
+                  Equivalente en pesos: {formatearArs(estudio.importe_ars)}
+                </p>
+              )}
               <p className="text-sm text-muted">{estudio.cantidad_genes} genes</p>
             </div>
 
