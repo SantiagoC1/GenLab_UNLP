@@ -46,6 +46,18 @@ export interface EstudioDelPaciente {
 
 export const MIS_ESTUDIOS_KEY = ['presupuesto', 'mis-estudios']
 
+/**
+ * Whether the simulated payment is offered. The backend decides it from its configuration
+ * (`INTEGRACION_MERCADOPAGO`): with the real Mercado Pago it is not available.
+ */
+export function useModoDePago() {
+  return useQuery({
+    queryKey: ['presupuesto', 'modo-de-pago'],
+    queryFn: () => api<{ pago_simulado_disponible: boolean }>('/presupuesto_pago/modo-de-pago'),
+    retry: false,
+  })
+}
+
 export function useMisEstudios() {
   return useQuery({
     queryKey: MIS_ESTUDIOS_KEY,

@@ -155,6 +155,7 @@ INTEGRACION_MERCADOPAGO=simulador   # o: real
 |---|---|---|
 | Credenciales | Ninguna | `MERCADOPAGO_ACCESS_TOKEN` con el token de prueba de una cuenta vendedora de prueba |
 | Pago | Se aprueba en el acto, en 3 cuotas | Se paga en el checkout de Mercado Pago, con tarjeta de prueba (con el titular `APRO` aprueba, con `OTHE` se rechaza) y las cuotas que elija el paciente |
+| Pago simulado de «Pagar el estudio» | Disponible (lo decide el backend) | **No se ofrece** y `POST /presupuesto_pago/mis-estudios/{id}/pago` responde 409 `pago_simulado_no_disponible`; solo cierra el estudio que un cupón del 100 % deja en cero |
 | Vuelta a la plataforma | Automática | Si la dirección de retorno no es https pública (desarrollo local), usar «Ya pagué, consultar mi pago» |
 | Otras variables | | `MERCADOPAGO_CURRENCY_ID` (moneda del cobro, por defecto `ARS`), `MERCADOPAGO_USD_RATE` (cuánto vale 1 USD en esa moneda; el presupuesto está en USD), `MERCADOPAGO_MAX_INSTALLMENTS` (máximo de cuotas, 6), `FRONTEND_URL` |
 

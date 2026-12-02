@@ -6,6 +6,9 @@ const PATH = '/paciente/pago'
 const ESTUDIOS = 'GET /presupuesto_pago/mis-estudios'
 const PAGAR = 'POST /presupuesto_pago/mis-estudios/1/pago'
 const CUPONES = 'GET /cupones/asignados'
+const MODO = 'GET /presupuesto_pago/modo-de-pago'
+const SIMULADOR = { body: { pago_simulado_disponible: true } }
+const REAL = { body: { pago_simulado_disponible: false } }
 const CUPON = 'POST /presupuesto_pago/mis-estudios/1/cupon'
 const CUPON_PDF = 'POST /presupuesto_pago/mis-estudios/1/cupon-pdf'
 
@@ -56,6 +59,47 @@ const PAGADO = {
 }
 
 describe('Pagar el estudio', () => {
+  it('con Mercado Pago real no ofrece el pago simulado y lleva a Mercado Pago', async () => {
+    mockApi({ [MODO]: REAL, [ESTUDIOS]: { body: [CREADO] }, [CUPONES]: { body: [] } })
+    renderApp(PATH)
+
+    expect(await screen.findByText('USD 590', { selector: 'strong' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Método de pago')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Pagar USD/ })).not.toBeInTheDocument()
+    expect(
+      within(screen.getByRole('main')).getByRole('link', { name: 'Pagar con Mercado Pago' }),
+    ).toHaveAttribute('href', '/paciente/pagar-con-mercadopago')
+    expect(screen.getByLabelText('Código del cupón')).toBeInTheDocument()
+  })
+
+  it('con Mercado Pago real un cupón del 100 % deja confirmar el estudio sin costo', async () => {
+    const mock = mockApi({
+      [MODO]: REAL,
+      [ESTUDIOS]: {
+        body: [
+          {
+            ...CON_CUPON,
+            cupon_aplicado: {
+              ...CON_CUPON.cupon_aplicado,
+              descuento: 100,
+              importe_con_descuento_usd: 0,
+              importe_con_descuento_ars: 0,
+            },
+          },
+        ],
+      },
+      [CUPONES]: { body: [] },
+      [PAGAR]: { status: 201, body: { estudio_id: 1, estado: 'Pagado', importe_usd: 0 } },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Confirmar el estudio sin costo' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Pago registrado: USD 0')
+    expect(sentTo(mock, PAGAR)).toHaveLength(1)
+  })
+
   it('antes de pagar muestra el importe en dólares y en pesos, y la nota de financiación', async () => {
     mockApi({ [ESTUDIOS]: { body: [CREADO] }, [CUPONES]: { body: [] } })
     renderApp(PATH)
@@ -94,6 +138,7 @@ describe('Pagar el estudio', () => {
   it('después de pagar informa el total pagado en pesos', async () => {
     mockApi({
       [ESTUDIOS]: { body: [CREADO] },
+      [MODO]: SIMULADOR,
       [CUPONES]: { body: [] },
       [PAGAR]: {
         status: 201,
@@ -112,6 +157,7 @@ describe('Pagar el estudio', () => {
   it('informa el importe, paga con el método elegido y confirma', async () => {
     const mock = mockApi({
       [ESTUDIOS]: { body: [CREADO] },
+      [MODO]: SIMULADOR,
       [CUPONES]: { body: [] },
       [PAGAR]: { status: 201, body: { estudio_id: 1, estado: 'Pagado', importe_usd: 590 } },
     })
@@ -128,6 +174,7 @@ describe('Pagar el estudio', () => {
 
   it('no ofrece pagar un estudio con la cobertura de una obra social en curso', async () => {
     mockApi({
+      [MODO]: SIMULADOR,
       [CUPONES]: { body: [] },
       [ESTUDIOS]: {
         body: [
@@ -145,6 +192,7 @@ describe('Pagar el estudio', () => {
   it('muestra el error cuando el pago no se puede registrar', async () => {
     mockApi({
       [ESTUDIOS]: { body: [CREADO] },
+      [MODO]: SIMULADOR,
       [CUPONES]: { body: [] },
       [PAGAR]: { status: 409, body: { detalle: 'El estudio ya está Pagado.' } },
     })
@@ -158,6 +206,7 @@ describe('Pagar el estudio', () => {
   it('publica los cupones que el médico le asignó al paciente', async () => {
     mockApi({
       [ESTUDIOS]: { body: [CREADO] },
+      [MODO]: SIMULADOR,
       [CUPONES]: {
         body: [
           {
@@ -183,6 +232,7 @@ describe('Pagar el estudio', () => {
     let estudio: object = CREADO
     const mock = mockApi({
       [ESTUDIOS]: () => ({ body: [estudio] }),
+      [MODO]: SIMULADOR,
       [CUPONES]: { body: [] },
       [CUPON]: () => {
         estudio = CON_CUPON
@@ -205,6 +255,7 @@ describe('Pagar el estudio', () => {
     let estudio: object = CREADO
     const mock = mockApi({
       [ESTUDIOS]: () => ({ body: [estudio] }),
+      [MODO]: SIMULADOR,
       [CUPONES]: { body: [] },
       [CUPON_PDF]: () => {
         estudio = CON_CUPON
@@ -225,6 +276,7 @@ describe('Pagar el estudio', () => {
   it('si el cupón no está Vigente muestra el motivo y mantiene el importe', async () => {
     mockApi({
       [ESTUDIOS]: { body: [CREADO] },
+      [MODO]: SIMULADOR,
       [CUPONES]: { body: [] },
       [CUPON]: {
         status: 409,
@@ -244,6 +296,7 @@ describe('Pagar el estudio', () => {
   it('al pagar con cupón informa el uso del cupón', async () => {
     mockApi({
       [ESTUDIOS]: { body: [CON_CUPON] },
+      [MODO]: SIMULADOR,
       [CUPONES]: { body: [] },
       [PAGAR]: {
         status: 201,
@@ -262,6 +315,7 @@ describe('Pagar el estudio', () => {
   it('permite usar uno de los cupones que le asignó el médico', async () => {
     const mock = mockApi({
       [ESTUDIOS]: { body: [CREADO] },
+      [MODO]: SIMULADOR,
       [CUPONES]: {
         body: [
           {
