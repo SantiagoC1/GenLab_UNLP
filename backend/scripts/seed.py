@@ -12,13 +12,18 @@ again with `--reset`. `--reset` only removes the rows the seed created (the stud
 the seed doctor, their patients, the seed coupons and the seed accounts, whose e-mail starts
 with `seed.`). It never truncates a table and never touches the reused patient or anything else.
 
-The two external modules that hold state of their own, the coupons (Exoma Care) and the obras
-sociales (Grupo 9), are always used through their SIMULATORS here, never through the real
-clients. If `INTEGRACION_CUPONES` or `INTEGRACION_OBRAS_SOCIALES` is `real` the seed refuses to
-run (also with `--reset`): the real coupons module gives one coupon per patient and group in
-total, so the seed would use up real coupons, and it would leave requests in the real module of
-the obras sociales. The coverages are created through the services (the patient chooses the obra
-social by its id and the administrative user answers), the same way the screens do.
+The coupons (Exoma Care) are always used through their SIMULATOR here, never through the real
+client. If `INTEGRACION_CUPONES` is `real` the seed refuses to run (also with `--reset`): the real
+coupons module gives one coupon per patient and group in total, so the seed would use them up.
+
+The obras sociales (Grupo 9) work in two ways:
+  * `simulador` (default): the coverages are created through the services (the patient chooses the
+    obra social by its id and the administrative user answers), the same way the screens do.
+  * `real`: the seed resolves OSDE by its RNOS code with ONE read-only GET to the real listing and
+    stores the coverages directly, with no request, no external id and no URLs. Nothing is
+    created in the real module: the adapter the services get raises on any write. A coverage
+    without URLs is answered here only, and without an external id the "update state" action and
+    the demand skip the module (the services already handle it).
 
 Environment:
   SEED_PASSWORD     password of the seed accounts (if empty, a random one is printed once)
@@ -44,7 +49,15 @@ from app.core.supabase_tables import table
 from app.database import supabase_admin
 from app.integrations.avisos import AvisosSimulador
 from app.integrations.cupones import CuponesSimulador
-from app.integrations.obras_sociales import ObrasSocialesSimulador
+from app.integrations.obras_sociales import (
+    ObraSocial,
+    ObrasSocialesError,
+    ObrasSocialesIntegracion,
+    ObrasSocialesNoDisponible,
+    ObrasSocialesReal,
+    ObrasSocialesSimulador,
+    Solicitud,
+)
 from app.modules.acceso import repository as users_repository
 from app.modules.acceso import service as access_service
 from app.modules.consulta_medica import repository as patient_repository
@@ -53,7 +66,11 @@ from app.modules.cupones.repositorio import Cupon
 from app.modules.cupones.repositorio_supabase import RepositorioCuponesSupabase
 from app.modules.presupuesto_pago.autorizacion import AutorizacionServicio
 from app.modules.presupuesto_pago.paciente import PacienteServicio, importe_con_descuento
-from app.modules.presupuesto_pago.repositorio import CuponAplicado, RepositorioEstudios
+from app.modules.presupuesto_pago.repositorio import (
+    Cobertura,
+    CuponAplicado,
+    RepositorioEstudios,
+)
 from app.modules.presupuesto_pago.repositorio_supabase import RepositorioEstudiosSupabase
 from app.modules.presupuesto_pago.servicio import PresupuestoServicio
 from app.modules.turnos import reglas
@@ -70,8 +87,10 @@ GENES = ["GLA", "GBA", "GAA", "IDUA", "IDS", "NPC1", "NPC2", "ARSA"]
 COUPON_FOR_JOEL = ("CUP-0901", 20)
 COUPON_USED = ("CUP-0902", 10)
 SEED_COUPONS = (COUPON_FOR_JOEL[0], COUPON_USED[0])
-# The obra social of the coverages (it exists in the simulator of the module).
+# The obra social of the coverages: OSDE, by name in the simulator and by its RNOS code in the
+# real module.
 OBRA_SOCIAL = "OSDE"
+OBRA_SOCIAL_RNOS = "4-0080-0"
 # From Listo para retirar on, the states are reached one after the other.
 LOGISTICS_CHAIN = [
     E.LISTO_PARA_RETIRAR,
@@ -98,6 +117,8 @@ class Context:
     authorizations: AutorizacionServicio
     pacientes: PacienteServicio
     coupons: RepositorioCuponesSupabase
+    # Only with the real obras sociales module: the insurer, resolved by its RNOS code.
+    insurer: ObraSocial | None = None
     patients: dict[str, dict] = field(default_factory=dict)
 
 
@@ -230,7 +251,21 @@ def issue_budget(ctx: Context, study_id: int, patient: dict) -> None:
 
 def choose_coverage(ctx: Context, study_id: int, patient: dict) -> None:
     """The patient chooses the obra social by its id: the service asks the module (its simulator)
-    for the request and keeps its id and its URLs, like the screen does."""
+    for the request and keeps its id and its URLs, like the screen does.
+
+    With the real module nothing is requested: the coverage is stored directly, without external
+    id and URLs, so no write ever reaches the real service."""
+    if ctx.insurer is not None:
+        ctx.studies.guardar_cobertura(
+            study_id,
+            Cobertura(
+                obra_social=ctx.insurer.nombre,
+                porcentaje=round(ctx.insurer.porcentaje),
+                elegida_en=ctx.now,
+                obra_social_id=ctx.insurer.id,
+            ),
+        )
+        return
     osde = next(o for o in ctx.pacientes.listar_obras_sociales() if o.nombre == OBRA_SOCIAL)
     ctx.pacientes.elegir_cobertura(_contact(patient), study_id, obra_social_id=osde.id)
 
@@ -463,7 +498,11 @@ def build_context(password: str) -> Context:
     turnos = RepositorioTurnosSupabase()
     avisos = AvisosSimulador()
     # Always the simulators of the external modules (see the top of the file).
-    obras_sociales = ObrasSocialesSimulador()
+    obras_sociales: ObrasSocialesIntegracion = (
+        ObrasSocialesSoloLectura(ObrasSocialesReal())
+        if obras_sociales_reales()
+        else ObrasSocialesSimulador()
+    )
     cupones = RepositorioCuponesSupabase()
     now = datetime.now(UTC)
     doctor = ensure_account(email_of("medico"), Rol.MEDICO_TRATANTE, "Ana", "Pérez", password)
@@ -497,32 +536,85 @@ def build_context(password: str) -> Context:
     return ctx
 
 
-def exigir_simuladores() -> None:
-    """Stops if the coupons or the obras sociales module is set to its real client."""
-    settings = get_settings()
-    reales = [
-        nombre
-        for nombre, modo in (
-            ("INTEGRACION_CUPONES", settings.integracion_cupones),
-            ("INTEGRACION_OBRAS_SOCIALES", settings.integracion_obras_sociales),
-        )
-        if modo == "real"
-    ]
-    if reales:
+class ObrasSocialesSoloLectura(ObrasSocialesIntegracion):
+    """The real obras sociales module for the seed: it only reads.
+
+    Every method that writes in the real module raises, so a mistake in the seed can never create
+    or resolve a request there."""
+
+    def __init__(self, lector: ObrasSocialesIntegracion):
+        self._lector = lector
+
+    def listar_obras_sociales(self, por_pagina: int = 100, buscar: str | None = None):
+        return self._lector.listar_obras_sociales(por_pagina, buscar)
+
+    def consultar_estado(self, solicitud_id: str) -> Solicitud:
+        return self._lector.consultar_estado(solicitud_id)
+
+    @staticmethod
+    def _prohibido(*args, **kwargs):
+        raise RuntimeError("the seed must not write in the real obras sociales module")
+
+    def crear_solicitud(self, *args, **kwargs):
+        return self._prohibido()
+
+    def autorizar(self, *args, **kwargs):
+        return self._prohibido()
+
+    def rechazar(self, *args, **kwargs):
+        return self._prohibido()
+
+    def cargar_demanda(self, *args, **kwargs):
+        return self._prohibido()
+
+    def autorizar_demanda(self, *args, **kwargs):
+        return self._prohibido()
+
+    def rechazar_demanda(self, *args, **kwargs):
+        return self._prohibido()
+
+
+def obras_sociales_reales() -> bool:
+    return get_settings().integracion_obras_sociales == "real"
+
+
+def resolver_obra_social(obras_sociales: ObrasSocialesIntegracion) -> ObraSocial:
+    """OSDE by its RNOS code: one read-only GET to the listing. Stops with a clear message."""
+    try:
+        listado = obras_sociales.listar_obras_sociales()
+    except (ObrasSocialesNoDisponible, ObrasSocialesError):
         sys.exit(
-            f"seed: {' and '.join(reales)} is real. The seed only works with the simulators of "
-            "those two modules: the real coupons module allows one coupon per patient and group "
-            "in total, and the real obras sociales module would keep the requests of the demo "
-            "data. Set them to 'simulador' (or leave them unset) and run it again. "
-            "Nothing was changed."
+            "seed: the real obras sociales module could not be read (listing). Check "
+            "OBRAS_SOCIALES_URL and OBRAS_SOCIALES_APIKEY and try again. Nothing was changed."
+        )
+    for obra_social in listado:
+        if obra_social.rnos == OBRA_SOCIAL_RNOS:
+            return obra_social
+    sys.exit(
+        f"seed: the real obras sociales listing has no insurer with RNOS code {OBRA_SOCIAL_RNOS} "
+        f"({OBRA_SOCIAL}); {len(listado)} insurers were listed. Nothing was changed."
+    )
+
+
+def exigir_simuladores() -> None:
+    """Stops if the coupons module is set to its real client (irreversible there)."""
+    if get_settings().integracion_cupones == "real":
+        sys.exit(
+            "seed: INTEGRACION_CUPONES is real. The seed only works with the simulator of that "
+            "module: the real coupons module allows one coupon per patient and group in total, "
+            "so the seed would use them up. Set it to 'simulador' (or leave it unset) and run "
+            "it again. Nothing was changed."
         )
 
 
 def run() -> None:
     exigir_simuladores()
+    # Resolved before anything is written, so a failure changes nothing.
+    insurer = resolver_obra_social(ObrasSocialesReal()) if obras_sociales_reales() else None
     password_given = os.environ.get("SEED_PASSWORD", "")
     password = password_given or secrets.token_urlsafe(12)
     ctx = build_context(password)
+    ctx.insurer = insurer
     if ctx.turnos.obtener_laboratorio(1) is None:
         sys.exit(
             "seed: there are no extraction labs. Run the block 'MIGRACIÓN N2' of "
