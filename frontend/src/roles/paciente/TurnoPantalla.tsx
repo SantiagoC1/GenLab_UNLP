@@ -7,7 +7,7 @@ import { Button } from '../../components/Button'
 import { MapaLaboratorios } from '../../components/MapaLaboratorios'
 import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
-import { api, ApiError, json } from '../../lib/api'
+import { api, ApiError, json, errorMessage } from '../../lib/api'
 import {
   HORIZONTE_DIAS,
   formatearFechaHora,
@@ -98,7 +98,7 @@ export default function TurnoPantalla() {
       <div className="mt-4 space-y-3">
         {habilitados.isError && (
           <ErrorState onRetry={() => void habilitados.refetch()} retrying={habilitados.isFetching}>
-            {habilitados.error.message}
+            {errorMessage(habilitados.error)}
           </ErrorState>
         )}
         {laboratorios.isError && (
@@ -106,10 +106,10 @@ export default function TurnoPantalla() {
             onRetry={() => void laboratorios.refetch()}
             retrying={laboratorios.isFetching}
           >
-            {laboratorios.error.message}
+            {errorMessage(laboratorios.error)}
           </ErrorState>
         )}
-        {reservar.isError && <Alert kind="error">{reservar.error.message}</Alert>}
+        {reservar.isError && <Alert kind="error">{errorMessage(reservar.error)}</Alert>}
         {reservar.isSuccess && (
           <Alert kind="success">
             Turno reservado en {reservar.data.laboratorio.nombre} para el{' '}
@@ -219,7 +219,7 @@ export default function TurnoPantalla() {
                 {libres.isPending && <LoadingRows rows={3} label="Cargando turnos…" />}
                 {libres.isError && (
                   <ErrorState onRetry={() => void libres.refetch()} retrying={libres.isFetching}>
-                    {libres.error.message}
+                    {errorMessage(libres.error)}
                   </ErrorState>
                 )}
                 {libres.data?.motivo && <p className="text-sm text-muted">{libres.data.motivo}</p>}

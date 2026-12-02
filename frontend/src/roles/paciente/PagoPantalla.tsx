@@ -5,7 +5,7 @@ import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
-import { api, json } from '../../lib/api'
+import { api, json, errorMessage } from '../../lib/api'
 import type { Cupon } from '../../lib/cupones'
 import { downloadFile } from '../../lib/download'
 import { MIS_ESTUDIOS_KEY, useMisEstudios } from '../../lib/presupuesto'
@@ -106,8 +106,8 @@ export default function PagoPantalla() {
 
       <div className="mt-4 space-y-3">
         {estudios.isPending && <LoadingRows rows={3} label="Cargando…" />}
-        {estudios.isError && <Alert kind="error">{estudios.error.message}</Alert>}
-        {pagar.isError && <Alert kind="error">{pagar.error.message}</Alert>}
+        {estudios.isError && <Alert kind="error">{errorMessage(estudios.error)}</Alert>}
+        {pagar.isError && <Alert kind="error">{errorMessage(pagar.error)}</Alert>}
         {pagar.isSuccess && (
           <Alert kind="success">
             Pago registrado: USD {pagar.data.importe_usd}.
@@ -203,7 +203,7 @@ export default function PagoPantalla() {
                 }}
               />
             </div>
-            {errorCupon && <Alert kind="error">{errorCupon.message}</Alert>}
+            {errorCupon && <Alert kind="error">{errorMessage(errorCupon)}</Alert>}
             {aplicado && (
               <Button
                 variant="secondary"

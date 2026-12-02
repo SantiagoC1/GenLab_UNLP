@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   emptyRelativeForm,
@@ -258,6 +258,47 @@ describe('FamiliogramaPantalla', () => {
     expect(screen.getByText(/podés reintentar/)).toBeInTheDocument()
     expect(screen.getByLabelText('Nombre')).toHaveValue('Carolina')
     expect(sentTo(mock, SAVE)).toHaveLength(1)
+  })
+
+  it('disables the form and offers a retry while the kinships module is down', async () => {
+    let up = false
+    mockApi(
+      routes({
+        [KINSHIPS]: () =>
+          up
+            ? { body: [{ id: 1, name: 'progenitor' }] }
+            : {
+                status: 503,
+                body: { detalle: "El módulo externo 'familiograma' no está disponible." },
+              },
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/medico_tratante/familiograma?dni=30123456')
+
+    const error = await screen.findByRole('alert')
+    expect(error).toHaveTextContent(
+      'El módulo de familiograma no está disponible en este momento. Probá de nuevo en unos minutos; no se cambió nada.',
+    )
+    expect(error).not.toHaveTextContent("'familiograma'")
+    expect(screen.getByRole('button', { name: 'Agregar familiar' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Guardar familiares' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Guardar y generar familiograma' })).toBeDisabled()
+
+    up = true
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Agregar familiar' })).toBeEnabled()
+  })
+
+  it('has one primary action: saving alone is secondary', async () => {
+    mockApi(routes({ [RELATIVES]: { body: [MOTHER] } }))
+    renderApp('/medico_tratante/familiograma?dni=30123456')
+
+    const guardar = await screen.findByRole('button', { name: 'Guardar familiares' })
+    const generar = screen.getByRole('button', { name: 'Guardar y generar familiograma' })
+    expect(guardar.className).toContain('bg-panel')
+    expect(generar.className).toContain('bg-brand-solid')
   })
 
   it('shows the message of the module when it rejects the data', async () => {

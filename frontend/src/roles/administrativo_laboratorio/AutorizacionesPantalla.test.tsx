@@ -291,7 +291,7 @@ describe('Actualizar el estado de la solicitud', () => {
 
     const error = await screen.findByRole('alert')
     expect(error).toHaveTextContent('El módulo de obras sociales no está disponible')
-    expect(error).toHaveTextContent('No se cambió nada en el estudio')
+    expect(error).toHaveTextContent('no se cambió nada')
     // nothing technical in the message, and the study is still there to try again
     expect(error).not.toHaveTextContent('obras_sociales')
     expect(screen.getByRole('button', { name: 'Actualizar estado' })).toBeEnabled()

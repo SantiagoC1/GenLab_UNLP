@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
-import { api } from '../../lib/api'
+import { api, errorMessage } from '../../lib/api'
 import {
   HABILITADOS_KEY,
   LIMITE_INASISTENCIAS,
@@ -58,10 +58,10 @@ export default function TurnosPantalla() {
         {turnos.isPending && <LoadingRows rows={3} label="Cargando…" />}
         {turnos.isError && (
           <ErrorState onRetry={() => void turnos.refetch()} retrying={turnos.isFetching}>
-            {turnos.error.message}
+            {errorMessage(turnos.error)}
           </ErrorState>
         )}
-        {cancelar.isError && <Alert kind="error">{cancelar.error.message}</Alert>}
+        {cancelar.isError && <Alert kind="error">{errorMessage(cancelar.error)}</Alert>}
         {cancelar.isSuccess && (
           <Alert kind="success">
             Cancelaste el turno, sin costo. Tu estudio vuelve a estar habilitado para{' '}
