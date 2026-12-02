@@ -43,9 +43,19 @@ export interface ConfirmacionDePago {
   paciente_avisado: boolean
 }
 
-/** Ir a otra dirección. Está aparte para poder reemplazarlo en los tests. */
+/** Browser navigation. It lives apart so the tests can replace it. */
 export const navigation = {
   go: (url: string) => window.location.assign(url),
+  /**
+   * Opens an empty tab. It must be called synchronously inside the click handler, or the browser
+   * takes it for a pop-up and blocks it. Returns null when the browser blocked it. The opener is
+   * cut so the checkout page cannot reach back into the platform.
+   */
+  openBlank: (): Window | null => {
+    const tab = window.open('about:blank', '_blank')
+    if (tab) tab.opener = null
+    return tab
+  },
 }
 
 export function useCondicionesDePago(estudioId: number | undefined) {
@@ -58,14 +68,13 @@ export function useCondicionesDePago(estudioId: number | undefined) {
   })
 }
 
-/** Crea el cobro y manda al paciente al checkout de Mercado Pago. */
+/** Creates the charge. The caller decides where to open the Mercado Pago checkout. */
 export function useIrAPagarConMercadoPago() {
   return useMutation({
     mutationFn: (estudioId: number) =>
       api<Checkout>(`/presupuesto_pago/mis-estudios/${estudioId}/pago-mercadopago`, {
         method: 'POST',
       }),
-    onSuccess: (checkout) => navigation.go(checkout.init_point),
   })
 }
 
