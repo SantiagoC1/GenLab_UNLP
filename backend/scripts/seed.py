@@ -483,6 +483,14 @@ def reset() -> None:
             patient_ids = [p["id"] for p in patients]
             table("coupons").update({"patient_id": None}).in_("patient_id", patient_ids).execute()
             table("patients").delete().in_("id", patient_ids).execute()
+    # A payment that is not part of the seed (a manual test) may reference a seed coupon: it is
+    # kept, with its `coupon_code`, and only the link to the coupon is removed.
+    coupon_ids = [
+        c["id"]
+        for c in table("coupons").select("id").in_("code", list(SEED_COUPONS)).execute().data
+    ]
+    if coupon_ids:
+        table("payments").update({"coupon_id": None}).in_("coupon_id", coupon_ids).execute()
     table("coupons").delete().in_("code", list(SEED_COUPONS)).execute()
     for user in users_repository.list_users():
         if user["email"].startswith(SEED_PREFIX) and user["email"].endswith(f"@{DOMAIN}"):

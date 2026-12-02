@@ -202,6 +202,53 @@ def test_running_it_twice_creates_nothing_new(db):
     assert {name: len(db.rows(name)) for name in names} == first
 
 
+def test_reset_keeps_a_payment_outside_the_seed_that_references_a_seed_coupon(db, monkeypatch):
+    seed.run()
+    coupon = next(c for c in db.rows("coupons") if c["code"] == "CUP-0901")
+    # a manual test payment on the study of another doctor, paid with a seed coupon
+    db.table("payments").insert(
+        {"study_id": 1, "amount_usd": 472, "coupon_id": coupon["id"], "coupon_code": "CUP-0901"}
+    ).execute()
+    other = next(p for p in db.rows("payments") if p["study_id"] == 1)
+    real_table = db.table
+
+    def with_foreign_keys(name):
+        query = real_table(name)
+        if name == "coupons":
+            delete = query.delete
+
+            def checked_delete():
+                query.execute = _refuse_if_referenced(db, query.execute)
+                return delete()
+
+            query.delete = checked_delete
+        return query
+
+    monkeypatch.setattr(db, "table", with_foreign_keys)
+
+    seed.reset()  # payments_coupon_id_fkey would fail here without the fix
+
+    kept = [p for p in db.rows("payments") if p["study_id"] == 1]
+    assert [p["id"] for p in kept] == [other["id"]]
+    assert kept[0]["coupon_id"] is None
+    assert kept[0]["coupon_code"] == "CUP-0901"
+    assert db.rows("coupons") == []
+
+
+def _refuse_if_referenced(db, execute):
+    """Emulates the foreign key `payments.coupon_id`: deleting a coupon that a payment still
+    references fails, like in the database."""
+
+    def checked():
+        referenced = {p["coupon_id"] for p in db.rows("payments") if p.get("coupon_id")}
+        doomed = {c["id"] for c in db.rows("coupons") if c["code"] in seed.SEED_COUPONS}
+        if referenced & doomed:
+            raise RuntimeError('violates foreign key constraint "payments_coupon_id_fkey"')
+        return execute()
+
+    return checked
+
+
 def test_reset_removes_only_the_seed_rows_and_it_loads_again(db):
     seed.run()
 
