@@ -12,6 +12,7 @@ const ESTUDIO = {
   estado: 'Creado',
   cantidad_genes: 3,
   importe_usd: 500,
+  importe_ars: 500000,
   cobertura: null,
 }
 const LISTA = [
@@ -36,6 +37,7 @@ describe('Elegir la cobertura por obra social', () => {
     const user = userEvent.setup()
 
     expect(await screen.findByText('USD 500')).toBeInTheDocument()
+    expect(screen.getByText(/Equivalente en pesos/)).toHaveTextContent('$ 500.000,00')
     await user.selectOptions(await screen.findByLabelText('Obra social'), 'os-osde')
     expect(screen.getByText('80%')).toBeInTheDocument()
 

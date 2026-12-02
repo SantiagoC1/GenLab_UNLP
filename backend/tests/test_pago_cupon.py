@@ -80,6 +80,8 @@ def test_aplicar_un_cupon_vigente_muestra_el_nuevo_importe(client, entorno):
         "descuento": 20,
         "importe_original_usd": 500,
         "importe_con_descuento_usd": 400,
+        "importe_original_ars": 500.0,
+        "importe_con_descuento_ars": 400.0,
     }
     mis = client.get("/presupuesto_pago/mis-estudios").json()[0]
     assert mis["importe_usd"] == 500

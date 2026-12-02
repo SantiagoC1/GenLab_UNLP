@@ -258,6 +258,18 @@ def test_the_financial_record_lists_the_newest_first_with_patient_and_coupon(rep
     assert registro[0].paciente == "Lucía Fernández"
 
 
+def test_the_entries_of_some_studies_come_with_their_installments(repo, db):
+    estudio = repo.obtener(1)
+    repo.registrar_asiento(
+        estudio, 500, "mercadopago_credit_card", ahora(), None, 6, 110116.67, "9"
+    )
+
+    asientos = repo.listar_asientos_de_estudios([1])
+
+    assert [(a.estudio_id, a.cuotas, a.valor_cuota) for a in asientos] == [(1, 6, 110116.67)]
+    assert repo.listar_asientos_de_estudios([]) == []
+
+
 # --- through the services, over the Supabase repository -----------------------------------
 
 

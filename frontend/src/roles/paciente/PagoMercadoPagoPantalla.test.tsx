@@ -15,6 +15,8 @@ const CONDICIONES_SIN_CUPON = {
   estudio_id: 1,
   importe_original_usd: 590,
   importe_usd: 590,
+  importe_original_ars: 590000,
+  importe_ars: 590000,
   cupon: null,
   moneda: 'ARS',
   importe: 590000,
@@ -36,6 +38,7 @@ describe('Pagar con Mercado Pago: antes de pagar', () => {
     expect(await screen.findByText('USD 590', { selector: 'strong' })).toBeInTheDocument()
     expect(screen.getByText(/Mercado Pago te cobra/)).toHaveTextContent('$ 590.000,00')
     expect(screen.getByText(/hasta 6 cuotas con tarjeta de crédito/)).toBeInTheDocument()
+    expect(screen.getByText(/Mercado Pago puede sumar un costo de financiación/)).toBeVisible()
     expect(screen.getByText(/Elegís la cantidad al pagar en Mercado Pago/)).toBeInTheDocument()
     expect(screen.getByText(/tarjeta de crédito o de débito, o dinero en tu cuenta/)).toBeVisible()
     expect(screen.getByRole('button', { name: 'Pagar con Mercado Pago' })).toBeEnabled()
@@ -52,6 +55,7 @@ describe('Pagar con Mercado Pago: antes de pagar', () => {
           ...CONDICIONES_SIN_CUPON,
           cupon: 'CUP-0001',
           importe_usd: 472,
+          importe_ars: 472000,
           importe: 472000,
         },
       },
@@ -60,7 +64,8 @@ describe('Pagar con Mercado Pago: antes de pagar', () => {
 
     expect(await screen.findByText('USD 472', { selector: 'strong' })).toBeInTheDocument()
     expect(screen.getByText('USD 590', { selector: 's' })).toBeInTheDocument()
-    expect(screen.getByText('Cupón CUP-0001 aplicado.')).toBeInTheDocument()
+    expect(screen.getByText(/Cupón CUP-0001/)).toBeInTheDocument()
+    expect(screen.getByText(/\$\s590\.000,00/, { selector: 's' })).toBeInTheDocument()
     expect(screen.getByText(/Mercado Pago te cobra/)).toHaveTextContent('$ 472.000,00')
   })
 

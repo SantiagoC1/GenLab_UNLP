@@ -2,12 +2,8 @@ import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
-import {
-  describirMetodo,
-  describirRechazo,
-  formatearMonto,
-  type ConfirmacionDePago,
-} from '../../lib/mercadopago'
+import { describirMetodo, describirRechazo, type ConfirmacionDePago } from '../../lib/mercadopago'
+import { ResumenDelPago } from './DetalleDelCobro'
 
 interface Props {
   pago: ConfirmacionDePago
@@ -78,7 +74,6 @@ export function ResultadoDelPago({
 }
 
 function Aprobado({ pago }: { pago: ConfirmacionDePago }) {
-  const cuotas = pago.cuotas ?? 1
   return (
     <div className="space-y-4">
       <Alert kind="success">
@@ -99,29 +94,18 @@ function Aprobado({ pago }: { pago: ConfirmacionDePago }) {
           </h2>
           <Badge tone="ok">Aprobado</Badge>
         </div>
+        <ResumenDelPago
+          usd={pago.importe_usd}
+          cupon={pago.cupon}
+          ars={pago.importe_ars}
+          cuotas={pago.cuotas}
+          valorCuota={pago.valor_cuota}
+          totalPagadoArs={pago.total_pagado_ars}
+        />
         <dl className="space-y-2">
-          <div>
-            <dt className="text-muted">Importe del estudio</dt>
-            <dd>
-              USD {pago.importe_usd}
-              {pago.cupon && ` (con el cupón ${pago.cupon})`}
-            </dd>
-          </div>
           <div>
             <dt className="text-muted">Medio de pago</dt>
             <dd>{describirMetodo(pago.metodo)}</dd>
-          </div>
-          <div className="rounded-control bg-brand-soft p-3">
-            <dt className="text-muted">Cuotas</dt>
-            <dd className="font-medium">
-              {cuotas === 1
-                ? 'Pago en una sola cuota'
-                : `${cuotas} cuotas${
-                    pago.valor_cuota !== null && pago.moneda
-                      ? ` de ${formatearMonto(pago.valor_cuota, pago.moneda)}`
-                      : ''
-                  }`}
-            </dd>
           </div>
           {pago.mp_payment_id && (
             <div>

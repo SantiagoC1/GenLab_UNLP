@@ -18,6 +18,9 @@ const APROBADO = {
   detalle_mp: null,
   importe_original_usd: 590,
   importe_usd: 472,
+  importe_original_ars: 590000,
+  importe_ars: 472000,
+  total_pagado_ars: 472000.01,
   cupon: 'CUP-0001',
   metodo: 'mercadopago_credit_card',
   cuotas: 3,
@@ -69,11 +72,37 @@ describe('Resultado del pago: aprobado', () => {
     expect(plan.getByText('USD 472 (con el cupón CUP-0001)')).toBeInTheDocument()
     expect(plan.getByText('Tarjeta de crédito')).toBeInTheDocument()
     expect(plan.getByText(/3 cuotas de \$\s157\.333,33/)).toBeInTheDocument()
+    expect(plan.getByText(/\$\s472\.000,00/)).toBeInTheDocument()
+    expect(plan.getByText('Importe abonado')).toBeInTheDocument()
+    expect(plan.getByText(/\$\s472\.000,01/)).toBeInTheDocument()
     expect(plan.getByText('1001')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'sacar tu turno de extracción' })).toHaveAttribute(
       'href',
       '/paciente/turno',
     )
+  })
+
+  it('muestra el total pagado con la financiación cuando se pagó en cuotas', async () => {
+    mockApi({
+      [CONFIRMAR]: {
+        body: {
+          ...APROBADO,
+          cupon: null,
+          importe_usd: 500,
+          importe_ars: 500000,
+          cuotas: 6,
+          valor_cuota: 110116.67,
+          total_pagado_ars: 660700.02,
+        },
+      },
+    })
+    renderApp(VOLVIENDO)
+
+    const plan = within(await screen.findByRole('region', { name: 'Tu plan de pago' }))
+    expect(plan.getByText(/6 cuotas de \$\s110\.116,67/)).toBeInTheDocument()
+    expect(plan.getByText('Importe abonado').nextSibling).toHaveTextContent('$ 500.000,00')
+    expect(plan.getByText('Total pagado').nextSibling).toHaveTextContent('$ 660.700,02')
+    expect(plan.getByText(/incluye la financiación/)).toBeVisible()
   })
 
   it('muestra un pago en una sola cuota', async () => {
