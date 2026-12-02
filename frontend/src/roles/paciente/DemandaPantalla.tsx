@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { SelectField } from '../../components/SelectField'
-import { api } from '../../lib/api'
+import { api, errorMessage } from '../../lib/api'
 import { MIS_ESTUDIOS_KEY, useMisEstudios } from '../../lib/presupuesto'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
@@ -54,8 +54,8 @@ export default function DemandaPantalla() {
 
       <div className="mt-4 space-y-3">
         {estudios.isPending && <LoadingRows rows={3} label="Cargando…" />}
-        {estudios.isError && <Alert kind="error">{estudios.error.message}</Alert>}
-        {enviar.isError && <Alert kind="error">{enviar.error.message}</Alert>}
+        {estudios.isError && <Alert kind="error">{errorMessage(estudios.error)}</Alert>}
+        {enviar.isError && <Alert kind="error">{errorMessage(enviar.error)}</Alert>}
         {enviar.isSuccess && (
           <Alert kind="success">
             Recibimos tu demanda ({enviar.data.demanda_nombre}). El laboratorio la va a revisar y

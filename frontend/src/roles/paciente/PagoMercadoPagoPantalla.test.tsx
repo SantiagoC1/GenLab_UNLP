@@ -246,9 +246,11 @@ describe('Pagar con Mercado Pago: ir a pagar', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Pagar con Mercado Pago' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      "El módulo externo 'mercadopago' no está disponible.",
+    const error = await screen.findByRole('alert')
+    expect(error).toHaveTextContent(
+      'Mercado Pago no está disponible en este momento. Probá de nuevo en unos minutos; no se cambió nada.',
     )
+    expect(error).not.toHaveTextContent("'mercadopago'")
     expect(tab.close).toHaveBeenCalledTimes(1)
     expect(tab.location.href).toBe('about:blank')
     expect(go).not.toHaveBeenCalled()
