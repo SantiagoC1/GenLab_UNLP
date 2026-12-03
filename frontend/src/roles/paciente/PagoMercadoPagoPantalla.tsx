@@ -115,10 +115,9 @@ export default function PagoMercadoPagoPantalla() {
         <div className="mb-6">
           <ResultadoDelPago
             pago={consultar.data}
-            onReintentar={() => {
-              consultar.reset()
-              setEsperando(null)
-            }}
+            // Retrying starts the checkout right away: there is no second step to click.
+            onReintentar={() => irAPagar(consultar.data.estudio_id)}
+            reintentando={pagar.isPending || redirigiendo}
             onConsultar={() => consultarPago(consultar.data.estudio_id)}
             consultando={consultar.isPending}
             onVerEstudios={() => navigate('/paciente/estudios')}
@@ -208,13 +207,16 @@ export default function PagoMercadoPagoPantalla() {
 
             {pagar.isError && <Alert kind="error">{errorMessage(pagar.error)}</Alert>}
 
-            <Button
-              onClick={() => irAPagar(estudio.id)}
-              loading={pagar.isPending || redirigiendo}
-              disabled={!condiciones.data}
-            >
-              Pagar con Mercado Pago
-            </Button>
+            {/* After a rejection, "Reintentar el pago" is the one primary action. */}
+            {consultar.data?.resultado !== 'rechazado' && (
+              <Button
+                onClick={() => irAPagar(estudio.id)}
+                loading={pagar.isPending || redirigiendo}
+                disabled={!condiciones.data}
+              >
+                Pagar con Mercado Pago
+              </Button>
+            )}
             {redirigiendo && (
               <p role="status" className="text-sm text-muted">
                 Te llevamos a Mercado Pago…

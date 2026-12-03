@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
@@ -12,6 +12,8 @@ interface Props {
   /** Pending or not found yet: ask Mercado Pago again. */
   onConsultar: () => void
   consultando?: boolean
+  /** Rejected: the checkout is being created. */
+  reintentando?: boolean
   onVerEstudios: () => void
 }
 
@@ -25,6 +27,7 @@ export function ResultadoDelPago({
   onReintentar,
   onConsultar,
   consultando,
+  reintentando,
   onVerEstudios,
 }: Props) {
   if (pago.resultado === 'aprobado') return <Aprobado pago={pago} />
@@ -68,20 +71,20 @@ export function ResultadoDelPago({
         El pago no se realizó. {describirRechazo(pago.detalle_mp)} No se registró ningún pago y tu
         estudio sigue sin pagar.
       </Alert>
-      <Button onClick={onReintentar}>Reintentar el pago</Button>
+      <Button onClick={onReintentar} loading={reintentando}>
+        Reintentar el pago
+      </Button>
     </div>
   )
 }
 
 function Aprobado({ pago }: { pago: ConfirmacionDePago }) {
+  const navigate = useNavigate()
   return (
     <div className="space-y-4">
       <Alert kind="success">
-        Pago aprobado. Tu estudio {pago.estudio_id} está {pago.estado_estudio} y ya podés{' '}
-        <Link to="/paciente/turno" className="font-medium underline">
-          sacar tu turno de extracción
-        </Link>
-        .
+        Pago aprobado. Tu estudio {pago.estudio_id} está {pago.estado_estudio} y ya podés sacar tu
+        turno de extracción.
       </Alert>
 
       <section
@@ -116,6 +119,8 @@ function Aprobado({ pago }: { pago: ConfirmacionDePago }) {
         </dl>
         <p className="text-muted">Las cuotas las maneja Mercado Pago.</p>
       </section>
+
+      <Button onClick={() => navigate('/paciente/turno')}>Sacar turno de extracción</Button>
     </div>
   )
 }

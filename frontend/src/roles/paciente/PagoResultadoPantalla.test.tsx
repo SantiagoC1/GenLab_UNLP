@@ -1,7 +1,12 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { describirMetodo, describirRechazo, formatearMonto } from '../../lib/mercadopago'
+import {
+  describirMetodo,
+  describirRechazo,
+  formatearMonto,
+  navigation,
+} from '../../lib/mercadopago'
 import { mockApi, renderApp, sentTo, startTestSession } from '../../test-utils'
 
 const VUELTA = '/paciente/pago-resultado'
@@ -76,10 +81,19 @@ describe('Resultado del pago: aprobado', () => {
     expect(plan.getByText('Importe abonado')).toBeInTheDocument()
     expect(plan.getByText(/\$\s472\.000,01/)).toBeInTheDocument()
     expect(plan.getByText('1001')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'sacar tu turno de extracción' })).toHaveAttribute(
-      'href',
-      '/paciente/turno',
-    )
+    // The way on is one primary button, not a link inside the alert.
+    expect(screen.queryByRole('link', { name: /sacar tu turno/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sacar turno de extracción' })).toBeEnabled()
+  })
+
+  it('el botón principal lleva a sacar el turno', async () => {
+    mockApi({ [CONFIRMAR]: { body: APROBADO } })
+    renderApp(VOLVIENDO)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Sacar turno de extracción' }))
+
+    expect(await screen.findByRole('heading', { name: 'Sacar turno de extracción' })).toBeVisible()
   })
 
   it('muestra el total pagado con la financiación cuando se pagó en cuotas', async () => {
@@ -173,10 +187,15 @@ describe('Resultado del pago: rechazado', () => {
     detalle_mp: 'cc_rejected_insufficient_amount',
   }
 
-  it('dice por qué y ofrece reintentar el pago', async () => {
-    mockApi({
+  it('dice por qué y "Reintentar el pago" crea el cobro y va directo al checkout', async () => {
+    const go = vi.spyOn(navigation, 'go').mockImplementation(() => {})
+    const mock = mockApi({
       [CONFIRMAR]: { body: RECHAZADO },
       'GET /presupuesto_pago/mis-estudios': { body: [] },
+      'POST /presupuesto_pago/mis-estudios/1/pago-mercadopago': {
+        status: 201,
+        body: { init_point: 'https://mp.test/checkout', preference_id: 'PREF-1' },
+      },
     })
     renderApp(VOLVIENDO)
     const user = userEvent.setup()
@@ -186,7 +205,36 @@ describe('Resultado del pago: rechazado', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Reintentar el pago' }))
 
-    expect(await screen.findByRole('heading', { name: 'Pagar con Mercado Pago' })).toBeVisible()
+    await vi.waitFor(() => expect(go).toHaveBeenCalledWith('https://mp.test/checkout'))
+    expect(sentTo(mock, 'POST /presupuesto_pago/mis-estudios/1/pago-mercadopago')).toHaveLength(1)
+  })
+
+  it('después de un rechazo hay una sola acción principal', async () => {
+    mockApi({
+      [CONFIRMAR]: { body: RECHAZADO },
+      'GET /presupuesto_pago/mis-estudios': { body: [] },
+    })
+    renderApp(VOLVIENDO)
+
+    await screen.findByRole('alert')
+    expect(screen.getAllByRole('button', { name: /pago|Pagar/ })).toHaveLength(1)
+  })
+
+  it('si no se puede crear el cobro lo dice con errorMessage', async () => {
+    mockApi({
+      [CONFIRMAR]: { body: RECHAZADO },
+      'GET /presupuesto_pago/mis-estudios': { body: [] },
+      'POST /presupuesto_pago/mis-estudios/1/pago-mercadopago': {
+        status: 503,
+        body: { detalle: "El módulo externo 'mercadopago' no está disponible." },
+      },
+    })
+    renderApp(VOLVIENDO)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Reintentar el pago' }))
+
+    expect(await screen.findAllByRole('alert')).toHaveLength(2)
   })
 
   it('usa un texto general cuando no se sabe el motivo', async () => {
@@ -198,20 +246,79 @@ describe('Resultado del pago: rechazado', () => {
 })
 
 describe('Resultado del pago: sin pago y con errores', () => {
+  const CONSULTAR = 'POST /presupuesto_pago/mis-estudios/1/pago-mercadopago/consultar'
+  const PAGABLE = { id: 1, estado: 'Creado', cantidad_genes: 8, importe_usd: 590, cobertura: null }
+
   it.each([`${VUELTA}`, `${VUELTA}?status=null&payment_id=null&collection_id=null`])(
-    'si no hay pago (%s) no consulta nada y ofrece volver a intentar',
+    'sin identificador (%s) no afirma que no se cobró, no confirma nada y ofrece consultar',
     async (direccion) => {
-      const mock = mockApi({})
+      const mock = mockApi({ 'GET /presupuesto_pago/mis-estudios': { body: [PAGABLE] } })
       renderApp(direccion)
       const user = userEvent.setup()
 
-      expect(await screen.findByRole('status')).toHaveTextContent('No se realizó el pago')
-      expect(screen.getByRole('status')).toHaveTextContent('No se te cobró nada')
+      expect(await screen.findByRole('status')).toHaveTextContent('No recibimos el pago')
+      expect(screen.getByRole('status')).toHaveTextContent('Si pagaste, consultá tu pago')
+      expect(screen.getByRole('status')).not.toHaveTextContent('No se te cobró nada')
       expect(sentTo(mock, CONFIRMAR)).toEqual([])
+      expect(
+        await screen.findByRole('button', { name: 'Ya pagué, consultar mi pago' }),
+      ).toBeEnabled()
       await user.click(screen.getByRole('button', { name: 'Volver a intentar el pago' }))
       expect(await screen.findByRole('heading', { name: 'Pagar con Mercado Pago' })).toBeVisible()
     },
   )
+
+  it('"Ya pagué" hace la misma consulta de la pantalla de pago y muestra el resultado', async () => {
+    const mock = mockApi({
+      'GET /presupuesto_pago/mis-estudios': { body: [PAGABLE] },
+      [CONSULTAR]: { body: APROBADO },
+    })
+    renderApp(VUELTA)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Ya pagué, consultar mi pago' }))
+
+    expect(await screen.findByRole('region', { name: 'Tu plan de pago' })).toBeVisible()
+    expect(sentTo(mock, CONSULTAR)).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Sacar turno de extracción' })).toBeVisible()
+  })
+
+  it('usa la referencia del estudio que manda Mercado Pago aunque haya varios estudios', async () => {
+    const mock = mockApi({
+      'GET /presupuesto_pago/mis-estudios': { body: [PAGABLE, { ...PAGABLE, id: 2 }] },
+      [CONSULTAR]: { body: APROBADO },
+    })
+    renderApp(`${VUELTA}?external_reference=genlab-study-1&payment_id=null`)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Ya pagué, consultar mi pago' }))
+
+    await screen.findByRole('region', { name: 'Tu plan de pago' })
+    expect(sentTo(mock, CONSULTAR)).toHaveLength(1)
+  })
+
+  it('si no se sabe qué estudio es, lleva a la pantalla de pago donde está "Ya pagué"', async () => {
+    mockApi({ 'GET /presupuesto_pago/mis-estudios': { body: [PAGABLE, { ...PAGABLE, id: 2 }] } })
+    renderApp(VUELTA)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Ir a pagar con Mercado Pago' }))
+
+    expect(await screen.findByRole('heading', { name: 'Pagar con Mercado Pago' })).toBeVisible()
+  })
+
+  it('"Ya pagué" sin pago todavía lo dice sin dar error', async () => {
+    mockApi({
+      'GET /presupuesto_pago/mis-estudios': { body: [PAGABLE] },
+      [CONSULTAR]: { body: { ...SIN_ACREDITAR, resultado: 'sin_pago', mp_payment_id: null } },
+    })
+    renderApp(VUELTA)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Ya pagué, consultar mi pago' }))
+
+    expect(await screen.findByText(/Todavía no encontramos tu pago/)).toBeVisible()
+  })
 
   it('muestra el error del servidor y deja reintentar', async () => {
     let consultas = 0
