@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { FileField } from '../../components/FileField'
 import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
 import { api, json, errorMessage } from '../../lib/api'
@@ -194,26 +195,20 @@ export default function PagoPantalla() {
                 Aplicar cupón
               </Button>
             </form>
-            <div>
-              <label htmlFor="cupon-pdf" className="block text-sm font-medium text-ink">
-                O adjuntá el PDF del cupón
-              </label>
-              <input
-                id="cupon-pdf"
-                type="file"
-                accept="application/pdf"
-                className="mt-1 block w-full text-sm"
-                onChange={(e) => {
-                  const archivo = e.target.files?.[0]
-                  if (archivo) {
-                    aplicarCodigo.reset()
-                    quitar.reset()
-                    aplicarPdf.mutate({ estudio: estudio.id, archivo })
-                  }
-                  e.target.value = ''
-                }}
-              />
-            </div>
+            <FileField
+              label="O adjuntá el PDF del cupón"
+              accept="application/pdf"
+              disabled={aplicarPdf.isPending}
+              onChange={(e) => {
+                const archivo = e.target.files?.[0]
+                if (archivo) {
+                  aplicarCodigo.reset()
+                  quitar.reset()
+                  aplicarPdf.mutate({ estudio: estudio.id, archivo })
+                }
+                e.target.value = ''
+              }}
+            />
             {errorCupon && <Alert kind="error">{errorMessage(errorCupon)}</Alert>}
             {aplicado && (
               <Button
@@ -335,23 +330,18 @@ export default function PagoPantalla() {
                   </p>
                   <div className="mt-1 flex gap-3">
                     {estudio && cupon.estado === 'Vigente' && (
-                      <button
-                        type="button"
-                        className="text-brand underline"
-                        onClick={() => aplicar(cupon.codigo)}
-                      >
+                      <Button variant="ghost" onClick={() => aplicar(cupon.codigo)}>
                         Usar este cupón
-                      </button>
+                      </Button>
                     )}
-                    <button
-                      type="button"
-                      className="text-brand underline"
+                    <Button
+                      variant="ghost"
                       onClick={() => {
                         downloadFile(cupon.pdf_url, `cupon-${cupon.codigo}.pdf`).catch(() => {})
                       }}
                     >
                       Descargar PDF
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </li>

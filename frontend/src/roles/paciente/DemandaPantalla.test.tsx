@@ -62,7 +62,7 @@ describe('Solicitar la reautorización con una demanda', () => {
     // `fireEvent` skips the `accept` filter that `userEvent.upload` applies
     fireEvent.change(entrada, { target: { files: [imagen] } })
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Solo se aceptan archivos PDF.')
+    await vi.waitFor(() => expect(entrada).toHaveAttribute('aria-invalid', 'true'))
     expect(screen.getByRole('button', { name: 'Pedir la reautorización' })).toBeDisabled()
     expect(mock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
   })
@@ -106,5 +106,34 @@ describe('Solicitar la reautorización con una demanda', () => {
     mockApi({ [ESTUDIOS]: { body: [] } })
     renderApp(PATH)
     expect(await screen.findByText('No tenés estudios Rechazados.')).toBeInTheDocument()
+  })
+})
+
+describe('Demanda: formulario', () => {
+  it('el campo del PDF tiene el estilo del sistema y el botón explica por qué está deshabilitado', async () => {
+    mockApi({ [ESTUDIOS]: { body: [RECHAZADO] } })
+    renderApp(PATH)
+
+    const entrada = await screen.findByLabelText('PDF de la demanda')
+    expect(entrada).toHaveClass('min-h-11', 'file:min-h-11', 'border-line')
+    expect(entrada).toHaveAccessibleDescription('Solo se aceptan archivos PDF.')
+    const boton = screen.getByRole('button', { name: 'Pedir la reautorización' })
+    expect(boton).toBeDisabled()
+    expect(boton).toHaveAccessibleDescription(
+      'Elegí el PDF de la demanda para poder pedir la reautorización.',
+    )
+  })
+
+  it('el error del archivo queda atado al campo', async () => {
+    mockApi({ [ESTUDIOS]: { body: [RECHAZADO] } })
+    renderApp(PATH)
+    const entrada = await screen.findByLabelText('PDF de la demanda')
+
+    fireEvent.change(entrada, {
+      target: { files: [new File(['x'], 'notas.txt', { type: 'text/plain' })] },
+    })
+
+    await vi.waitFor(() => expect(entrada).toHaveAttribute('aria-invalid', 'true'))
+    expect(entrada).toHaveAccessibleDescription('Solo se aceptan archivos PDF.')
   })
 })
