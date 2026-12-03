@@ -77,7 +77,7 @@ Ingresar como administrativo → **Emitir el presupuesto**.
 → **Registrar la autorización de la obra social**.
 
 1. Aparece el 1.º estudio de Lucía Fernández con OSDE al 85 % (80 % si el módulo es el simulador).
-2. Autorizar: el estudio pasa a **Autorizado**, que se considera autorizado y pagado, y se asienta en el registro financiero. La plataforma avisa primero al módulo de obras sociales y guarda el porcentaje que este responde. (Rechazar exige el motivo, de 3 caracteres como mínimo.)
+2. Elegir la respuesta (no viene ninguna preseleccionada; hasta entonces el botón explica por qué está deshabilitado) y **Registrar la respuesta**: se abre una confirmación que dice qué pasa. Confirmar con **Registrar la autorización**: el estudio pasa a **Autorizado**, que se considera autorizado y pagado, y se asienta en el registro financiero. La plataforma avisa primero al módulo de obras sociales y guarda el porcentaje que este responde. (Rechazar exige el motivo, de 3 caracteres como mínimo.)
 
 *Se muestra:* M4-RF3, RF7 y RF9, escenarios 12 y 18. Consume ese estudio: para repetirlo, `make seed ARGS=--reset`.
 
@@ -131,7 +131,7 @@ Como administrativo → **Simuladores de actores externos** → notificación de
 Como administrativo → **Pedir el remuestreo de un estudio**.
 
 1. La lista muestra solo los estudios **En viaje a Corea** o **En el área de bioinformática**, con paciente y DNI. Elegir el 3.º estudio de Joel.
-2. Motivo: «Mala calidad de la muestra» y un detalle (por ejemplo «Llegó hemolizada a Corea»). Pedir.
+2. Motivo: «Mala calidad de la muestra» y un detalle (por ejemplo «Llegó hemolizada a Corea»). Pedir remuestreo y confirmar en el diálogo («Pedir el remuestreo»), que avisa que se notifica al médico y al paciente y que no se puede deshacer.
 3. El estudio vuelve a **Turno sacado**, **sin costo y sin crear un estudio nuevo**; se avisa al médico y al paciente. El estudio sale de la lista y, mientras esté pendiente, no se puede pedir otro remuestreo.
 4. Mostrar que el 1.º estudio de Paula Ramos ya tiene el remuestreo pendiente cargado por el seed.
 

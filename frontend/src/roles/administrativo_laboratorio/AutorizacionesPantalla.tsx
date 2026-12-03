@@ -5,6 +5,7 @@ import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { FIELD_CLASS, TextField } from '../../components/TextField'
 import { useToast } from '../../components/toast-context'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { api, errorMessage, json } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
 import { LoadingRows } from '../../components/Skeleton'
@@ -92,7 +93,9 @@ export default function AutorizacionesPantalla() {
   const queryClient = useQueryClient()
   const { notify } = useToast()
   const [seleccionado, setSeleccionado] = useState<number | null>(null)
-  const [resultado, setResultado] = useState<'Autorizado' | 'Rechazado'>('Autorizado')
+  // Nothing is preselected: the administrative user has to choose what the obra social answered.
+  const [resultado, setResultado] = useState<'Autorizado' | 'Rechazado' | ''>('')
+  const [confirmando, setConfirmando] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [motivoTocado, setMotivoTocado] = useState(false)
   const [porcentaje, setPorcentaje] = useState('')
@@ -156,12 +159,27 @@ export default function AutorizacionesPantalla() {
     setMotivo('')
     setMotivoTocado(false)
     setPorcentaje('')
-    setResultado('Autorizado')
+    setResultado('')
+    setConfirmando(false)
   }
 
   const huboCambioAfuera = actualizar.isSuccess && actualizar.data.actualizado
   const bloqueado =
-    faltaMotivo || errorDelPorcentaje !== null || actualizar.isPending || registrar.isPending
+    resultado === '' ||
+    faltaMotivo ||
+    errorDelPorcentaje !== null ||
+    actualizar.isPending ||
+    registrar.isPending
+  // Why "Registrar la respuesta" is disabled, said next to the button.
+  const motivoDelBloqueo = actualizar.isPending
+    ? 'Esperá a que termine la consulta a la obra social.'
+    : resultado === ''
+      ? 'Elegí si la obra social autorizó o rechazó.'
+      : faltaMotivo
+        ? `Escribí el motivo del rechazo (al menos ${MOTIVO_MINIMO} caracteres).`
+        : errorDelPorcentaje !== null
+          ? 'Corregí el porcentaje de cobertura.'
+          : undefined
 
   return (
     <section>
@@ -240,9 +258,8 @@ export default function AutorizacionesPantalla() {
               event.preventDefault()
               setMotivoTocado(true)
               if (bloqueado) return
-              actualizar.reset()
-              setEstado(null)
-              registrar.mutate(estudio.estudio_id)
+              // Authorizing or rejecting is final and notifies the patient: ask first.
+              setConfirmando(true)
             }}
           >
             <h2 className="font-medium text-ink">Respuesta de la obra social</h2>
@@ -289,9 +306,8 @@ export default function AutorizacionesPantalla() {
                   El paciente adjuntó una demanda ({estudio.demanda_nombre}) para pedir la
                   reautorización.
                 </p>
-                <button
-                  type="button"
-                  className="text-brand underline"
+                <Button
+                  variant="ghost"
                   onClick={() => {
                     setErrorDescarga(null)
                     downloadFile(
@@ -301,7 +317,7 @@ export default function AutorizacionesPantalla() {
                   }}
                 >
                   Descargar la demanda
-                </button>
+                </Button>
                 {errorDescarga && <Alert kind="error">{errorDescarga}</Alert>}
               </div>
             ) : (
@@ -363,12 +379,41 @@ export default function AutorizacionesPantalla() {
                 </p>
               </div>
             )}
-            <Button type="submit" loading={registrar.isPending} disabled={bloqueado}>
+            <Button
+              type="submit"
+              loading={registrar.isPending}
+              disabled={bloqueado}
+              disabledReason={motivoDelBloqueo}
+            >
               Registrar la respuesta
             </Button>
           </form>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmando && estudio !== undefined && resultado !== ''}
+        title={
+          resultado === 'Rechazado'
+            ? `¿Registrar el rechazo del estudio ${estudio?.estudio_id}?`
+            : `¿Registrar la autorización del estudio ${estudio?.estudio_id}?`
+        }
+        confirmLabel={
+          resultado === 'Rechazado' ? 'Registrar el rechazo' : 'Registrar la autorización'
+        }
+        variant={resultado === 'Rechazado' ? 'destructive' : 'default'}
+        loading={registrar.isPending}
+        onConfirm={() => {
+          if (!estudio) return
+          actualizar.reset()
+          setEstado(null)
+          registrar.mutate(estudio.estudio_id, { onSettled: () => setConfirmando(false) })
+        }}
+        onCancel={() => setConfirmando(false)}
+      >
+        {resultado === 'Rechazado'
+          ? `La obra social de ${estudio?.paciente} rechazó la cobertura. Se registra el motivo y se avisa al paciente. No se puede deshacer.`
+          : `La obra social de ${estudio?.paciente} autorizó la cobertura. El estudio pasa a Autorizado y se avisa al paciente. No se puede deshacer.`}
+      </ConfirmDialog>
     </section>
   )
 }

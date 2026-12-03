@@ -338,3 +338,33 @@ describe('Pagar el estudio', () => {
     await vi.waitFor(() => expect(sentTo(mock, CUPON)).toEqual([{ codigo: 'CUP-0001' }]))
   })
 })
+
+describe('Pagar el estudio: controles', () => {
+  it('el campo del PDF del cupón y los botones de los cupones tienen un tamaño cómodo', async () => {
+    mockApi({
+      [MODO]: SIMULADOR,
+      [ESTUDIOS]: { body: [CREADO] },
+      [CUPONES]: {
+        body: [
+          {
+            codigo: 'CUP-0001',
+            descuento: 20,
+            estado: 'Vigente',
+            pdf_url: '/cupones/CUP-0001/pdf',
+            qr: null,
+            medico: 'ana@example.com',
+            paciente: 'lucia@example.com',
+          },
+        ],
+      },
+    })
+    renderApp(PATH)
+
+    expect(await screen.findByLabelText('O adjuntá el PDF del cupón')).toHaveClass(
+      'min-h-11',
+      'file:min-h-11',
+    )
+    expect(screen.getByRole('button', { name: 'Usar este cupón' })).toHaveClass('min-h-11')
+    expect(screen.getByRole('button', { name: 'Descargar PDF' })).toHaveClass('min-h-11')
+  })
+})
