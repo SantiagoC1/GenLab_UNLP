@@ -116,8 +116,32 @@ def test_a_second_failure_is_not_hidden(cdss_real):
     assert len(cdss_real["llamadas"]) == 2
 
 
-@pytest.mark.parametrize("status", [400, 401, 404, 422])
-def test_a_4xx_is_never_retried(cdss_real, status):
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_a_gateway_error_is_retried_once_setting_the_strategy_again(cdss_real, status):
+    cdss_real["fallos"] = [status]
+
+    assert diagnosticar() == ["FABRY"]
+    assert [m for m, _ in cdss_real["llamadas"]] == ["PUT", "PUT", "POST"]
+
+
+def test_a_gateway_error_on_the_diagnosis_itself_is_retried_from_the_strategy(cdss_real):
+    # The PUT answers, the POST gets a 503: the second try starts again with the PUT.
+    cdss_real["fallos"] = [200, 503]
+
+    assert diagnosticar() == ["FABRY"]
+    assert [m for m, _ in cdss_real["llamadas"]] == ["PUT", "POST", "PUT", "POST"]
+
+
+def test_a_gateway_error_twice_is_not_hidden(cdss_real):
+    cdss_real["fallos"] = [503, 502]
+
+    with pytest.raises(httpx.HTTPStatusError):
+        diagnosticar()
+    assert len(cdss_real["llamadas"]) == 2
+
+
+@pytest.mark.parametrize("status", [400, 401, 404, 422, 500])
+def test_a_4xx_or_a_500_is_never_retried(cdss_real, status):
     cdss_real["fallos"] = [status]
 
     with pytest.raises(httpx.HTTPStatusError):

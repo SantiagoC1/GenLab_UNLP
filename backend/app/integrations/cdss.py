@@ -8,9 +8,11 @@ from app.core.config import get_settings
 
 # The service on Render sleeps and takes about 28 seconds to wake up on the first call.
 TIMEOUT_SECONDS = 45
-# One more try when the module did not answer in time or could not be reached (never on an HTTP
-# error: a 4xx is our mistake and trying again does not fix it).
+# One more try when the module did not answer in time, could not be reached, or answered with a
+# gateway error while the service wakes up. Any other HTTP error is not retried: a 4xx is our
+# mistake and a 500 is a real failure of the module.
 RETRIES = 1
+GATEWAY_ERRORS = frozenset({502, 503, 504})
 _STRATEGIES = {
     "sintomas_coincidentes": "MAYOR_CANTIDAD_SINTOMAS",
     "sintomas_cardinales_coincidentes": "MAYOR_CANTIDAD_CARDINALES",
@@ -54,6 +56,9 @@ class CdssReal(CdssIntegracion):
                 return self._consultar(sintomas, estrategia)
             except (httpx.TimeoutException, httpx.ConnectError):
                 if attempt == RETRIES:
+                    raise
+            except httpx.HTTPStatusError as error:
+                if error.response.status_code not in GATEWAY_ERRORS or attempt == RETRIES:
                     raise
         raise AssertionError("unreachable")  # pragma: no cover
 
