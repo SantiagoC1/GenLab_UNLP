@@ -58,7 +58,8 @@ class CdssReal(CdssIntegracion):
                 if attempt == RETRIES:
                     raise
             except httpx.HTTPStatusError as error:
-                if error.response.status_code not in GATEWAY_ERRORS or attempt == RETRIES:
+                status = error.response.status_code if error.response is not None else None
+                if status not in GATEWAY_ERRORS or attempt == RETRIES:
                     raise
         raise AssertionError("unreachable")  # pragma: no cover
 
