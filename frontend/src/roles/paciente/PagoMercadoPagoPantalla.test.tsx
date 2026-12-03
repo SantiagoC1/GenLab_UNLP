@@ -376,9 +376,39 @@ describe('Pagar con Mercado Pago: "Ya pagué, consultar mi pago"', () => {
     await user.click(await consultar())
 
     expect(await screen.findByText(/La tarjeta no tiene fondos suficientes/)).toBeVisible()
+    // One primary action: the retry, not a second "Pagar con Mercado Pago" under it.
+    expect(screen.queryByRole('button', { name: 'Pagar con Mercado Pago' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Reintentar el pago' }))
     expect(screen.queryByText(/La tarjeta no tiene fondos suficientes/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pagar con Mercado Pago' })).toBeEnabled()
+  })
+
+  it('rechazado: "Reintentar el pago" abre el checkout directamente', async () => {
+    const tab = fakeTab()
+    const openBlank = vi.spyOn(navigation, 'openBlank').mockReturnValue(tab as unknown as Window)
+    const mock = abrir({
+      ...BASE,
+      resultado: 'rechazado',
+      estado_mp: 'rejected',
+      detalle_mp: 'cc_rejected_insufficient_amount',
+      mp_payment_id: '1001',
+    })
+    const crear = vi.fn()
+    const original = mock.getMockImplementation()!
+    mock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST' && String(input).endsWith('/pago-mercadopago')) {
+        crear()
+        return new Response(JSON.stringify(CHECKOUT), { status: 201 })
+      }
+      return original(input, init)
+    })
+    const user = userEvent.setup()
+
+    await user.click(await consultar())
+    await user.click(await screen.findByRole('button', { name: 'Reintentar el pago' }))
+
+    await vi.waitFor(() => expect(tab.location.href).toBe(INIT_POINT))
+    expect(openBlank).toHaveBeenCalledTimes(1)
+    expect(crear).toHaveBeenCalledTimes(1)
   })
 
   it('sin pago todavía: dice que no lo encontró y no es un error', async () => {
