@@ -1,6 +1,8 @@
 """What the patient can do with their own studies: coverage, payment and reauthorization."""
 
 import re
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as PlazoVencido
 from datetime import UTC, datetime
 from urllib.parse import unquote
 
@@ -69,6 +71,28 @@ def llamar_obras_sociales(operacion, *args, **kwargs):
         raise InvalidIntegration(INTEGRACION_OBRAS_SOCIALES) from None
 
 
+# The listing of obras sociales that fills the screen: a page of this size, never more than
+# `OBRAS_SOCIALES_MAXIMAS` of them, and it may take `LISTADO_PLAZO_SECONDS` at most.
+LISTADO_POR_PAGINA = 50
+OBRAS_SOCIALES_MAXIMAS = 100
+LISTADO_PLAZO_SECONDS = 15.0
+
+
+def llamar_con_plazo(operacion, plazo: float, *args, **kwargs):
+    """Like `llamar_obras_sociales`, but a module that is still silent after `plazo` seconds is
+    a friendly 503 instead of a screen that hangs."""
+    ejecutor = ThreadPoolExecutor(max_workers=1)
+    try:
+        futuro = ejecutor.submit(llamar_obras_sociales, operacion, *args, **kwargs)
+        try:
+            return futuro.result(timeout=plazo)
+        except PlazoVencido:
+            raise InvalidIntegration(INTEGRACION_OBRAS_SOCIALES) from None
+    finally:
+        # The slow call is left to finish by itself: nobody waits for it.
+        ejecutor.shutdown(wait=False)
+
+
 def avisar(avisos: AvisosIntegracion, destinatario: str, mensaje: str) -> bool:
     """A failing notice never undoes the operation that triggered it."""
     try:
@@ -104,9 +128,15 @@ class PacienteServicio:
         return [self._salida(e, asientos.get(e.id)) for e in estudios]
 
     def listar_obras_sociales(self, buscar: str | None = None) -> list[ObraSocialSalida]:
-        items = llamar_obras_sociales(self.obras_sociales.listar_obras_sociales, buscar=buscar)
+        items = llamar_con_plazo(
+            self.obras_sociales.listar_obras_sociales,
+            LISTADO_PLAZO_SECONDS,
+            por_pagina=LISTADO_POR_PAGINA,
+            buscar=buscar,
+        )
         return [
-            ObraSocialSalida(id=o.id, nombre=o.nombre, cobertura=round(o.porcentaje)) for o in items
+            ObraSocialSalida(id=o.id, nombre=o.nombre, cobertura=round(o.porcentaje))
+            for o in items[:OBRAS_SOCIALES_MAXIMAS]
         ]
 
     # --- M4-RF3 and M4-RF4: choose the social security coverage -----------------------------

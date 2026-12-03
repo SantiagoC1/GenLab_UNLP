@@ -11,6 +11,9 @@ PAGE_SIZE = 10
 MAX_RESULTS = 50
 REGION = "us-east-1"
 TIMEOUT_SECONDS = 15
+# Shorter searches are not sent to the module: they match too much to be useful.
+MIN_SEARCH_CHARS = 3
+NO_RESULTS = {"items": [], "has_more": False}
 
 # SIMULADOR: no son códigos de SNOMED reales. El prefijo `SIM-` evita que se confundan con datos
 # clínicos si un síntoma de ejemplo se guarda en la tabla `symptoms`.
@@ -80,6 +83,9 @@ class SnomedReal(SnomedIntegracion):
         simulador. Si responde con error, `raise_for_status` lo levanta y
         el servicio lo informa como módulo no disponible.
         """
+        if len(texto.strip()) < MIN_SEARCH_CHARS:
+            # No call to the module for a search that is too short.
+            return dict(NO_RESULTS)
         settings = get_settings()
         response = httpx.get(
             settings.snomed_url,
