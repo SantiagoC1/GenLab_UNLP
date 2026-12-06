@@ -93,6 +93,11 @@ describe('errorMessage', () => {
     expect(text).not.toContain('_')
   })
 
+  it('names the "email" key like "mail"', () => {
+    expect(errorMessage(unavailable('email'))).toBe(errorMessage(unavailable('mail')))
+    expect(errorMessage(unavailable('email'))).toBe(`El servicio de correo ${SUFFIX}`)
+  })
+
   it('uses distinct names, so the user knows which module failed', () => {
     const names = BACKEND_KEYS.map((key) => errorMessage(unavailable(key)))
     expect(new Set(names).size).toBe(BACKEND_KEYS.length)

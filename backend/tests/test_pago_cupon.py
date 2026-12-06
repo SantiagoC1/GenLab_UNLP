@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from app.core.config import get_settings
 from app.core.enums import EstadoEstudio, Rol
 from app.integrations import cupones as integracion_cupones
 from app.integrations.avisos import obtener_avisos
@@ -72,7 +73,9 @@ def test_el_descuento_se_redondea_a_dolares_enteros():
     assert importe_con_descuento(500, 0) == 500
 
 
-def test_aplicar_un_cupon_vigente_muestra_el_nuevo_importe(client, entorno):
+def test_aplicar_un_cupon_vigente_muestra_el_nuevo_importe(client, entorno, monkeypatch):
+    # The amounts in pesos depend on the rate: fix it so a local .env cannot change the result.
+    monkeypatch.setattr(get_settings(), "mercadopago_usd_rate", 1.0)
     r = aplicar(client)
     assert r.status_code == 200
     assert r.json() == {

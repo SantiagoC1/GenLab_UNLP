@@ -1,7 +1,7 @@
 """Lifecycle of a study: which state changes are valid.
 
 A study is always in exactly one state, and any change that is not listed here is rejected.
-TODO: the study state model belongs to Integrante A (task T1). When it lands in `core/`, this
+Note: the study state model is owned by Integrante A (task T1). If it moves to `core/`, this
 table moves there and the modules keep calling `validate_transition`.
 """
 
@@ -19,7 +19,8 @@ TRANSITIONS: dict[E, frozenset[E]] = {
     E.EN_CAMINO_AL_LABORATORIO_CENTRAL: frozenset({E.EN_LABORATORIO_CENTRAL}),
     E.EN_LABORATORIO_CENTRAL: frozenset({E.EN_VIAJE_A_COREA}),
     # N5: the administrative user asks for a resampling when the sample reached Korea in bad
-    # condition. TODO: pending approval of Integrante A (CONTRIBUTING: changes to this model).
+    # condition. This transition is part of the shared state model: changes to it go through
+    # Integrante A (CONTRIBUTING).
     E.EN_VIAJE_A_COREA: frozenset({E.EN_EL_AREA_DE_BIOINFORMATICA, E.TURNO_SACADO}),
     E.EN_EL_AREA_DE_BIOINFORMATICA: frozenset(
         {E.EN_ANALISIS_POR_UN_BIOINFORMATICO, E.TURNO_SACADO}

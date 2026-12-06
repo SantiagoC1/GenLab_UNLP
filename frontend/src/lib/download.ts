@@ -1,7 +1,5 @@
-import { ApiError } from './api'
+import { API_URL, ApiError } from './api'
 import { readSession } from './session'
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 // REUTILIZABLE: baja un archivo que el backend protege con la sesión (por ejemplo un PDF).
 // Un enlace común no sirve porque el navegador no manda el token en una navegación.

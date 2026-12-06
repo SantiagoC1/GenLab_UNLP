@@ -1,5 +1,6 @@
 import pytest
 
+from app.core.config import get_settings
 from app.core.enums import Rol
 from app.integrations.snomed import SnomedReal
 
@@ -158,6 +159,9 @@ def test_a_failing_snomed_answers_503_without_details(client, login_as, snomed, 
 def test_with_the_real_client_not_implemented_answers_503(client, login_as, monkeypatch):
     # Temporal: cuando exista el cliente real de SNOMED, este test se reemplaza por los suyos.
     login_as(Rol.MEDICO_TRATANTE)
+    # Without a URL and a key the real client is not configured, whatever the local .env says.
+    monkeypatch.setattr(get_settings(), "snomed_url", "")
+    monkeypatch.setattr(get_settings(), "snomed_apikey", "")
     monkeypatch.setattr("app.modules.consulta_medica.service.obtener_snomed", lambda: SnomedReal())
 
     assert client.get(URL, params={"q": "hip"}).status_code == 503

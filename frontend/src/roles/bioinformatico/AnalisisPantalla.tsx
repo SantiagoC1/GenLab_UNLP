@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, ApiError, json } from '../../lib/api'
+import { api, API_URL, ApiError, json } from '../../lib/api'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { Modal } from '../../components/Modal'
@@ -257,9 +257,8 @@ export default function AnalisisPantalla() {
     setError('')
 
     try {
-      const baseUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
       const response = await fetch(
-        `${baseUrl}/bioinformatics/studies/${studyId}/analysis/result.pdf?analyst_id=${encodeURIComponent(analystId)}`,
+        `${API_URL}/bioinformatics/studies/${studyId}/analysis/result.pdf?analyst_id=${encodeURIComponent(analystId)}`,
       )
 
       if (!response.ok) {
