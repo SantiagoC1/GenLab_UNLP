@@ -2,6 +2,56 @@
 
 Guion de 10 a 15 minutos para el coloquio. Cubre mi parte: **presupuesto**, **cobertura por obra social**, **pago con Mercado Pago en cuotas**, **cupón de descuento**, **turno de extracción**, **notificación de la muestra de sangre** y **remuestreo**. Usa los datos que carga `make seed` en Supabase, con el vocabulario del LEL.
 
+## Cómo correr la demo
+
+La demostración se corre con la versión de producción del frontend (`npm run demo`), no con `make up`: el servidor de desarrollo de `make up` muestra bajo cada título la referencia interna del escenario («Escenario 11 · M4-RF1») y una página de componentes que no deben verse. La versión de producción no tiene ninguna de las dos.
+
+Comandos en PowerShell, desde la raíz del repositorio. Usar tres terminales.
+
+**1. `.env` de la demostración** (el `.env` propio, nunca el de `.env.example`). Definir al menos:
+
+```
+INTEGRACION_MERCADOPAGO=simulador
+INTEGRACION_CUPONES=simulador
+INTEGRACION_OBRAS_SOCIALES=simulador
+MERCADOPAGO_USD_RATE=1000
+DEV_AUTH=false
+```
+
+Con `MERCADOPAGO_USD_RATE=1` (el valor por defecto) los pesos se ven igual que los dólares. Con 1000, USD 472 se muestra como ARS 472.000,00.
+
+**2. Datos de ejemplo** (una sola vez, o con `--reset` para repetir):
+
+```powershell
+cd backend
+$env:SEED_JOEL_EMAIL = "<mail de la cuenta de Joel>"
+$env:SEED_ADMIN_EMAIL = "<mail de un administrativo real>"
+python -m scripts.seed
+```
+
+**3. Backend:**
+
+```powershell
+cd backend
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+**4. Frontend** (otra terminal). `VITE_API_URL` se fija al **compilar**: si cambia, hay que volver a correr el comando.
+
+```powershell
+cd frontend
+$env:VITE_API_URL = "http://localhost:8000"
+npm run demo
+```
+
+`npm run demo` compila y sirve la versión de producción en <http://localhost:5173> con `--strictPort`: si el puerto 5173 está ocupado, falla en vez de cambiar de puerto (el backend solo acepta ese origen por defecto, `CORS_ORIGINS`).
+
+**5. Antes de empezar**, 10 minutos antes:
+
+- Calentar el CDSS (módulo externo del alta del paciente, de A): si se usa en modo `real`, el primer pedido puede tardar. Hacer una consulta de prueba antes de empezar, para que la primera de la demostración no sea la lenta.
+- Ingresar una vez como Joel y como administrativo desde el navegador de la demostración (código por mail), para que el dispositivo quede de confianza.
+- Revisar que no se vean las referencias de escenario bajo los títulos.
+
 ## 1. Antes de empezar (preparación, fuera de los 15 minutos)
 
 1. En Supabase (SQL Editor) tiene que estar ejecutado el bloque «MIGRACIÓN N2» de `supabase/schema.sql`. Carga los 100 laboratorios de extracción. Sin eso, el seed se detiene y lo avisa.
@@ -28,7 +78,7 @@ Guion de 10 a 15 minutos para el coloquio. Cubre mi parte: **presupuesto**, **co
 3. **Para ingresar a la demostración se necesitan dos cuentas con las que se pueda entrar**: la de Joel (paciente) y la de un administrativo del laboratorio. El ingreso desde un dispositivo nuevo envía un código por mail, y las cuentas `seed.*@example.com` no tienen casilla. Por eso: definir `SEED_ADMIN_EMAIL` con el mail de un administrativo real (el seed lo reutiliza y le atribuye lo que carga) y entrar como Joel con la cuenta que ya tiene. Ingresar antes una vez desde el navegador de la demostración, para que el dispositivo quede como de confianza.
 4. Módulos externos: la demostración corre con los **simuladores** (cupones, obras sociales y Mercado Pago). Para ensayar, dejar `INTEGRACION_CUPONES`, `INTEGRACION_OBRAS_SOCIALES` e `INTEGRACION_MERCADOPAGO` sin definir o en `simulador` (secciones 4 y 5).
    `make seed` **se niega a correr** si `INTEGRACION_CUPONES` está en `real`, y lo dice: el módulo real de cupones da un cupón por paciente y por grupo en total, así que el seed gastaría cupones reales. Con `INTEGRACION_OBRAS_SOCIALES=real` **sí corre**: busca OSDE por su código RNOS (4-0080-0) con una sola lectura del listado real y guarda las coberturas directamente, sin crear ninguna solicitud en el módulo real (ver la sección 5).
-5. Levantar todo con `make up` y abrir <http://localhost:5173>. **No** usar `DEV_AUTH=true`: con ese modo las pantallas leen datos en memoria y no los del seed.
+5. Levantar el backend y el frontend como dice «Cómo correr la demo» (arriba) y abrir <http://localhost:5173>. `make up` sirve para ensayar, pero muestra las referencias de escenario. **No** usar `DEV_AUTH=true`: con ese modo las pantallas leen datos en memoria y no los del seed.
    No hay selector de rol: para cambiar de rol hay que cerrar la sesión («Cerrar sesión») e ingresar con la cuenta de ese rol (Joel como paciente, el administrativo, el médico, etc.).
 
 Al terminar, el seed imprime una tabla (estudio, paciente, estado). Los números de estudio los asigna la base: **buscar cada estudio por paciente y estado**, como en la tabla de abajo.
@@ -180,7 +230,7 @@ Los dos tienen cliente real, pero **la demostración usa los simuladores**. Cada
 - **`make seed` con obras sociales reales:** las coberturas del seed quedan guardadas sin solicitud en el módulo (sin id externo ni direcciones). El administrativo registra la autorización o el rechazo y se resuelve solo en la plataforma; «actualizar estado» responde que el estudio no tiene una solicitud en el módulo, y la demanda de Lucía (2.º estudio) se adjunta y se responde sin llamar al módulo. No hay nada para borrar en el módulo real.
 - Para pasar a real: definir las variables, reiniciar el backend y repetir el paso correspondiente (pasos 2 y 3 para cupones y obras sociales). Para volver, poner `simulador` o borrar la variable.
 - Las direcciones con las que el módulo de obras sociales resuelve cada solicitud son credenciales: la plataforma las guarda y nunca las muestra.
-- En real, el administrativo tiene además la acción de actualizar el estado de una solicitud (`POST /presupuesto_pago/estudios/{id}/autorizacion/actualizar-estado`) por si la obra social respondió afuera de la plataforma; todavía no tiene botón en la pantalla.
+- En real, el administrativo tiene además la acción de actualizar el estado de una solicitud (`POST /presupuesto_pago/estudios/{id}/autorizacion/actualizar-estado`) por si la obra social respondió afuera de la plataforma. La pantalla «Registrar la autorización de la obra social» tiene el botón para hacerlo.
 
 ## 6. Si algo falla durante la demostración
 

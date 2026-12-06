@@ -50,8 +50,8 @@ Casos de prueba de los módulos propios: **presupuesto, cobertura por obra socia
 | CO-07 | El módulo de obras sociales no responde | M4-RF3 | Integración caída | — | Elegir la cobertura | Se informa el error de la integración; no se guarda la cobertura | Automatizado `test_cobertura.py` |
 | CO-08 | Autorizar: el estudio pasa a Autorizado | M4-RF7, RF9 | 1.º estudio de Lucía con cobertura pendiente | Resultado «Autorizado» | Registrar la autorización | Estudio Autorizado; se asienta la operación en el registro financiero; el paciente recibe un aviso | Automatizado `test_autorizacion.py`; manual en el recorrido |
 | CO-09 | Rechazar con motivo | M4-RF7 | Cobertura pendiente | Resultado «Rechazado», motivo «No cubre el estudio» | Registrar el rechazo | Estudio Rechazado; se guarda el motivo; aviso al paciente | Automatizado `test_autorizacion.py` |
-| CO-20 | La respuesta de la obra social no viene preseleccionada | M4-RF7 | Estudio con cobertura pendiente | — | Abrir «Registrar la autorización de la obra social» y elegir el estudio | Ni «Autorizado» ni «Rechazado» están marcados; «Registrar la respuesta» está deshabilitado y dice por qué | Automatizado `AutorizacionesPantalla.test.tsx` |
-| CO-21 | Registrar la respuesta pide confirmación | M4-RF7 | Idem | Autorizado; Rechazado con motivo | Registrar la respuesta | Se abre un diálogo que dice qué pasa; «Cancelar» no registra nada y conserva el formulario; confirmar registra una sola vez | Automatizado `AutorizacionesPantalla.test.tsx` |
+| CO-23 | La respuesta de la obra social no viene preseleccionada | M4-RF7 | Estudio con cobertura pendiente | — | Abrir «Registrar la autorización de la obra social» y elegir el estudio | Ni «Autorizado» ni «Rechazado» están marcados; «Registrar la respuesta» está deshabilitado y dice por qué | Automatizado `AutorizacionesPantalla.test.tsx` |
+| CO-24 | Registrar la respuesta pide confirmación | M4-RF7 | Idem | Autorizado; Rechazado con motivo | Registrar la respuesta | Se abre un diálogo que dice qué pasa; «Cancelar» no registra nada y conserva el formulario; confirmar registra una sola vez | Automatizado `AutorizacionesPantalla.test.tsx` |
 | CO-10 | Rechazar sin motivo (inválida) | M4-RF7 | Cobertura pendiente | Motivo vacío y de solo espacios | Registrar el rechazo | 422: el rechazo exige el motivo; el estudio no cambia | Automatizado `test_autorizacion.py` |
 | CO-11 | Resultado distinto de Autorizado o Rechazado | M4-RF7 | Cobertura pendiente | Resultado «Pendiente» | Registrar | 422 | Automatizado `test_autorizacion.py` |
 | CO-12 | Responder dos veces o sin cobertura | M4-RF7 | Estudio ya respondido; estudio sin cobertura | — | Registrar otra respuesta | Error `sin_autorizacion_pendiente` | Automatizado `test_autorizacion.py` |
@@ -228,7 +228,7 @@ La plataforma recibe **un único pago aprobado** y guarda cuántas cuotas eligi�
 | RE-06 | Detalle demasiado largo (borde de arriba) | M6-RF10 | Idem | 300 caracteres; 301 caracteres | Pedir | 300: se acepta; 301: 422 | Manual |
 | RE-07 | El detalle se guarda sin espacios sobrantes | M6-RF10 | Idem | «  Muestra coagulada.  » | Pedir | Se guarda «Muestra coagulada.» | Automatizado `test_turnos_remuestreo.py` |
 | RE-08 | Motivo fuera de los dos válidos | M6-RF10 | Idem | Motivo «otro» | Pedir | 422 `motivo_invalido` | Automatizado `test_turnos_remuestreo.py` |
-| RE-16 | El remuestreo pide confirmación | M6-RF10 | Estudio En viaje a Corea | Motivo y detalle completos | Pedir remuestreo | Se abre un diálogo que dice que se avisa al médico y al paciente y que no se puede deshacer; «Cancelar» no manda nada; confirmar manda el pedido una vez | Automatizado `RemuestreoPantalla.test.tsx` |
+| RE-17 | El remuestreo pide confirmación | M6-RF10 | Estudio En viaje a Corea | Motivo y detalle completos | Pedir remuestreo | Se abre un diálogo que dice que se avisa al médico y al paciente y que no se puede deshacer; «Cancelar» no manda nada; confirmar manda el pedido una vez | Automatizado `RemuestreoPantalla.test.tsx` |
 | RE-09 | Segundo pedido con uno pendiente | M6-RF10 | Estudio con remuestreo pendiente (1.º de Paula) | — | Pedir otro | 409 `remuestreo_pendiente`; el estudio sale de la lista de remuestreables | Automatizado `test_turnos_remuestreo.py`, `test_remuestreables_supabase.py` |
 | RE-10 | Un remuestreo resuelto no impide pedir otro | M6-RF10 | El paciente ya reservó el turno nuevo y la muestra volvió a Corea | — | Pedir otro | Se acepta (el ciclo se puede repetir) | Automatizado `test_turnos_remuestreo.py` |
 | RE-11 | El paciente queda habilitado para una nueva reserva sin costo | M6-RF3, RF10 | Remuestreo pedido | — | Como Joel, abrir «Sacar turno de extracción» | El estudio figura con la nueva reserva habilitada y el motivo; no se le cobra | Automatizado `test_turnos_remuestreo.py`, `test_remuestreables_supabase.py`; manual |
@@ -287,7 +287,7 @@ Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_AP
 | OR-08 | Rechazar con motivo de 2 caracteres (borde) | M4-RF7 | Solicitud pendiente | Motivo «ab» | Rechazar | 422 antes de llamar al módulo; el estudio y la solicitud no cambian | Automatizado `test_obras_sociales_real.py`; manual |
 | OR-09 | Rechazar con motivo largo (borde) | M4-RF7 | Solicitud pendiente | 500 y 501 caracteres | Rechazar | 500: se acepta; 501: 422 | Manual |
 | OR-10 | Resolver dos veces | M4-RF7 | Solicitud ya autorizada en el módulo | — | Autorizar o rechazar desde la plataforma | 409 `solicitud_ya_resuelta` con «Actualizá el estado»; el estudio no cambia | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
-| OR-11 | Actualizar el estado: la obra social ya respondió afuera | M4-RF7 | Solicitud resuelta llamando a la dirección del módulo a mano | — | Como administrativo, `POST .../estudios/{id}/autorizacion/actualizar-estado` | El estudio sigue al módulo (Autorizado con su porcentaje y su asiento, o Rechazado con el motivo del módulo); responde `actualizado: true` | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-11 | Actualizar el estado: la obra social ya respondió afuera | M4-RF7 | Solicitud resuelta llamando a la dirección del módulo a mano | — | Como administrativo, botón «Actualizar estado» de «Registrar la autorización de la obra social» (`POST .../estudios/{id}/autorizacion/actualizar-estado`) | El estudio sigue al módulo (Autorizado con su porcentaje y su asiento, o Rechazado con el motivo del módulo); responde `actualizado: true` | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
 | OR-12 | Actualizar el estado sin novedades | M4-RF7 | Solicitud pendiente | — | Actualizar el estado | `estado_solicitud: pendiente`, `actualizado: false`; no se escribe nada en el módulo | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
 | OR-13 | Actualizar un estudio sin solicitud, o ajeno al rol | M4-RF7 | Estudio sin cobertura; sesión de paciente | — | Actualizar el estado | 409 `sin_solicitud`; 403 para el paciente; 404 para un estudio que no existe | Automatizado `test_obras_sociales_real.py`; manual |
 | OR-14 | Presentar una demanda (PDF) | M4-RF8 | Estudio Rechazado (OR-07) | PDF de menos de 5 MB | Como paciente, adjuntar la demanda | El módulo muestra `demanda_en_curso` y `demandas_presentadas = 1`; la plataforma guarda la demanda y avisa al administrativo | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
@@ -328,7 +328,7 @@ Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_AP
 | M4-RF5 Pago particular simulado | PA-01 a PA-14 |
 | M4-RF5 (nuevo) Pago con Mercado Pago | MP-01 a MP-29, CU-25 a CU-27 |
 | M4-RF6 Cupón de descuento | CU-12 a CU-28, CR-02, CR-05, CR-10, CR-11, CR-14 |
-| M4-RF7 Respuesta de la obra social | CO-08 a CO-13, CO-21, CO-22, OR-06 a OR-13, OR-23 a OR-27 |
+| M4-RF7 Respuesta de la obra social | CO-08 a CO-13, CO-20 a CO-24, OR-06 a OR-13, OR-23 a OR-27 |
 | M4-RF8 Demanda y reautorización | CO-16 a CO-21, OR-14 a OR-22 |
 | M4-RF9 Autorizado es autorizado y pagado | CO-08, CO-14, OR-06, OR-19 |
 | M5-RF1 Generar cupones | CU-01 a CU-05, CU-28, CR-01, CR-03, CR-06, CR-12 |
@@ -345,7 +345,7 @@ Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_AP
 | M6-RF7 Cancelar | TU-22 a TU-27 |
 | M6-RF8 Inasistencias | TU-28 a TU-31 |
 | M6-RF9 Notificación de la muestra | MU-01 a MU-10 |
-| M6-RF10 Remuestreo | RE-01 a RE-16, MU-03, TU-27 |
+| M6-RF10 Remuestreo | RE-01 a RE-17, MU-03, TU-27 |
 | T3 Datos de ejemplo | SE-01 a SE-05, OR-29 |
 | N6 Cliente real de Cupones (Exoma Care v2) | CR-01 a CR-16 |
 | N7 Cliente real de Obras sociales (Grupo 9) | OR-01 a OR-29 |
@@ -356,13 +356,13 @@ Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_AP
 | Área | Casos | Automatizados (o con parte automatizada) | Solo manuales |
 |---|---|---|---|
 | Presupuesto (PR) | 12 | 12 | 0 |
-| Cobertura (CO) | 22 | 22 | 0 |
+| Cobertura (CO) | 24 | 24 | 0 |
 | Pago simulado (PA) | 11 | 10 | 1 (PA-02) |
 | Mercado Pago (MP) | 29 | 25 | 4 (MP-25 a MP-28) |
 | Cupones (CU) | 29 | 29 | 0 |
 | Turnos (TU) | 33 | 33 | 0 |
 | Muestra (MU) | 10 | 9 | 1 (MU-04) |
-| Remuestreo (RE) | 16 | 15 | 1 (RE-06) |
+| Remuestreo (RE) | 17 | 16 | 1 (RE-06) |
 | Datos de ejemplo (SE) | 5 | 5 | 0 |
 | Cupones, cliente real (CR) | 16 | 5 (algunos con una parte manual) | 11 (el mapeo de errores tiene test con httpx simulado) |
 | Obras sociales, cliente real (OR) | 29 | 12 (algunos con una parte manual) | 17 (el mapeo de errores tiene test con httpx simulado) |
