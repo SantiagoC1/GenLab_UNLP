@@ -41,6 +41,8 @@ class Recordatorio:
     enviar_en: datetime
     canal: str = "email"
     anulado: bool = False
+    # When it was sent. None while it is still waiting (or being retried after a failure).
+    enviado_en: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,22 @@ class RepositorioTurnos(ABC):
 
         Si el turno ya no está Programado lanza `BusinessRuleError` (`turno_no_vigente`).
         """
+
+    @abstractmethod
+    def listar_recordatorios_pendientes(self) -> list[Turno]:
+        """Programado appointments whose reminder is neither cancelled nor sent yet."""
+
+    @abstractmethod
+    def reclamar_recordatorio(self, turno_id: int, ahora: datetime) -> bool:
+        """Marks the reminder as sent, only if it still is pending, cancelled or not.
+
+        Atomic: of two runs that claim the same reminder together, one gets True. The claim is
+        what keeps a reminder from going out twice.
+        """
+
+    @abstractmethod
+    def liberar_recordatorio(self, turno_id: int) -> None:
+        """Undoes a claim whose notice could not be sent, so the next run tries again."""
 
     @abstractmethod
     def turno_vigente_de_estudio(self, estudio_id: int) -> Turno | None:

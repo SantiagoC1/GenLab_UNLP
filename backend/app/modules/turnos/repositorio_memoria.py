@@ -134,6 +134,32 @@ class RepositorioTurnosEnMemoria(RepositorioTurnos):
             turno.recordatorio.anulado = True
         return turno
 
+    def listar_recordatorios_pendientes(self) -> list[Turno]:
+        return [
+            t
+            for t in self.turnos.values()
+            if t.estado == PROGRAMADO
+            and not t.recordatorio.anulado
+            and t.recordatorio.enviado_en is None
+        ]
+
+    def reclamar_recordatorio(self, turno_id: int, ahora: datetime) -> bool:
+        turno = self.turnos.get(turno_id)
+        if (
+            turno is None
+            or turno.estado != PROGRAMADO
+            or turno.recordatorio.anulado
+            or turno.recordatorio.enviado_en is not None
+        ):
+            return False
+        turno.recordatorio.enviado_en = ahora
+        return True
+
+    def liberar_recordatorio(self, turno_id: int) -> None:
+        turno = self.turnos.get(turno_id)
+        if turno is not None:
+            turno.recordatorio.enviado_en = None
+
     def turno_vigente_de_estudio(self, estudio_id: int) -> Turno | None:
         return next(
             (

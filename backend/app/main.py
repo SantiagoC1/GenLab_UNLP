@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -15,12 +18,29 @@ from app.modules.cupones.router import router as router_cupones
 from app.modules.familiograma.router import router as router_familiograma
 from app.modules.logistics.router import router as router_logistica
 from app.modules.presupuesto_pago.router import router as router_presupuesto_pago
+from app.modules.turnos import recordatorios
 from app.modules.turnos.router import router as router_turnos
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """The reminder loop runs only with RECORDATORIOS_LOOP=true (off by default)."""
+    settings = get_settings()
+    tarea = None
+    if settings.recordatorios_loop:
+        tarea = asyncio.create_task(recordatorios.bucle(settings.recordatorios_intervalo_segundos))
+    try:
+        yield
+    finally:
+        if tarea is not None:
+            tarea.cancel()
 
 
 def create_app():
     settings = get_settings()
-    app = FastAPI(title="GenLab - Plataforma del laboratorio de genética", version="0.1.0")
+    app = FastAPI(
+        title="GenLab - Plataforma del laboratorio de genética", version="0.1.0", lifespan=lifespan
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins_lista,

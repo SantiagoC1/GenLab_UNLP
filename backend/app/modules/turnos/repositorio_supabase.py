@@ -37,7 +37,8 @@ ONE_ACTIVE_PER_STUDY = "appointments_one_active_per_study"
 
 LAB_COLUMNS = "id, name, address, province, latitude, longitude"
 APPOINTMENT_COLUMNS = (
-    "id, study_id, lab_id, starts_at, status, created_at, reminder_at, reminder_cancelled"
+    "id, study_id, lab_id, starts_at, status, created_at, reminder_at, reminder_cancelled, "
+    "reminder_sent_at"
 )
 SAMPLE_COLUMNS = "id, study_id, volume_ml, taken_at"
 
@@ -76,6 +77,7 @@ def _turno(row: dict) -> Turno:
             # A row without reminder (made before the column existed) reminds from its creation.
             enviar_en=_local(row["reminder_at"]) if row["reminder_at"] else creado_en,
             anulado=bool(row["reminder_cancelled"]),
+            enviado_en=_local(row["reminder_sent_at"]) if row.get("reminder_sent_at") else None,
         ),
     )
 
@@ -194,6 +196,37 @@ class RepositorioTurnosSupabase(RepositorioTurnos):
                 "El turno ya no está vigente: no se puede cambiar.", code="turno_no_vigente"
             )
         return _turno(rows[0])
+
+    def listar_recordatorios_pendientes(self) -> list[Turno]:
+        rows = (
+            table("appointments")
+            .select(APPOINTMENT_COLUMNS)
+            .eq("status", PROGRAMADO)
+            .eq("reminder_cancelled", False)
+            .is_("reminder_sent_at", "null")
+            .order("reminder_at")
+            .order("id")
+            .execute()
+            .data
+        )
+        return [_turno(row) for row in rows]
+
+    def reclamar_recordatorio(self, turno_id: int, ahora: datetime) -> bool:
+        # One conditional update: only the run that finds the reminder still pending wins.
+        rows = (
+            table("appointments")
+            .update({"reminder_sent_at": _utc(ahora)})
+            .eq("id", turno_id)
+            .eq("status", PROGRAMADO)
+            .eq("reminder_cancelled", False)
+            .is_("reminder_sent_at", "null")
+            .execute()
+            .data
+        )
+        return bool(rows)
+
+    def liberar_recordatorio(self, turno_id: int) -> None:
+        table("appointments").update({"reminder_sent_at": None}).eq("id", turno_id).execute()
 
     def turno_vigente_de_estudio(self, estudio_id: int) -> Turno | None:
         rows = (

@@ -200,6 +200,13 @@ La plataforma recibe **un único pago aprobado** y guarda cuántas cuotas eligi�
 | TU-31 | La agenda del laboratorio | M6-RF8 | Turnos Programados | — | Como administrativo, ver la agenda | Lista los turnos Programados, del más próximo al más lejano | Automatizado `test_turnos_inasistencia.py` |
 | TU-32 | Permisos de los turnos | M6-RF1 a RF8 | — | Administrativo en los endpoints del paciente; paciente en los del administrativo | Llamar a cada uno | 403 | Automatizado `test_turnos.py`, `test_turnos_cancelacion.py`, `test_turnos_inasistencia.py` |
 | TU-33 | El turno queda guardado en la base | M6-RF4 | Seed | — | Reservar, reiniciar el backend y abrir «Mis turnos» | El turno sigue; el horario sigue ocupado; el estudio sigue en Turno sacado y el historial dice quién lo cambió | Automatizado (base) `test_turnos_supabase.py`, `test_repositorio_turnos_supabase.py`; manual |
+| TU-34 | El recordatorio vencido se envía al paciente | M6-RF4 | Turno reservado; llegó la hora del recordatorio (24 h antes, o de inmediato si faltaba menos) | — | Llamar a `POST /turnos/recordatorios/enviar` con el secreto del programador | Un aviso por mail al paciente con laboratorio, fecha y hora; el recordatorio queda marcado como enviado; la respuesta trae `reminder-<turno>` | Automatizado `test_turnos_recordatorios.py`, `test_repositorio_turnos_supabase.py` |
+| TU-35 | Recordatorio que todavía no vence | M6-RF4 | Turno dentro de una semana | — | Enviar los recordatorios | No sale ningún aviso; sale cuando llega su hora | Automatizado `test_turnos_recordatorios.py` |
+| TU-36 | Turno cancelado o que ya empezó | M6-RF4, RF7 | Turno cancelado; turno cuyo horario ya pasó | — | Enviar los recordatorios | No sale ningún aviso | Automatizado `test_turnos_recordatorios.py` |
+| TU-37 | Un recordatorio no sale dos veces | M6-RF4 | Recordatorio ya enviado | — | Enviar los recordatorios de nuevo; dos corridas a la vez | Se envía una sola vez; la segunda corrida informa 0 enviados | Automatizado `test_turnos_recordatorios.py`, `test_repositorio_turnos_supabase.py` |
+| TU-38 | El aviso falla y se reintenta | M6-RF4 | Módulo de avisos caído | — | Enviar; restablecer el módulo; enviar de nuevo | La primera corrida informa 1 fallido y deja el recordatorio sin enviar; la segunda lo envía y no se repite | Automatizado `test_turnos_recordatorios.py` |
+| TU-39 | El endpoint exige el secreto | M6-RF4 | `RECORDATORIOS_SECRET` definido | Sin encabezado; encabezado equivocado; secreto sin configurar | `POST /turnos/recordatorios/enviar` | 401 `secreto_invalido` en los dos primeros; 503 `recordatorios_no_configurados` si el servidor no tiene secreto; no se envía nada | Automatizado `test_turnos_recordatorios.py` |
+| TU-40 | El bucle interno viene apagado | M6-RF4 | Sin `RECORDATORIOS_LOOP` | — | Levantar el backend | No corre ningún envío; con `RECORDATORIOS_LOOP=true` corre cada `RECORDATORIOS_INTERVALO_SEGUNDOS` (mínimo 30) y sigue aunque una corrida falle | Automatizado `test_turnos_recordatorios.py` (apagado por defecto y comportamiento del bucle); manual (arranque con la app) |
 
 ## 8. Muestra de sangre (M6-RF9)
 
@@ -339,7 +346,7 @@ Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_AP
 | M6-RF1 Mapa de laboratorios | TU-01, TU-02, TU-15, TU-32 |
 | M6-RF2 Regla de los turnos | TU-03 a TU-08 |
 | M6-RF3 Quién puede sacar turno | TU-11, TU-12, RE-11 |
-| M6-RF4 Reservar | TU-09, TU-10, TU-12, TU-16 a TU-19, TU-33 |
+| M6-RF4 Reservar | TU-09, TU-10, TU-12, TU-16 a TU-19, TU-33 a TU-40 |
 | M6-RF5 Turno ocupado | TU-13, TU-14 |
 | M6-RF6 Orden y consentimiento | TU-20, TU-21 |
 | M6-RF7 Cancelar | TU-22 a TU-27 |
@@ -360,7 +367,7 @@ Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_AP
 | Pago simulado (PA) | 11 | 10 | 1 (PA-02) |
 | Mercado Pago (MP) | 29 | 25 | 4 (MP-25 a MP-28) |
 | Cupones (CU) | 29 | 29 | 0 |
-| Turnos (TU) | 33 | 33 | 0 |
+| Turnos (TU) | 40 | 40 | 0 (TU-40 tiene una parte manual) |
 | Muestra (MU) | 10 | 9 | 1 (MU-04) |
 | Remuestreo (RE) | 17 | 16 | 1 (RE-06) |
 | Datos de ejemplo (SE) | 5 | 5 | 0 |
@@ -381,7 +388,7 @@ Estas funciones figuran en los requerimientos o en los issues T3 y T5, pero **no
 | Factura con ARCA en homologación | M4-RF13 [deseo], N8 | No se implementó. |
 | **Historia clínica con permisos** (médicos autorizados) | Issue #5 y #3 (cambios del informe) | No hay módulo, tablas ni endpoints. |
 | **Auditoría de cambios** | Issue #5 y #3 (cambios del informe) | No hay registro de cambios más allá del historial de estados del estudio. |
-| Envío efectivo del **recordatorio por mail** a la hora programada | M6-RF4 | El sistema guarda cuándo debe salir (y lo anula al cancelar), pero no hay un proceso que lo envíe. Solo se prueba que queda programado. |
+| Prueba del recordatorio con el **módulo real de Avisos** | M6-RF4 | El cliente real de Avisos no existe (`AvisosReal` lanza `NotImplementedError`). El recordatorio se envía por la interfaz del adaptador y, con el simulador, el aviso no llega a nadie. La clave `reminder-<turno>` todavía no viaja al módulo: la interfaz no tiene ese parámetro. |
 | Sacar el estudio de su **lote** al pedir el remuestreo | M6-RF10 | Pendiente de coordinar con el módulo de lotes (el lote todavía no se guarda en la base). |
 | Notificación de la muestra por **bot de Telegram** | M6-RF9 [deseo], P7 | Se usa un endpoint con sesión de administrativo y un simulador. |
 | Bloqueo o pérdida del pago al llegar a 5 inasistencias | M6-RF8, P2 | Por decisión pendiente, solo avisa y no bloquea (eso sí tiene caso: TU-30). |

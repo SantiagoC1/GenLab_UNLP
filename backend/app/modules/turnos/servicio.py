@@ -28,6 +28,7 @@ from app.modules.turnos.schemas import (
     InasistenciaSalida,
     LaboratorioSalida,
     MuestraRecibidaSalida,
+    RecordatoriosSalida,
     RemuestreoPendienteSalida,
     RemuestreoSalida,
     TurnoSalida,
@@ -164,6 +165,53 @@ class TurnosServicio:
             f"{inicio.astimezone(ARG):%d/%m/%Y a las %H:%M}. Va a recibir un recordatorio por mail.",
         )
         return self._turno_salida(turno, laboratorio)
+
+    # --- M6-RF4: send the reminders that are due -----------------------------------------------
+
+    @staticmethod
+    def clave_de_idempotencia(turno_id: int) -> str:
+        """The identity of the reminder of an appointment: one notice per appointment, ever."""
+        return f"reminder-{turno_id}"
+
+    def enviar_recordatorios_vencidos(self) -> RecordatoriosSalida:
+        """Sends the reminders that are due, one notice per appointment, and marks them as sent.
+
+        Due: the reminder time has come, the appointment is still Programado and has not started,
+        and the reminder was neither cancelled nor sent. The reminder is claimed (marked as sent)
+        before the notice goes out, so two runs together cannot both send it; if the notice fails
+        the claim is undone and the next run tries again.
+
+        The avisos adapter has no idempotency parameter yet: the key is the identity of the claim
+        here, and it is the value to pass to the real module when its client accepts one.
+        """
+        enviados: list[str] = []
+        fallidos: list[str] = []
+        for turno in self.turnos.listar_recordatorios_pendientes():
+            if turno.recordatorio.enviar_en > self.ahora or turno.inicio <= self.ahora:
+                continue
+            clave = self.clave_de_idempotencia(turno.id)
+            if not self.turnos.reclamar_recordatorio(turno.id, self.ahora):
+                continue  # another run took it, or it was cancelled in the meantime
+            try:
+                estudio = self.estudios.obtener(turno.estudio_id)
+                laboratorio = self.turnos.obtener_laboratorio(turno.laboratorio_id)
+                if estudio is None or laboratorio is None:
+                    raise LookupError("appointment without study or lab")
+                recordatorio = (
+                    f"Le recordamos su turno de extracción en {laboratorio.nombre} el "
+                    f"{turno.inicio.astimezone(ARG):%d/%m/%Y a las %H:%M}."
+                )
+                ok = avisar(self.avisos, estudio.contacto_paciente, recordatorio)
+            except Exception:
+                ok = False
+            if ok:
+                enviados.append(clave)
+            else:
+                self.turnos.liberar_recordatorio(turno.id)
+                fallidos.append(clave)
+        return RecordatoriosSalida(
+            enviados=len(enviados), fallidos=len(fallidos), claves=enviados + fallidos
+        )
 
     # --- M6-RF7: cancel ------------------------------------------------------------------------
 

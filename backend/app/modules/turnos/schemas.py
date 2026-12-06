@@ -46,6 +46,14 @@ class ReservarEntrada(BaseModel):
         return inicio if inicio.tzinfo else inicio.replace(tzinfo=ARG)
 
 
+class RecordatoriosSalida(BaseModel):
+    """What a run of the reminder dispatcher did. It carries no personal data."""
+
+    enviados: int
+    fallidos: int
+    claves: list[str]
+
+
 class TurnoSalida(BaseModel):
     id: int
     estudio_id: int

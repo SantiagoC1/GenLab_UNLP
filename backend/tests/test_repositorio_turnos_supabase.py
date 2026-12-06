@@ -132,6 +132,28 @@ def test_an_appointment_that_is_not_programado_cannot_change_again(repo):
     assert repo.obtener_turno(turno.id).estado == CANCELADO
 
 
+def test_a_reminder_is_claimed_once_and_can_be_released(repo):
+    turno = reservar(repo)
+    assert [t.id for t in repo.listar_recordatorios_pendientes()] == [turno.id]
+
+    assert repo.reclamar_recordatorio(turno.id, AHORA) is True
+    assert repo.reclamar_recordatorio(turno.id, AHORA) is False
+    assert repo.obtener_turno(turno.id).recordatorio.enviado_en == AHORA
+    assert repo.listar_recordatorios_pendientes() == []
+
+    repo.liberar_recordatorio(turno.id)
+    assert repo.obtener_turno(turno.id).recordatorio.enviado_en is None
+    assert [t.id for t in repo.listar_recordatorios_pendientes()] == [turno.id]
+
+
+def test_a_cancelled_appointment_has_no_reminder_to_claim(repo):
+    turno = reservar(repo)
+    repo.marcar_turno(turno.id, CANCELADO, anular_recordatorio=True)
+
+    assert repo.listar_recordatorios_pendientes() == []
+    assert repo.reclamar_recordatorio(turno.id, AHORA) is False
+
+
 # --- reading the book ---------------------------------------------------------------------
 
 

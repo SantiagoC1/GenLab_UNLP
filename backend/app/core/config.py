@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     # Obras sociales, Grupo 9 (con INTEGRACION_OBRAS_SOCIALES=real). La apikey es un secreto del servidor.
     obras_sociales_url: str = ""
     obras_sociales_apikey: str = ""
+    # Recordatorios de turno (M6-RF4). El secreto protege el endpoint que llama un programador de
+    # tareas externo; sin definirlo el endpoint responde 503. El bucle interno viene apagado.
+    recordatorios_secret: str = ""
+    recordatorios_loop: bool = False
+    recordatorios_intervalo_segundos: int = 300
     # Solo desarrollo: acepta X-Dev-Role en lugar del login. Nunca activarlo fuera de la máquina
     # de quien desarrolla (ver app/core/dev_auth.py).
     dev_auth: bool = False

@@ -51,10 +51,12 @@ npm run demo
 - Calentar el CDSS (módulo externo del alta del paciente, de A): si se usa en modo `real`, el primer pedido puede tardar. Hacer una consulta de prueba antes de empezar, para que la primera de la demostración no sea la lenta.
 - Ingresar una vez como Joel y como administrativo desde el navegador de la demostración (código por mail), para que el dispositivo quede de confianza.
 - Revisar que no se vean las referencias de escenario bajo los títulos.
+- Recordatorios de turno (opcional): con `RECORDATORIOS_LOOP=true` y `RECORDATORIOS_INTERVALO_SEGUNDOS=30` en el `.env`, el backend envía solos los recordatorios que vencen. También se puede disparar uno a mano con el secreto (`RECORDATORIOS_SECRET` en el `.env`, sin mostrarlo): `Invoke-RestMethod -Method Post -Uri http://localhost:8000/turnos/recordatorios/enviar -Headers @{ "X-Scheduler-Secret" = $env:RECORDATORIOS_SECRET }`. Con el simulador de avisos el mail no llega a ninguna casilla: la respuesta cuenta cuántos se enviaron. Antes hay que ejecutar en Supabase el bloque «MIGRACION recordatorios de turno» de `supabase/schema.sql`.
 
 ## 1. Antes de empezar (preparación, fuera de los 15 minutos)
 
 1. En Supabase (SQL Editor) tiene que estar ejecutado el bloque «MIGRACIÓN N2» de `supabase/schema.sql`. Carga los 100 laboratorios de extracción. Sin eso, el seed se detiene y lo avisa.
+   También tiene que estar ejecutado el bloque «MIGRACION recordatorios de turno» (agrega `appointments.reminder_sent_at`): sin esa columna, las pantallas y los endpoints de turnos fallan.
 2. Cargar los datos de ejemplo, desde la raíz del repositorio:
 
    ```
@@ -161,7 +163,7 @@ En la misma pantalla → **Pagar con Mercado Pago** (`/paciente/pagar-con-mercad
 
 1. El mapa muestra los **100 laboratorios de extracción** con su próximo turno libre; filtrar por provincia.
 2. Elegir un laboratorio y un día: los turnos son de 15 minutos, de lunes a viernes de 9 a 18, sin feriados.
-3. Reservar. El estudio pasa a **Turno sacado**, se programa el recordatorio por mail y se publican la **orden de extracción** y el **consentimiento informado** (**Orden de extracción y consentimiento informado**: se descargan en PDF; el consentimiento firmado se entrega en papel).
+3. Reservar. El estudio pasa a **Turno sacado**, se programa el recordatorio por mail (sale 24 horas antes del turno, o de inmediato si faltan menos, cuando corre el envío de recordatorios; ver «Cómo correr la demo») y se publican la **orden de extracción** y el **consentimiento informado** (**Orden de extracción y consentimiento informado**: se descargan en PDF; el consentimiento firmado se entrega en papel).
 4. *Variante, 30 s:* un turno es para una sola persona. Los primeros turnos del laboratorio 1 desde mañana ya los tomaron los estudios del seed, y no aparecen entre los libres. Si el turno se ocupa mientras el paciente lo elige, el sistema lo informa y muestra los turnos libres actualizados.
 5. *Variante:* **Mis turnos** → cancelar el turno: se libera sin costo y el estudio vuelve a Pagado. Volver a reservar.
 

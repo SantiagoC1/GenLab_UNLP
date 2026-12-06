@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import Response
 
 from app.core.enums import Rol
@@ -9,7 +9,7 @@ from app.core.security import require_role
 from app.integrations.avisos import AvisosIntegracion, obtener_avisos
 from app.modules.presupuesto_pago.repositorio import RepositorioEstudios
 from app.modules.presupuesto_pago.repositorio import obtener_repositorio as obtener_estudios
-from app.modules.turnos import reglas
+from app.modules.turnos import recordatorios, reglas
 from app.modules.turnos.remuestreos import RepositorioRemuestreos
 from app.modules.turnos.remuestreos import obtener_repositorio as obtener_remuestreos
 from app.modules.turnos.repositorio import RepositorioTurnos, obtener_repositorio
@@ -22,6 +22,7 @@ from app.modules.turnos.schemas import (
     LaboratorioSalida,
     MuestraRecibidaSalida,
     NotificacionMuestraEntrada,
+    RecordatoriosSalida,
     RemuestreoAdministrativoEntrada,
     RemuestreoPorAdnEntrada,
     RemuestreoSalida,
@@ -55,6 +56,16 @@ Servicio = Annotated[TurnosServicio, Depends(obtener_servicio)]
 
 # M6. Turno y extracción
 router = APIRouter(prefix="/turnos", tags=["turnos"])
+
+
+@router.post("/recordatorios/enviar")
+def enviar_recordatorios(
+    servicio: Servicio,
+    x_scheduler_secret: Annotated[str | None, Header()] = None,
+) -> RecordatoriosSalida:
+    """Sends the reminders that are due. For an external scheduler: no session, the secret."""
+    recordatorios.exigir_secreto(x_scheduler_secret)
+    return servicio.enviar_recordatorios_vencidos()
 
 
 @router.get("/ping")

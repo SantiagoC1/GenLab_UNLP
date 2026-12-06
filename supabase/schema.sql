@@ -781,3 +781,22 @@ alter table public.authorizations add column if not exists reject_url    text;
 
 commit;
 -- FIN DE LA MIGRACION obras sociales (cliente real)
+
+
+-- ============================================================================
+-- MIGRACION recordatorios de turno
+-- ============================================================================
+-- Bloque para copiar y ejecutar a mano en el SQL Editor de Supabase, antes de mergear el PR.
+-- Solo agrega una columna (add column if not exists) y va en una transaccion: o se aplica entero o
+-- no se aplica. Las bases nuevas lo ejecutan como parte de este mismo archivo.
+--
+-- `reminder_sent_at` es cuando se reclamo el recordatorio para enviarlo (M6-RF4): vacio mientras
+-- espera, o si el aviso fallo y se reintenta. Un recordatorio con la fecha cargada no se envia de
+-- nuevo. Los turnos que ya existian quedan sin enviar y salen en la proxima corrida si les
+-- corresponde.
+begin;
+
+alter table public.appointments add column if not exists reminder_sent_at timestamptz;
+
+commit;
+-- FIN DE LA MIGRACION recordatorios de turno

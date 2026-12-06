@@ -106,6 +106,7 @@ def test_the_seed_of_the_extraction_labs_is_the_one_of_the_demo_data():
 
 def test_the_migration_of_the_real_obras_sociales_client_only_adds_columns():
     migration = SCHEMA[SCHEMA.index("MIGRACIÓN obras sociales (cliente real)") :]
+    migration = migration[: migration.index("-- FIN DE LA MIGRACION obras sociales")]
     body = migration[migration.index("begin;") :]
     statements = [line for line in body.splitlines() if line.strip() and not line.startswith("--")]
     assert statements[0] == "begin;" and statements[-1] == "commit;"
@@ -115,5 +116,18 @@ def test_the_migration_of_the_real_obras_sociales_client_only_adds_columns():
         for c in columns
     )
     assert {c.split()[-2] for c in columns} == {"insurance_id", "authorize_url", "reject_url"}
+    # it is copied from PowerShell: nothing but ASCII after the title
+    assert body.isascii()
+
+
+def test_the_migration_of_the_reminders_only_adds_the_sent_column():
+    migration = SCHEMA[SCHEMA.index("MIGRACION recordatorios de turno") :]
+    body = migration[migration.index("begin;") :]
+    statements = [line for line in body.splitlines() if line.strip() and not line.startswith("--")]
+    assert statements == [
+        "begin;",
+        "alter table public.appointments add column if not exists reminder_sent_at timestamptz;",
+        "commit;",
+    ]
     # it is copied from PowerShell: nothing but ASCII after the title
     assert body.isascii()
