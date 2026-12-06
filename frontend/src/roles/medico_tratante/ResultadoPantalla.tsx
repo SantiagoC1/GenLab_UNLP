@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, ApiError, json } from '../../lib/api'
+import { api, API_URL, ApiError, json } from '../../lib/api'
 import { useSearchParams } from 'react-router-dom'
 import { useMockActor } from '../../lib/mockIdentity'
 import { FIELD_CLASS } from '../../components/TextField'
@@ -65,8 +65,6 @@ const DOCTORS = [
   { id: 'doctor-1', name: 'Médico tratante de prueba 1' },
   { id: 'doctor-2', name: 'Médico tratante de prueba 2' },
 ]
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'No se pudo completar la operación.'

@@ -38,3 +38,6 @@ docs/ui-screenshots/
 
 # Evidence for the presentation (chatbot endpoint cases)
 docs/presentation-screenshots/
+
+# Local previews (design checks), not part of the repository
+docs/preview/

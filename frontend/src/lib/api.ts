@@ -1,6 +1,7 @@
 import { clearSession, readSession } from './session'
 
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+/** Base URL of the backend. The single place that defines the default; import it, do not repeat it. */
+export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 export const SESSION_EXPIRED_EVENT = 'genlab:session-expired'
 
@@ -71,6 +72,7 @@ const MODULOS_EXTERNOS: Record<string, string> = {
   cdss: 'El sistema de apoyo a la decisión clínica',
   apigen: 'El módulo de genes (Apigen)',
   mail: 'El servicio de correo',
+  email: 'El servicio de correo',
   avisos: 'El servicio de avisos',
   chatbot: 'El chatbot',
 }
