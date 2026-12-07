@@ -1,6 +1,6 @@
 import logging
 import secrets
-from datetime import date
+from datetime import date, datetime
 
 from app.core.config import get_settings
 from app.core.enums import EstadoEstudio, Rol
@@ -12,6 +12,7 @@ from app.integrations.cdss import obtener_cdss
 from app.integrations.snomed import obtener_snomed
 from app.modules.acceso import repository as user_repository
 from app.modules.acceso.service import create_account
+from app.modules.auditoria.service import record_audit
 from app.modules.config_medica import repository as pathology_repository
 from app.modules.config_medica.service import get_cdss_strategy
 from app.modules.consulta_medica import repository as patient_repository
@@ -194,6 +195,20 @@ def create_patient(data: dict, doctor: dict) -> dict:
         _delete_account(account["id"])
         raise InvalidIntegration("avisos")
 
+    record_audit(
+        "paciente",
+        patient["id"],
+        "alta",
+        doctor["id"],
+        {
+            "dni": row["dni"],
+            "nombre": f"{row['first_name']} {row['last_name']}",
+            "fecha_de_nacimiento": row["birth_date"],
+            "sexo": row["sex"],
+            "telefono": row["phone"],
+            "tipo_de_sospecha": row["suspicion_type"],
+        },
+    )
     return {**patient, "account_created": account_created}
 
 
@@ -323,6 +338,77 @@ def list_patient_studies(account: dict) -> list[dict]:
     """Los estudios del paciente (o de sus hijos si la cuenta es de un padre)."""
     rows = patient_repository.list_studies_of_account(account["id"])
     return [_study_list_item(row) for row in rows]
+
+
+def get_study_history(study_id: int, user: dict) -> list[dict]:
+    """El historial de estados de un estudio, para quien puede verlo.
+
+    El médico ve los que pidió y el paciente los de su cuenta; el
+    administrativo del laboratorio ve todos. Para cualquier otro caso
+    responde 404, así no se revela si el estudio existe.
+    """
+    study = patient_repository.find_study_with_owners(study_id)
+    if study is None or not _can_see_history(study, user):
+        raise BusinessRuleError("No existe el estudio.", 404)
+    rows = patient_repository.list_state_history(study_id)
+    return [
+        {
+            "id": row["id"],
+            "from_state": row["from_state"],
+            "to_state": row["to_state"],
+            "changed_at": row["changed_at"],
+            "changed_by_name": _full_name(row["users"]),
+            "seconds_since_previous": _seconds_between(rows[index - 1], row) if index else None,
+        }
+        for index, row in enumerate(rows)
+    ]
+
+
+def _seconds_between(previous: dict, current: dict) -> int:
+    """Segundos que pasaron entre un cambio de estado y el siguiente."""
+    started = datetime.fromisoformat(previous["changed_at"])
+    ended = datetime.fromisoformat(current["changed_at"])
+    return int((ended - started).total_seconds())
+
+
+def get_average_times() -> list[dict]:
+    """El tiempo promedio que tardan los estudios entre dos estados.
+
+    Compara cada cambio con el anterior del mismo estudio. Alimenta el
+    tablero de tiempos del laboratorio.
+    """
+    durations: dict[tuple[str, str], list[int]] = {}
+    previous = None
+    for change in patient_repository.list_all_state_changes():
+        if previous and previous["study_id"] == change["study_id"]:
+            key = (change["from_state"], change["to_state"])
+            durations.setdefault(key, []).append(_seconds_between(previous, change))
+        previous = change
+    return [
+        {
+            "from_state": from_state,
+            "to_state": to_state,
+            "average_seconds": round(sum(seconds) / len(seconds)),
+            "studies": len(seconds),
+        }
+        for (from_state, to_state), seconds in durations.items()
+    ]
+
+
+def _can_see_history(study: dict, user: dict) -> bool:
+    """Dice si el usuario es el médico, el paciente o el administrativo."""
+    if user["role"] == Rol.ADMINISTRATIVO_LABORATORIO:
+        return True
+    if user["role"] == Rol.MEDICO_TRATANTE:
+        return study["requested_by"] == user["id"]
+    return study["patients"]["account_user_id"] == user["id"]
+
+
+def _full_name(person: dict | None) -> str | None:
+    """Nombre y apellido, o None si el cambio no lo hizo una persona."""
+    if person is None:
+        return None
+    return f"{person['first_name']} {person['last_name']}"
 
 
 def change_study_state(

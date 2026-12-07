@@ -30,7 +30,7 @@ def get_relatives(patient_id: str, _doctor: dict = Depends(DOCTOR_ONLY)):
 
 
 @router.put("/patients/{patient_id}/relatives", response_model=list[RelativeOut])
-def save_relatives(patient_id: str, body: RelativesData, _doctor: dict = Depends(DOCTOR_ONLY)):
+def save_relatives(patient_id: str, body: RelativesData, doctor: dict = Depends(DOCTOR_ONLY)):
     """Reemplaza los familiares del paciente.
 
     `model_dump()` convierte el modelo de Pydantic en un diccionario
@@ -38,7 +38,7 @@ def save_relatives(patient_id: str, body: RelativesData, _doctor: dict = Depends
     """
     data = body.model_dump()
     raise_if_invalid(validate_relatives(data))
-    return service.save_relatives(patient_id, data)
+    return service.save_relatives(patient_id, data, doctor)
 
 
 @router.get("/patients/{patient_id}/family-tree", response_model=FamilyTreeOut)

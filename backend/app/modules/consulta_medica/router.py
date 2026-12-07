@@ -5,10 +5,12 @@ from app.core.security import require_role
 from app.core.validation import raise_if_invalid
 from app.modules.consulta_medica import service
 from app.modules.consulta_medica.schemas import (
+    AverageTimeOut,
     GeneSearchOut,
     PatientCreatedOut,
     PatientData,
     PatientOut,
+    StateChangeOut,
     StudyCreatedOut,
     StudyData,
     StudyGenesOut,
@@ -29,6 +31,8 @@ router = APIRouter(prefix="/consulta_medica", tags=["consulta_medica"])
 SYMPTOM_USERS = require_role(Rol.MEDICO_TRATANTE, Rol.GERENTE_MEDICO)
 DOCTOR_ONLY = require_role(Rol.MEDICO_TRATANTE)
 PATIENT_ONLY = require_role(Rol.PACIENTE)
+TIMES_USERS = require_role(Rol.ADMINISTRATIVO_LABORATORIO, Rol.GERENTE_MEDICO)
+HISTORY_USERS = require_role(Rol.MEDICO_TRATANTE, Rol.PACIENTE, Rol.ADMINISTRATIVO_LABORATORIO)
 
 
 @router.get("/ping")
@@ -69,6 +73,12 @@ def create_patient(body: PatientData, doctor: dict = Depends(DOCTOR_ONLY)):
     data = body.model_dump()
     raise_if_invalid(validate_patient(data))
     return service.create_patient(data, doctor)
+
+
+@router.get("/state-times", response_model=list[AverageTimeOut])
+def average_state_times(_user: dict = Depends(TIMES_USERS)):
+    """Tiempo promedio entre cada par de estados, para el tablero."""
+    return service.get_average_times()
 
 
 @router.get("/studies/gene-search", response_model=GeneSearchOut)
@@ -116,3 +126,9 @@ def list_doctor_studies(doctor: dict = Depends(DOCTOR_ONLY)):
 def list_my_studies(patient: dict = Depends(PATIENT_ONLY)):
     """Los estudios del paciente que inició sesión."""
     return service.list_patient_studies(patient)
+
+
+@router.get("/studies/{study_id}/history", response_model=list[StateChangeOut])
+def study_history(study_id: int, user: dict = Depends(HISTORY_USERS)):
+    """Los estados por los que pasó el estudio, con fecha y responsable."""
+    return service.get_study_history(study_id, user)

@@ -32,6 +32,14 @@ def _remuestreos_en_memoria(remuestreos):
     yield
 
 
+@pytest.fixture(autouse=True)
+def audit_entries(monkeypatch) -> list[dict]:
+    """Las entradas de auditoría que guarda el test, sin tocar la base."""
+    entries: list[dict] = []
+    monkeypatch.setattr("app.modules.auditoria.repository.insert", entries.append)
+    return entries
+
+
 @pytest.fixture
 def client() -> TestClient:
     return TestClient(app)

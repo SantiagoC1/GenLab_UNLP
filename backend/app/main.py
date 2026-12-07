@@ -6,6 +6,7 @@ from app.core.config import get_settings
 from app.core.errors import register_handlers
 from app.dev_demo import seed_demo
 from app.modules.acceso.router import router as router_acceso
+from app.modules.auditoria.router import router as router_auditoria
 from app.modules.avisos.router import router as router_avisos
 from app.modules.bioinformatica.router import router as router_bioinformatica
 from app.modules.chatbot.router import router as router_chatbot
@@ -46,6 +47,7 @@ def create_app():
     app.include_router(router_bioinformatica)
     app.include_router(router_avisos)
     app.include_router(router_chatbot)
+    app.include_router(router_auditoria)
     return app
 
 

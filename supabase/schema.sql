@@ -318,6 +318,21 @@ create table if not exists public.study_state_history (
 create index if not exists study_state_history_study_idx
     on public.study_state_history (study_id, changed_at);
 
+-- Auditoría de modificaciones: quién cambió qué y cuándo. `entity` es el tipo ('paciente',
+-- 'familiares'; los lotes los suma quien los guarde), `entity_id` el id de la entidad y `details`
+-- lo que cambió, ya resumido (sin el resumen clínico). Solo se inserta; nunca se edita ni se borra.
+create table if not exists public.audit_log (
+    id         bigserial primary key,
+    entity     text        not null,
+    entity_id  text        not null,
+    action     text        not null,
+    changed_by uuid references public.users (id),
+    changed_at timestamptz not null default now(),
+    details    jsonb       not null default '{}'
+);
+
+create index if not exists audit_log_entity_idx on public.audit_log (entity, entity_id, changed_at);
+
 -- Avisos dentro de la plataforma (M9). Organización, lectura y baja: pendiente P16.
 create table if not exists public.notifications (
     id         serial primary key,
@@ -543,6 +558,7 @@ alter table public.batches              enable row level security;
 alter table public.studies              enable row level security;
 alter table public.study_pathologies    enable row level security;
 alter table public.study_state_history  enable row level security;
+alter table public.audit_log           enable row level security;
 alter table public.notifications        enable row level security;
 alter table public.budgets              enable row level security;
 alter table public.authorizations       enable row level security;
