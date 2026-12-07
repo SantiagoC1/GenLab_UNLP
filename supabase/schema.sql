@@ -167,6 +167,16 @@ alter table public.patients drop constraint if exists patients_sex_check;
 alter table public.patients
     add constraint patients_sex_check check (sex in ('hombre', 'mujer', 'no_identificado'));
 
+-- Historia clínica con médicos autorizados: además de quien dio de alta al paciente, la cuenta del
+-- paciente puede autorizar a otros médicos tratantes a leer el resumen de historia clínica. Quién
+-- autorizó y cuándo queda en `audit_log`.
+create table if not exists public.clinical_record_access (
+    patient_id uuid        not null references public.patients (id) on delete cascade,
+    doctor_id  uuid        not null references public.users (id),
+    granted_at timestamptz not null default now(),
+    primary key (patient_id, doctor_id)
+);
+
 -- Diagnósticos presuntivos (M3-RF3)
 create table if not exists public.patient_pathologies (
     patient_id   uuid    not null references public.patients (id) on delete cascade,
@@ -550,6 +560,7 @@ alter table public.pathology_symptoms   enable row level security;
 alter table public.app_settings         enable row level security;
 alter table public.patients             enable row level security;
 alter table public.patient_pathologies  enable row level security;
+alter table public.clinical_record_access enable row level security;
 alter table public.patient_symptoms     enable row level security;
 alter table public.relatives            enable row level security;
 alter table public.relative_symptoms    enable row level security;
