@@ -4,7 +4,7 @@ from datetime import date, datetime, time, timedelta
 from app.core.enums import EstadoEstudio
 from app.core.errors import BusinessRuleError
 from app.integrations.avisos import AvisosIntegracion
-from app.modules.presupuesto_pago.paciente import avisar
+from app.modules.presupuesto_pago.paciente import notify_study_safely
 from app.modules.presupuesto_pago.repositorio import EstudioParaPresupuesto, RepositorioEstudios
 from app.modules.turnos import documentos, reglas
 from app.modules.turnos.reglas import ARG
@@ -157,11 +157,16 @@ class TurnosServicio:
                 raise
         # The patient booked the new appointment: the resampling stops being pending.
         self.remuestreos.resolver(estudio.id, self.ahora)
-        avisar(
-            self.avisos,
-            estudio.contacto_paciente,
-            f"Reservó su turno de extracción en {laboratorio.nombre} para el "
-            f"{inicio.astimezone(ARG):%d/%m/%Y a las %H:%M}. Va a recibir un recordatorio por mail.",
+        notify_study_safely(
+            integration=self.avisos,
+            recipient=estudio.contacto_paciente,
+            message=(
+                f"Reservó su turno de extracción en {laboratorio.nombre} para el "
+                f"{inicio.astimezone(ARG):%d/%m/%Y a las %H:%M}. "
+                "Va a recibir un recordatorio por mail."
+            ),
+            study_id=estudio.id,
+            event_key=f"appointment-booked-{turno.id}",
         )
         return self._turno_salida(turno, laboratorio)
 
@@ -192,11 +197,16 @@ class TurnosServicio:
             estudio = self.estudios.cambiar_estado(estudio.id, anterior, self.ahora, usuario_id)
         # The appointment is released (it leaves the book) and its reminder is cancelled.
         cancelado = self.turnos.marcar_turno(turno.id, CANCELADO, anular_recordatorio=True)
-        avisar(
-            self.avisos,
-            estudio.contacto_paciente,
-            f"Canceló su turno de extracción del {turno.inicio.astimezone(ARG):%d/%m/%Y a las %H:%M}. "
-            "Puede sacar uno nuevo cuando quiera, sin costo.",
+        notify_study_safely(
+            integration=self.avisos,
+            recipient=estudio.contacto_paciente,
+            message=(
+                "Canceló su turno de extracción del "
+                f"{turno.inicio.astimezone(ARG):%d/%m/%Y a las %H:%M}. "
+                "Puede sacar uno nuevo cuando quiera, sin costo."
+            ),
+            study_id=estudio.id,
+            event_key=f"appointment-cancelled-{turno.id}",
         )
         return CancelacionSalida(
             turno=self._turno_salida(cancelado, self._laboratorio_existente(turno.laboratorio_id)),
@@ -262,7 +272,13 @@ class TurnosServicio:
         if alcanzado:
             mensaje += f" Llegó al límite de {reglas.LIMITE_INASISTENCIAS} inasistencias."
         mensaje += " Puede reprogramar su turno desde la plataforma."
-        avisado = avisar(self.avisos, estudio.contacto_paciente, mensaje)
+        avisado = notify_study_safely(
+            integration=self.avisos,
+            recipient=estudio.contacto_paciente,
+            message=mensaje,
+            study_id=estudio.id,
+            event_key=f"appointment-absence-{turno.id}",
+        )
         return InasistenciaSalida(
             turno=self._turno_salida(ausente, self._laboratorio_existente(turno.laboratorio_id)),
             estudio_estado=estudio.estado,
@@ -291,7 +307,12 @@ class TurnosServicio:
         # Every sample is kept. The volume is only recorded: it decides nothing (N5), so a
         # received sample always continues the process. The sample goes first: if the study
         # cannot change state the blood was taken anyway and the notice can be sent again.
-        muestra = self.turnos.registrar_muestra(estudio.id, volumen_ml, self.ahora)
+        muestra = self.turnos.registrar_muestra(
+            estudio.id,
+            volumen_ml,
+            self.ahora,
+            appointment_id=turno.id,
+        )
         estudio = self.estudios.cambiar_estado(
             estudio.id, EstadoEstudio.LISTO_PARA_RETIRAR, self.ahora, usuario_id
         )
@@ -399,17 +420,29 @@ class TurnosServicio:
             estudio.id, EstadoEstudio.TURNO_SACADO, self.ahora, pedido_por
         )
         remuestreo = self.remuestreos.registrar(estudio.id, motivo, detalle, self.ahora, pedido_por)
-        medico_avisado = bool(estudio.contacto_medico) and avisar(
-            self.avisos,
-            estudio.contacto_medico,
-            f"El estudio {estudio.id} de {estudio.paciente} necesita una nueva muestra: {causa}. "
-            "Es el mismo estudio y no tiene costo; el paciente va a sacar un nuevo turno.",
+        medico_avisado = bool(estudio.contacto_medico) and notify_study_safely(
+            integration=self.avisos,
+            recipient=estudio.contacto_medico,
+            message=(
+                f"El estudio {estudio.id} de {estudio.paciente} necesita "
+                f"una nueva muestra: {causa}. "
+                "Es el mismo estudio y no tiene costo; "
+                "el paciente va a sacar un nuevo turno."
+            ),
+            study_id=estudio.id,
+            event_key=f"resampling-doctor-{remuestreo.id}",
         )
-        paciente_avisado = avisar(
-            self.avisos,
-            estudio.contacto_paciente,
-            f"Hace falta una nueva muestra para su estudio: {causa}. Es el mismo estudio y no "
-            "tiene costo. Saque un nuevo turno de extracción desde la plataforma.",
+
+        paciente_avisado = notify_study_safely(
+            integration=self.avisos,
+            recipient=estudio.contacto_paciente,
+            message=(
+                f"Hace falta una nueva muestra para su estudio: {causa}. "
+                "Es el mismo estudio y no tiene costo. "
+                "Saque un nuevo turno de extracción desde la plataforma."
+            ),
+            study_id=estudio.id,
+            event_key=f"resampling-patient-{remuestreo.id}",
         )
         return RemuestreoSalida(
             remuestreo_id=remuestreo.id,

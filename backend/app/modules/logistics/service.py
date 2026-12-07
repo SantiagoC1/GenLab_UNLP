@@ -1,14 +1,22 @@
-"""Business logic for carrier daily routes."""
+"""Business logic for carrier daily routes and sample pickups."""
 
+import logging
 from collections import defaultdict
 from datetime import date
 from typing import Protocol
 
+from pydantic import ValidationError
+
+from app.modules.logistics.errors import pickup_persistence_error
 from app.modules.logistics.schemas import (
     DailyRouteResponse,
+    PickupResponse,
     RouteSampleResponse,
     RouteStopResponse,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class DailyRouteRepository(Protocol):
@@ -27,6 +35,15 @@ class DailyRouteRepository(Protocol):
         self,
         route_id: int,
     ) -> list[dict]: ...
+
+
+class PickupRepository(Protocol):
+    def register_pickup(
+        self,
+        carrier_id: str,
+        route_date: date,
+        laboratory_id: int,
+    ) -> dict: ...
 
 
 def get_daily_route(
@@ -101,3 +118,38 @@ def get_daily_route(
         arrived_at=route.get("arrived_at"),
         stops=stops,
     )
+
+
+def register_pickup(
+    carrier_id: str,
+    route_date: date,
+    laboratory_id: int,
+    repository: PickupRepository | None = None,
+) -> PickupResponse:
+    """Confirm the pickup of all samples assigned to a collection stop."""
+
+    if repository is None:
+        from app.modules.logistics import (
+            repository as real_repository,
+        )
+
+        repository = real_repository
+
+    result = repository.register_pickup(
+        carrier_id=carrier_id,
+        route_date=route_date,
+        laboratory_id=laboratory_id,
+    )
+
+    try:
+        pickup = PickupResponse.model_validate(result)
+
+    except ValidationError as error:
+        logger.exception("Invalid pickup response contract")
+        raise pickup_persistence_error() from error
+
+    if pickup.laboratory_id != laboratory_id:
+        logger.error("Pickup response contains an unexpected laboratory")
+        raise pickup_persistence_error()
+
+    return pickup

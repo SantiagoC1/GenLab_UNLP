@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -30,3 +31,9 @@ class DailyRouteResponse(BaseModel):
     province: str | None = None
     arrived_at: datetime | None = None
     stops: list[RouteStopResponse]
+
+
+class PickupResponse(BaseModel):
+    laboratory_id: int = Field(gt=0)
+    picked_up_at: datetime
+    status: Literal["Completed"]

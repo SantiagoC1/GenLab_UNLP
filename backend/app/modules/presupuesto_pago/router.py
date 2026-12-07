@@ -15,6 +15,10 @@ from app.modules.presupuesto_pago.autorizacion import AutorizacionServicio
 from app.modules.presupuesto_pago.mercadopago import MercadoPagoConfig, MercadoPagoServicio
 from app.modules.presupuesto_pago.paciente import PacienteServicio
 from app.modules.presupuesto_pago.repositorio import RepositorioEstudios, obtener_repositorio
+from app.modules.avisos.servicio import build_study_notifications
+from app.modules.presupuesto_pago.repositorio_supabase import (
+    RepositorioEstudiosSupabase,
+)
 from app.modules.presupuesto_pago.schemas import (
     AplicarCuponEntrada,
     AsientoFinancieroSalida,
@@ -55,6 +59,9 @@ def obtener_servicio(
     repositorio: Annotated[RepositorioEstudios, Depends(obtener_repositorio)],
     avisos: Annotated[AvisosIntegracion, Depends(obtener_avisos)],
 ) -> PresupuestoServicio:
+    if isinstance(repositorio, RepositorioEstudiosSupabase):
+        avisos = build_study_notifications(avisos)
+
     return PresupuestoServicio(repositorio, avisos)
 
 
@@ -66,9 +73,21 @@ def obtener_servicio_paciente(
     obras_sociales: Annotated[ObrasSocialesIntegracion, Depends(obtener_obras_sociales)],
     avisos: Annotated[AvisosIntegracion, Depends(obtener_avisos)],
     cupones: Annotated[CuponesIntegracion, Depends(obtener_cupones)],
-    repositorio_cupones: Annotated[RepositorioCupones, Depends(obtener_repositorio_cupones)],
+    repositorio_cupones: Annotated[
+        RepositorioCupones,
+        Depends(obtener_repositorio_cupones),
+    ],
 ) -> PacienteServicio:
-    return PacienteServicio(repositorio, obras_sociales, avisos, cupones, repositorio_cupones)
+    if isinstance(repositorio, RepositorioEstudiosSupabase):
+        avisos = build_study_notifications(avisos)
+
+    return PacienteServicio(
+        repositorio,
+        obras_sociales,
+        avisos,
+        cupones,
+        repositorio_cupones,
+    )
 
 
 ServicioPaciente = Annotated[PacienteServicio, Depends(obtener_servicio_paciente)]
@@ -90,11 +109,27 @@ ServicioMercadoPago = Annotated[MercadoPagoServicio, Depends(obtener_servicio_me
 
 
 def obtener_servicio_autorizacion(
-    repositorio: Annotated[RepositorioEstudios, Depends(obtener_repositorio)],
-    avisos: Annotated[AvisosIntegracion, Depends(obtener_avisos)],
-    obras_sociales: Annotated[ObrasSocialesIntegracion, Depends(obtener_obras_sociales)],
+    repositorio: Annotated[
+        RepositorioEstudios,
+        Depends(obtener_repositorio),
+    ],
+    avisos: Annotated[
+        AvisosIntegracion,
+        Depends(obtener_avisos),
+    ],
+    obras_sociales: Annotated[
+        ObrasSocialesIntegracion,
+        Depends(obtener_obras_sociales),
+    ],
 ) -> AutorizacionServicio:
-    return AutorizacionServicio(repositorio, avisos, obras_sociales)
+    if isinstance(repositorio, RepositorioEstudiosSupabase):
+        avisos = build_study_notifications(avisos)
+
+    return AutorizacionServicio(
+        repositorio,
+        avisos,
+        obras_sociales,
+    )
 
 
 ServicioAutorizacion = Annotated[AutorizacionServicio, Depends(obtener_servicio_autorizacion)]

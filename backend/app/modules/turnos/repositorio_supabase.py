@@ -39,7 +39,7 @@ LAB_COLUMNS = "id, name, address, province, latitude, longitude"
 APPOINTMENT_COLUMNS = (
     "id, study_id, lab_id, starts_at, status, created_at, reminder_at, reminder_cancelled"
 )
-SAMPLE_COLUMNS = "id, study_id, volume_ml, taken_at"
+SAMPLE_COLUMNS = "id, study_id, volume_ml, taken_at, appointment_id"
 
 
 def _utc(value: datetime) -> str:
@@ -86,6 +86,7 @@ def _muestra(row: dict) -> Muestra:
         estudio_id=row["study_id"],
         volumen_ml=float(row["volume_ml"]),
         tomada_en=_local(row["taken_at"]),
+        appointment_id=row.get("appointment_id"),
     )
 
 
@@ -245,9 +246,23 @@ class RepositorioTurnosSupabase(RepositorioTurnos):
 
     # --- blood samples ---------------------------------------------------------------------
 
-    def registrar_muestra(self, estudio_id: int, volumen_ml: float, tomada_en: datetime) -> Muestra:
-        fila = {"study_id": estudio_id, "volume_ml": volumen_ml, "taken_at": _utc(tomada_en)}
-        return _muestra(table("samples").insert(fila).execute().data[0])
+    def registrar_muestra(
+        self,
+        estudio_id: int,
+        volumen_ml: float,
+        tomada_en: datetime,
+        appointment_id: int | None = None,
+    ) -> Muestra:
+        row = {
+            "study_id": estudio_id,
+            "volume_ml": volumen_ml,
+            "taken_at": _utc(tomada_en),
+            "appointment_id": appointment_id,
+        }
+
+        return _muestra(
+            table("samples").insert(row).execute().data[0]
+        )
 
     def listar_muestras(self, estudio_id: int) -> list[Muestra]:
         rows = (
@@ -259,4 +274,43 @@ class RepositorioTurnosSupabase(RepositorioTurnos):
             .execute()
             .data
         )
+
         return [_muestra(row) for row in rows]
+
+    def list_due_reminders(
+        self,
+        now: datetime,
+    ) -> list[Turno]:
+
+        appointments: list[Turno] = []
+        page_size = 500
+        offset = 0
+        timestamp = _utc(now)
+
+        while True:
+
+            rows = (
+                table("appointments")
+                .select(APPOINTMENT_COLUMNS)
+                .eq("status", PROGRAMADO)
+                .eq("reminder_cancelled", False)
+                .lte("reminder_at", timestamp)
+                .gt("starts_at", timestamp)
+                .order("reminder_at")
+                .order("id")
+                .range(offset, offset + page_size - 1)
+                .execute()
+                .data
+            )
+
+            appointments.extend(
+                _turno(row)
+                for row in rows
+            )
+
+            if len(rows) < page_size:
+                break
+
+            offset += page_size
+
+        return appointments

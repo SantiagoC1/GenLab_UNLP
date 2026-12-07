@@ -1018,3 +1018,987 @@ alter table public.authorizations add column if not exists reject_url    text;
 
 commit;
 -- FIN DE LA MIGRACION obras sociales (cliente real)
+
+
+-- ============================================================
+-- M9 / MA7 - Seguimiento persistente de envios externos
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.notification_deliveries (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    notification_id integer
+        REFERENCES public.notifications(id)
+        ON DELETE SET NULL,
+
+    idempotency_key text NOT NULL UNIQUE,
+
+    external_notice_id uuid UNIQUE,
+
+    recipient_email text NOT NULL,
+
+    subject text NOT NULL,
+
+    status text NOT NULL DEFAULT 'registrado',
+
+    external_status_code integer,
+
+    created_at timestamptz NOT NULL DEFAULT now(),
+
+    updated_at timestamptz NOT NULL DEFAULT now(),
+
+    last_checked_at timestamptz,
+
+    CONSTRAINT notification_deliveries_status_check
+        CHECK (
+            status IN (
+                'registrado',
+                'incierto',
+                'rechazado',
+                'pendiente',
+                'enviado',
+                'parcial',
+                'fallido'
+            )
+        ),
+
+    CONSTRAINT notification_deliveries_key_check
+        CHECK (
+            char_length(idempotency_key)
+                BETWEEN 1 AND 200
+            AND btrim(idempotency_key) <> ''
+        ),
+
+    CONSTRAINT notification_deliveries_email_check
+        CHECK (
+            char_length(recipient_email)
+                BETWEEN 1 AND 320
+            AND btrim(recipient_email) <> ''
+        ),
+
+    CONSTRAINT notification_deliveries_subject_check
+        CHECK (
+            char_length(subject)
+                BETWEEN 1 AND 200
+            AND btrim(subject) <> ''
+        ),
+
+    CONSTRAINT notification_deliveries_http_status_check
+        CHECK (
+            external_status_code IS NULL
+            OR external_status_code BETWEEN 100 AND 599
+        ),
+
+    CONSTRAINT notification_deliveries_external_id_check
+        CHECK (
+            status NOT IN (
+                'pendiente',
+                'enviado',
+                'parcial',
+                'fallido'
+            )
+            OR external_notice_id IS NOT NULL
+        )
+);
+
+
+-- Busqueda de envios asociados a un aviso interno.
+
+CREATE INDEX IF NOT EXISTS
+    notification_deliveries_notification_idx
+ON public.notification_deliveries (
+    notification_id
+);
+
+
+-- Busqueda de solicitudes pendientes de seguimiento.
+
+CREATE INDEX IF NOT EXISTS
+    notification_deliveries_tracking_idx
+ON public.notification_deliveries (
+    status,
+    last_checked_at
+)
+WHERE status IN (
+    'registrado',
+    'incierto',
+    'pendiente'
+);
+
+
+-- Actualizacion automatica de updated_at.
+
+CREATE OR REPLACE FUNCTION
+    public.update_notification_delivery_timestamp()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+    NEW.updated_at := now();
+    RETURN NEW;
+END;
+$$;
+
+
+DROP TRIGGER IF EXISTS
+    notification_deliveries_updated_at
+ON public.notification_deliveries;
+
+
+CREATE TRIGGER notification_deliveries_updated_at
+BEFORE UPDATE
+ON public.notification_deliveries
+FOR EACH ROW
+EXECUTE FUNCTION
+    public.update_notification_delivery_timestamp();
+
+
+-- Seguridad: acceso exclusivo desde el backend.
+
+ALTER TABLE public.notification_deliveries
+ENABLE ROW LEVEL SECURITY;
+
+
+REVOKE ALL
+ON TABLE public.notification_deliveries
+FROM PUBLIC, anon, authenticated;
+
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.notification_deliveries
+TO service_role;
+
+
+REVOKE ALL
+ON FUNCTION public.update_notification_delivery_timestamp()
+FROM PUBLIC, anon, authenticated;
+
+
+GRANT EXECUTE
+ON FUNCTION public.update_notification_delivery_timestamp()
+TO service_role;
+
+-- ============================================================================
+-- LOGISTICS MIGRATION: CURRENT SAMPLE ELIGIBILITY AND DAILY ROUTE VALIDATION
+-- ============================================================================
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.create_daily_route(
+    p_carrier_id uuid,
+    p_day date,
+    p_province text,
+    p_stops jsonb
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+    v_route_id integer;
+    v_stop jsonb;
+    v_sample jsonb;
+    v_lab_id integer;
+    v_sample_id integer;
+    v_position integer := 0;
+BEGIN
+    -- Validate the carrier and province.
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.users
+        WHERE id = p_carrier_id
+            AND role = 'transportista'
+            AND province = p_province
+            AND approved = true
+            AND blocked = false
+            AND btrim(province) <> ''
+    ) THEN
+        RAISE EXCEPTION 'Invalid carrier or province';
+    END IF;
+
+    -- Validate the route date.
+    IF p_day IS NULL THEN
+        RAISE EXCEPTION 'Route date is required';
+    END IF;
+
+    IF EXTRACT(ISODOW FROM p_day) IN (6, 7) THEN
+        RAISE EXCEPTION
+            'Routes cannot be generated on weekends';
+    END IF;
+
+    -- Validate the stops structure.
+    IF p_stops IS NULL
+       OR jsonb_typeof(p_stops) <> 'array' THEN
+        RAISE EXCEPTION 'Stops must be an array';
+    END IF;
+
+    -- Serialize route creation transactions.
+    PERFORM pg_advisory_xact_lock(74001, 1);
+
+    -- Preserve an existing route without modifying it.
+    SELECT id
+    INTO v_route_id
+    FROM public.daily_routes
+    WHERE carrier_id = p_carrier_id
+      AND day = p_day;
+
+    IF FOUND THEN
+        RETURN v_route_id;
+    END IF;
+
+    -- Create the route.
+    INSERT INTO public.daily_routes (
+        carrier_id,
+        day,
+        province
+    )
+    VALUES (
+        p_carrier_id,
+        p_day,
+        p_province
+    )
+    ON CONFLICT (carrier_id, day)
+    DO NOTHING
+    RETURNING id INTO v_route_id;
+
+    IF v_route_id IS NULL THEN
+        SELECT id
+        INTO v_route_id
+        FROM public.daily_routes
+        WHERE carrier_id = p_carrier_id
+          AND day = p_day;
+
+        RETURN v_route_id;
+    END IF;
+
+    -- Create stops in the received order.
+    FOR v_stop IN
+        SELECT value
+        FROM jsonb_array_elements(p_stops)
+    LOOP
+        v_lab_id := (v_stop ->> 'lab_id')::integer;
+        v_position := v_position + 1;
+
+        IF NOT EXISTS (
+            SELECT 1
+            FROM public.extraction_labs
+            WHERE id = v_lab_id
+              AND province = p_province
+        ) THEN
+            RAISE EXCEPTION
+                'Invalid laboratory for route: %',
+                v_lab_id;
+        END IF;
+
+        IF jsonb_typeof(v_stop -> 'sample_ids')
+            IS DISTINCT FROM 'array' THEN
+            RAISE EXCEPTION
+                'Sample IDs must be an array';
+        END IF;
+
+        IF jsonb_array_length(
+            v_stop -> 'sample_ids'
+        ) = 0 THEN
+            RAISE EXCEPTION
+                'A stop must contain at least one sample';
+        END IF;
+
+        INSERT INTO public.route_stops (
+            route_id,
+            lab_id,
+            position
+        )
+        VALUES (
+            v_route_id,
+            v_lab_id,
+            v_position
+        );
+
+        -- Validate and associate each sample.
+        FOR v_sample IN
+            SELECT value
+            FROM jsonb_array_elements(
+                v_stop -> 'sample_ids'
+            )
+        LOOP
+            v_sample_id := (
+                v_sample #>> '{}'
+            )::integer;
+
+            -- Lock the study during route persistence.
+            PERFORM e.id
+            FROM public.studies e
+            INNER JOIN public.samples s
+                ON s.study_id = e.id
+            WHERE s.id = v_sample_id
+            FOR UPDATE OF e;
+
+            -- Revalidate eligibility using the shared function.
+            IF NOT EXISTS (
+                SELECT 1
+                FROM public.get_pending_samples(
+                    p_province,
+                    p_day
+                ) AS pending(sample)
+                WHERE (
+                    pending.sample ->> 'id'
+                )::integer = v_sample_id
+                  AND (
+                      pending.sample
+                      -> 'appointments'
+                      ->> 'lab_id'
+                  )::integer = v_lab_id
+            ) THEN
+                RAISE EXCEPTION
+                    'Sample is no longer eligible: %',
+                    v_sample_id;
+            END IF;
+
+            INSERT INTO public.route_stop_samples (
+                route_id,
+                lab_id,
+                sample_id
+            )
+            VALUES (
+                v_route_id,
+                v_lab_id,
+                v_sample_id
+            );
+        END LOOP;
+    END LOOP;
+
+    RETURN v_route_id;
+END;
+$$;
+
+REVOKE ALL
+ON FUNCTION public.create_daily_route(
+    uuid,
+    date,
+    text,
+    jsonb
+)
+FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE
+ON FUNCTION public.create_daily_route(
+    uuid,
+    date,
+    text,
+    jsonb
+)
+TO service_role;
+
+COMMIT;
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.get_pending_samples(
+    p_province text,
+    p_day date
+)
+RETURNS SETOF jsonb
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = public
+AS $$
+    WITH latest_resampling AS (
+        SELECT DISTINCT ON (r.study_id)
+            r.study_id,
+            r.created_at,
+            r.resolved_at
+        FROM public.resamplings r
+        ORDER BY
+            r.study_id,
+            r.created_at DESC,
+            r.id DESC
+    ),
+    latest_completed_appointment AS (
+        SELECT DISTINCT ON (a.study_id)
+            a.id,
+            a.study_id,
+            a.lab_id,
+            a.status,
+            a.created_at
+        FROM public.appointments a
+        WHERE a.status = 'Realizado'
+        ORDER BY
+            a.study_id,
+            a.created_at DESC,
+            a.id DESC
+    ),
+    current_sample AS (
+        SELECT DISTINCT ON (s.study_id)
+            s.id,
+            s.study_id,
+            s.volume_ml,
+            s.taken_at,
+            s.appointment_id
+        FROM public.samples s
+        INNER JOIN latest_completed_appointment a
+            ON a.id = s.appointment_id
+            AND a.study_id = s.study_id
+        ORDER BY
+            s.study_id,
+            s.taken_at DESC,
+            s.id DESC
+    )
+    SELECT jsonb_build_object(
+        'id', s.id,
+        'study_id', s.study_id,
+        'volume_ml', s.volume_ml,
+        'taken_at', s.taken_at,
+        'appointment_id', s.appointment_id,
+        'studies', jsonb_build_object(
+            'id', e.id,
+            'state', e.state
+        ),
+        'appointments', jsonb_build_object(
+            'id', a.id,
+            'status', a.status,
+            'lab_id', a.lab_id,
+            'extraction_labs', jsonb_build_object(
+                'id', l.id,
+                'name', l.name,
+                'address', l.address,
+                'province', l.province,
+                'latitude', l.latitude,
+                'longitude', l.longitude
+            )
+        )
+    )
+    FROM current_sample s
+    INNER JOIN public.studies e
+        ON e.id = s.study_id
+    INNER JOIN latest_completed_appointment a
+        ON a.id = s.appointment_id
+        AND a.study_id = s.study_id
+    INNER JOIN public.extraction_labs l
+        ON l.id = a.lab_id
+    LEFT JOIN latest_resampling r
+        ON r.study_id = s.study_id
+    WHERE e.state = 'ListoParaRetirar'
+      AND l.province = p_province
+      AND (
+          r.study_id IS NULL
+          OR (
+              r.resolved_at IS NOT NULL
+              AND a.created_at >= r.created_at
+              AND s.taken_at >= r.created_at
+          )
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM public.resamplings pending
+          WHERE pending.study_id = s.study_id
+            AND pending.resolved_at IS NULL
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM public.route_stop_samples rss
+          INNER JOIN public.route_stops rs
+              ON rs.route_id = rss.route_id
+              AND rs.lab_id = rss.lab_id
+          INNER JOIN public.daily_routes dr
+              ON dr.id = rss.route_id
+          WHERE rss.sample_id = s.id
+            AND (
+                rs.picked_up_at IS NOT NULL
+                OR dr.day >= p_day
+            )
+      )
+    ORDER BY s.id;
+$$;
+
+REVOKE ALL
+ON FUNCTION public.get_pending_samples(text, date)
+FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE
+ON FUNCTION public.get_pending_samples(text, date)
+TO service_role;
+
+COMMIT;
+
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.change_study_state_atomic(
+    p_study_id integer,
+    p_from_state text,
+    p_to_state text,
+    p_changed_by uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_study public.studies%ROWTYPE;
+    v_changed_at timestamptz;
+BEGIN
+    -- Validate required parameters.
+    IF p_study_id IS NULL OR p_study_id <= 0 THEN
+        RAISE EXCEPTION 'Invalid study ID';
+    END IF;
+
+    IF p_from_state IS NULL OR p_to_state IS NULL THEN
+        RAISE EXCEPTION 'Study states are required';
+    END IF;
+
+    -- Validate the study lifecycle transition.
+    IF NOT (
+        CASE p_from_state
+            WHEN 'Creado' THEN
+                p_to_state IN (
+                    'Pagado',
+                    'Autorizado',
+                    'Rechazado'
+                )
+
+            WHEN 'Rechazado' THEN
+                p_to_state = 'Autorizado'
+
+            WHEN 'Pagado' THEN
+                p_to_state = 'TurnoSacado'
+
+            WHEN 'Autorizado' THEN
+                p_to_state = 'TurnoSacado'
+
+            WHEN 'TurnoSacado' THEN
+                p_to_state IN (
+                    'Pagado',
+                    'Autorizado',
+                    'ListoParaRetirar',
+                    'TurnoSacado'
+                )
+
+            WHEN 'ListoParaRetirar' THEN
+                p_to_state = 'EnCaminoAlLaboratorioCentral'
+
+            WHEN 'EnCaminoAlLaboratorioCentral' THEN
+                p_to_state = 'EnLaboratorioCentral'
+
+            WHEN 'EnLaboratorioCentral' THEN
+                p_to_state = 'EnViajeACorea'
+
+            WHEN 'EnViajeACorea' THEN
+                p_to_state IN (
+                    'EnElAreaDeBioinformatica',
+                    'TurnoSacado'
+                )
+
+            WHEN 'EnElAreaDeBioinformatica' THEN
+                p_to_state IN (
+                    'EnAnalisisPorUnBioinformatico',
+                    'TurnoSacado'
+                )
+
+            WHEN 'EnAnalisisPorUnBioinformatico' THEN
+                p_to_state IN (
+                    'ResultadoDisponible',
+                    'TurnoSacado'
+                )
+
+            ELSE false
+        END
+    ) THEN
+        RAISE EXCEPTION
+            'Invalid study state transition: % -> %',
+            p_from_state,
+            p_to_state;
+    END IF;
+
+    -- Use the same timestamp for the study and its history.
+    v_changed_at := clock_timestamp();
+
+    -- Update only if the expected state is still current.
+    UPDATE public.studies
+    SET
+        state = p_to_state,
+        state_changed_at = v_changed_at
+    WHERE id = p_study_id
+      AND state = p_from_state
+    RETURNING *
+    INTO v_study;
+
+    -- Preserve the existing optimistic concurrency contract.
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+
+    -- Record the transition in the same transaction.
+    INSERT INTO public.study_state_history (
+        study_id,
+        from_state,
+        to_state,
+        changed_by,
+        changed_at
+    )
+    VALUES (
+        p_study_id,
+        p_from_state,
+        p_to_state,
+        p_changed_by,
+        v_changed_at
+    );
+
+    RETURN to_jsonb(v_study);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.change_study_state_atomic(
+    integer,
+    text,
+    text,
+    uuid
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.change_study_state_atomic(
+    integer,
+    text,
+    text,
+    uuid
+) TO service_role;
+
+COMMIT;
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.register_route_pickup(
+    p_carrier_id uuid,
+    p_day date,
+    p_lab_id integer
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_route public.daily_routes%ROWTYPE;
+    v_stop public.route_stops%ROWTYPE;
+    v_carrier_province text;
+    v_sample record;
+    v_study_id integer;
+    v_updated_study jsonb;
+    v_picked_up_at timestamptz;
+    v_sample_count integer;
+BEGIN
+    -- Validate required parameters.
+    IF p_carrier_id IS NULL
+       OR p_day IS NULL
+       OR p_lab_id IS NULL
+       OR p_lab_id <= 0 THEN
+        RAISE EXCEPTION 'Invalid pickup parameters';
+    END IF;
+
+    -- Serialize pickup and route generation operations.
+    PERFORM pg_advisory_xact_lock(74001, 1);
+
+    -- Validate and lock the carrier's authorization record.
+    SELECT province
+    INTO v_carrier_province
+    FROM public.users
+    WHERE id = p_carrier_id
+    AND role = 'transportista'
+    AND approved = true
+    AND blocked = false
+    AND province IS NOT NULL
+    AND btrim(province) <> ''
+    FOR SHARE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Carrier is not authorized';
+    END IF;
+
+    -- Find and lock the carrier's daily route.
+    SELECT *
+    INTO v_route
+    FROM public.daily_routes
+    WHERE carrier_id = p_carrier_id
+      AND day = p_day
+      AND province = v_carrier_province
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Daily route not found';
+    END IF;
+
+    -- Prevent pickup confirmation for outdated routes.
+    IF p_day <> (
+        clock_timestamp()
+        AT TIME ZONE 'America/Argentina/Buenos_Aires'
+    )::date THEN
+        RAISE EXCEPTION 'Pickup requires the current daily route';
+    END IF;
+
+    -- Reject routes already delivered to the central laboratory.
+    IF v_route.arrived_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Daily route has already been delivered';
+    END IF;
+
+    -- Find and lock the requested collection stop.
+    SELECT *
+    INTO v_stop
+    FROM public.route_stops
+    WHERE route_id = v_route.id
+      AND lab_id = p_lab_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Collection stop not found';
+    END IF;
+
+    -- Prevent duplicate pickup confirmation.
+    IF v_stop.picked_up_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Pickup has already been confirmed';
+    END IF;
+
+    -- Enforce the original collection order.
+    IF EXISTS (
+        SELECT 1
+        FROM public.route_stops
+        WHERE route_id = v_route.id
+          AND position < v_stop.position
+          AND picked_up_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'Previous collection stops are pending';
+    END IF;
+
+    -- Ensure the stop has assigned samples.
+    SELECT COUNT(*)
+    INTO v_sample_count
+    FROM public.route_stop_samples
+    WHERE route_id = v_route.id
+      AND lab_id = p_lab_id;
+
+    IF v_sample_count = 0 THEN
+        RAISE EXCEPTION 'Collection stop has no assigned samples';
+    END IF;
+
+    -- Lock all associated studies in a deterministic order.
+    PERFORM st.id
+    FROM public.studies st
+    WHERE st.id IN (
+        SELECT s.study_id
+        FROM public.route_stop_samples rss
+        JOIN public.samples s
+            ON s.id = rss.sample_id
+        WHERE rss.route_id = v_route.id
+          AND rss.lab_id = p_lab_id
+    )
+    ORDER BY st.id
+    FOR UPDATE;
+
+    -- Validate every assigned sample before changing any state.
+    FOR v_sample IN
+        SELECT
+            s.id AS sample_id,
+            s.study_id,
+            s.appointment_id,
+            s.taken_at,
+            st.state AS study_state,
+            a.lab_id AS appointment_lab_id,
+            a.status AS appointment_status,
+            a.created_at AS appointment_created_at
+        FROM public.route_stop_samples rss
+        JOIN public.samples s
+            ON s.id = rss.sample_id
+        JOIN public.studies st
+            ON st.id = s.study_id
+        LEFT JOIN public.appointments a
+            ON a.id = s.appointment_id
+           AND a.study_id = s.study_id
+        WHERE rss.route_id = v_route.id
+          AND rss.lab_id = p_lab_id
+        ORDER BY s.id
+    LOOP
+        -- Validate the current study state.
+        IF v_sample.study_state
+           IS DISTINCT FROM 'ListoParaRetirar' THEN
+            RAISE EXCEPTION
+                'Study is not ready for pickup: %',
+                v_sample.study_id;
+        END IF;
+
+        -- Validate sample provenance.
+        IF v_sample.appointment_id IS NULL
+           OR v_sample.appointment_lab_id
+              IS DISTINCT FROM p_lab_id
+           OR v_sample.appointment_status
+              IS DISTINCT FROM 'Realizado' THEN
+            RAISE EXCEPTION
+                'Invalid sample appointment: %',
+                v_sample.sample_id;
+        END IF;
+
+        -- Validate laboratory province.
+        IF NOT EXISTS (
+            SELECT 1
+            FROM public.extraction_labs
+            WHERE id = p_lab_id
+              AND province = v_route.province
+        ) THEN
+            RAISE EXCEPTION
+                'Laboratory does not belong to route province';
+        END IF;
+
+        -- Reject samples already collected or assigned
+        -- to a newer daily route.
+        IF EXISTS (
+            SELECT 1
+            FROM public.route_stop_samples other_sample
+            JOIN public.route_stops other_stop
+                ON other_stop.route_id = other_sample.route_id
+               AND other_stop.lab_id = other_sample.lab_id
+            JOIN public.daily_routes other_route
+                ON other_route.id = other_sample.route_id
+            WHERE other_sample.sample_id = v_sample.sample_id
+              AND other_sample.route_id <> v_route.id
+              AND (
+                  other_stop.picked_up_at IS NOT NULL
+                  OR other_route.day >= v_route.day
+              )
+        ) THEN
+            RAISE EXCEPTION
+                'Sample already collected or reassigned: %',
+                v_sample.sample_id;
+        END IF;
+
+        -- Reject samples replaced by a newer completed appointment.
+        IF EXISTS (
+            SELECT 1
+            FROM public.appointments newer_appointment
+            WHERE newer_appointment.study_id = v_sample.study_id
+              AND newer_appointment.status = 'Realizado'
+              AND (
+                  newer_appointment.created_at,
+                  newer_appointment.id
+              ) > (
+                  v_sample.appointment_created_at,
+                  v_sample.appointment_id
+              )
+        ) THEN
+            RAISE EXCEPTION
+                'Sample appointment has been superseded: %',
+                v_sample.sample_id;
+        END IF;
+
+        -- Reject samples replaced within the same appointment.
+        IF EXISTS (
+            SELECT 1
+            FROM public.samples newer_sample
+            WHERE newer_sample.study_id = v_sample.study_id
+              AND newer_sample.appointment_id =
+                  v_sample.appointment_id
+              AND (
+                  newer_sample.taken_at,
+                  newer_sample.id
+              ) > (
+                  v_sample.taken_at,
+                  v_sample.sample_id
+              )
+        ) THEN
+            RAISE EXCEPTION
+                'Sample has been superseded: %',
+                v_sample.sample_id;
+        END IF;
+        -- Reject studies with any unresolved resampling request.
+        IF EXISTS (
+            SELECT 1
+            FROM public.resamplings
+            WHERE study_id = v_sample.study_id
+            AND resolved_at IS NULL
+        ) THEN
+            RAISE EXCEPTION
+                'Study has unresolved resampling: %',
+                v_sample.study_id;
+        END IF;
+        -- Reject samples incompatible with the latest resampling.
+        IF EXISTS (
+            SELECT 1
+            FROM (
+                SELECT
+                    created_at,
+                    resolved_at
+                FROM public.resamplings
+                WHERE study_id = v_sample.study_id
+                ORDER BY created_at DESC, id DESC
+                LIMIT 1
+            ) latest_resampling
+            WHERE latest_resampling.resolved_at IS NULL
+               OR v_sample.appointment_created_at <
+                  latest_resampling.created_at
+               OR v_sample.taken_at <
+                  latest_resampling.created_at
+        ) THEN
+            RAISE EXCEPTION
+                'Sample is incompatible with resampling: %',
+                v_sample.sample_id;
+        END IF;
+    END LOOP;
+
+    -- Update each associated study exactly once.
+    FOR v_study_id IN
+        SELECT DISTINCT s.study_id
+        FROM public.route_stop_samples rss
+        JOIN public.samples s
+            ON s.id = rss.sample_id
+        WHERE rss.route_id = v_route.id
+          AND rss.lab_id = p_lab_id
+        ORDER BY s.study_id
+    LOOP
+        v_updated_study := public.change_study_state_atomic(
+            v_study_id,
+            'ListoParaRetirar',
+            'EnCaminoAlLaboratorioCentral',
+            p_carrier_id
+        );
+
+        IF v_updated_study IS NULL THEN
+            RAISE EXCEPTION
+                'Concurrent study state change: %',
+                v_study_id;
+        END IF;
+    END LOOP;
+
+    -- Register the effective pickup timestamp.
+    v_picked_up_at := clock_timestamp();
+
+    UPDATE public.route_stops
+    SET picked_up_at = v_picked_up_at
+    WHERE route_id = v_route.id
+      AND lab_id = p_lab_id
+      AND picked_up_at IS NULL;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Concurrent pickup confirmation';
+    END IF;
+
+    -- Preserve the existing frontend response contract.
+    RETURN jsonb_build_object(
+        'laboratory_id', p_lab_id,
+        'picked_up_at', v_picked_up_at,
+        'status', 'Completed'
+    );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.register_route_pickup(
+    uuid,
+    date,
+    integer
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.register_route_pickup(
+    uuid,
+    date,
+    integer
+) TO service_role;
+
+COMMIT;

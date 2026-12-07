@@ -85,8 +85,8 @@ class World:
             raise self.cdss_error
         return self.cdss_answer
 
-    def send_mail(self, to, channel, message):
-        self.mails.append((to, message))
+    def send_mail(self, user_id, email, message):
+        self.mails.append((email, message))
         return self.mail_works
 
 
@@ -108,8 +108,8 @@ def world(monkeypatch):
     )
     monkeypatch.setattr(
         service,
-        "obtener_avisos",
-        lambda: type("Avisos", (), {"enviar_aviso": staticmethod(fake.send_mail)})(),
+        "send_account_credentials",
+        fake.send_mail,
     )
     return fake
 
@@ -334,16 +334,18 @@ def test_if_the_mail_fails_the_patient_and_the_account_are_deleted(client, login
     assert world.deleted_accounts == ["u-nuevo"]
 
 
-def test_a_mail_that_raises_is_treated_as_a_failed_send(client, login_as, world, monkeypatch):
+def test_a_mail_that_raises_is_treated_as_a_failed_send(
+    client, login_as, world, monkeypatch
+):
     login_as(Rol.MEDICO_TRATANTE)
 
-    def broken_send(to, channel, message):
-        raise ConnectionError("sin red")
+    def broken_send(user_id, email, message):
+        raise ConnectionError("Service unavailable")
 
     monkeypatch.setattr(
         service,
-        "obtener_avisos",
-        lambda: type("Avisos", (), {"enviar_aviso": staticmethod(broken_send)})(),
+        "send_account_credentials",
+        broken_send,
     )
 
     response = client.post(URL, json=valid_payload())

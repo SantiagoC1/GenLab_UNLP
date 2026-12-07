@@ -1,43 +1,100 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { SESSION_EXPIRED_EVENT } from '../lib/api'
-import { DEV_ROLE_KEY, clearSession, readSession, saveSession, type Session } from '../lib/session'
+import {
+  DEV_ROLE_KEY,
+  DEV_USER_KEY,
+  clearSession,
+  readSession,
+  saveSession,
+  type Session,
+} from '../lib/session'
 import { RolContext } from './rol-context'
 import { ROLES, type Rol } from './roles'
 
-const CLAVE = DEV_ROLE_KEY
+function getInitialRole(): Rol {
+  const savedRole = localStorage.getItem(DEV_ROLE_KEY)
 
-function rolInicial(): Rol {
-  const guardado = localStorage.getItem(CLAVE)
-  return ROLES.find((r) => r === guardado) ?? 'paciente'
+  return ROLES.find((role) => role === savedRole) ?? 'paciente'
 }
 
 export function RolProvider({ children }: { children: ReactNode }) {
-  const [devRol, setDevRol] = useState<Rol>(rolInicial)
+  const queryClient = useQueryClient()
+
+  const [devRole, setDevRole] = useState<Rol>(getInitialRole)
   const [session, setSession] = useState<Session | null>(readSession)
+  const [identityVersion, setIdentityVersion] = useState(0)
 
   useEffect(() => {
-    const onExpired = () => setSession(null)
-    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
-    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
-  }, [])
+    const onExpired = () => {
+      queryClient.clear()
+      setSession(null)
+      setIdentityVersion((version) => version + 1)
+    }
 
-  const setRol = (nuevo: Rol) => {
-    localStorage.setItem(CLAVE, nuevo)
-    setDevRol(nuevo)
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
+
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
+    }
+  }, [queryClient])
+
+  useEffect(() => {
+    const onStorageChange = (event: StorageEvent) => {
+      if (event.storageArea !== localStorage) return
+
+      if (event.key !== DEV_ROLE_KEY && event.key !== DEV_USER_KEY && event.key !== null) {
+        return
+      }
+
+      setDevRole(getInitialRole())
+
+      if (!readSession()) {
+        queryClient.clear()
+        setIdentityVersion((version) => version + 1)
+      }
+    }
+
+    window.addEventListener('storage', onStorageChange)
+
+    return () => {
+      window.removeEventListener('storage', onStorageChange)
+    }
+  }, [queryClient])
+
+  const setRol = (nextRole: Rol) => {
+    if (nextRole === devRole) return
+
+    if (!session) {
+      queryClient.clear()
+      setIdentityVersion((version) => version + 1)
+    }
+
+    localStorage.setItem(DEV_ROLE_KEY, nextRole)
+    setDevRole(nextRole)
   }
-  const startSession = (next: Session) => {
-    saveSession(next)
-    setSession(next)
+
+  const startSession = (nextSession: Session) => {
+    queryClient.clear()
+
+    saveSession(nextSession)
+    setSession(nextSession)
+    setIdentityVersion((version) => version + 1)
   }
+
   const endSession = () => {
+    queryClient.clear()
+
     clearSession()
     setSession(null)
+    setIdentityVersion((version) => version + 1)
   }
 
-  const rol = session?.rol ?? devRol
+  const rol = session?.rol ?? devRole
+
   return (
     <RolContext.Provider value={{ rol, setRol, session, startSession, endSession }}>
-      {children}
+      <Fragment key={identityVersion}>{children}</Fragment>
     </RolContext.Provider>
   )
 }

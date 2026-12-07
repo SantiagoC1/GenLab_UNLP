@@ -1,7 +1,10 @@
-"""Coupons, doctors and patients kept in memory, with example data.
+"""In-memory repositories for coupons, doctors and patients.
 
-Only for `DEV_AUTH=true` (nothing is written to the database) and as the test double of the
-interfaces in repositorio.py. The real ones are in repositorio_supabase.py.
+These repositories are intended for isolated automated tests
+through dependency injection.
+
+The application uses Supabase repositories independently
+of the authentication mode.
 """
 
 from app.modules.cupones.repositorio import (

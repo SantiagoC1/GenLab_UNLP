@@ -30,6 +30,8 @@ from app.modules.turnos.schemas import (
     TurnosLibresSalida,
 )
 from app.modules.turnos.servicio import TurnosServicio
+from app.modules.avisos.servicio import build_study_notifications
+from app.modules.turnos.repositorio_supabase import RepositorioTurnosSupabase
 
 # Turnos y documentos: el paciente, sobre sus propios estudios.
 exigir_paciente = require_role(Rol.PACIENTE)
@@ -48,6 +50,9 @@ def obtener_servicio(
     ahora: Annotated[datetime, Depends(reglas.ahora)],
     remuestreos: Annotated[RepositorioRemuestreos, Depends(obtener_remuestreos)],
 ) -> TurnosServicio:
+    if isinstance(turnos, RepositorioTurnosSupabase):
+        avisos = build_study_notifications(avisos)
+
     return TurnosServicio(turnos, estudios, avisos, ahora, remuestreos)
 
 

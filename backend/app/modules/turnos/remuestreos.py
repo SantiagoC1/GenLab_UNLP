@@ -1,15 +1,15 @@
 """Storage of the resamplings (M6-RF10): the table `resamplings`.
 
 A resampling asks for a new sample of the same study, at no cost. It is pending until the patient
-books the new appointment. The repository is chosen by `DEV_AUTH` like the ones of the budget
-module and the appointments (`repositorio.py`).
+books the new appointment. The default repository uses Supabase independently of the
+authentication mode. The in-memory implementation is available for isolated tests.
 """
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from app.core import dev_auth
+
 
 
 @dataclass
@@ -167,10 +167,10 @@ _supabase: RepositorioRemuestreosSupabase | None = None
 
 
 def obtener_repositorio() -> RepositorioRemuestreos:
-    """In memory only with `DEV_AUTH=true` (the demo data); otherwise the real table."""
+    """Return the persistent repository regardless of the authentication mode."""
     global _supabase
-    if dev_auth.is_enabled():
-        return _en_memoria
+
     if _supabase is None:
         _supabase = RepositorioRemuestreosSupabase()
+
     return _supabase

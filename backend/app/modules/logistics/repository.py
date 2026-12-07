@@ -1,6 +1,17 @@
+import logging
 from datetime import date
 
+import httpx
+from postgrest.exceptions import APIError
+
 from app.database import supabase_admin
+from app.modules.logistics.errors import (
+    pickup_persistence_error,
+    translate_pickup_error,
+)
+
+
+logger = logging.getLogger(__name__)
 
 
 def get_daily_route(
@@ -36,45 +47,46 @@ def get_route_stops(route_id: int):
     return response.data or []
 
 
-def get_active_carriers():
+def get_active_carriers() -> list[dict]:
     response = (
         supabase_admin.table("users")
         .select("id,province")
         .eq("role", "transportista")
+        .eq("approved", True)
         .eq("blocked", False)
         .not_.is_("province", "null")
+        .order("province")
         .execute()
     )
 
-    return response.data or []
+    return [
+        carrier
+        for carrier in (response.data or [])
+        if carrier["province"].strip()
+    ]
 
 
-def get_pending_samples(province: str):
+def get_pending_samples(
+    province: str,
+    route_date: date,
+) -> list[dict]:
     samples = []
     page_size = 500
     offset = 0
 
     while True:
         response = (
-            supabase_admin.table("samples")
-            .select(
-                "id,study_id,volume_ml,taken_at,appointment_id,"
-                "studies!inner(id,state),"
-                "appointments!samples_appointment_study_fkey!inner("
-                "id,status,lab_id,"
-                "extraction_labs!inner("
-                "id,name,address,province,latitude,longitude"
-                ")"
-                ")"
+            supabase_admin.rpc(
+                "get_pending_samples",
+                {
+                    "p_province": province,
+                    "p_day": route_date.isoformat(),
+                },
             )
-            .eq("studies.state", "ListoParaRetirar")
-            .eq("appointments.status", "Realizado")
-            .eq(
-                "appointments.extraction_labs.province",
-                province,
+            .range(
+                offset,
+                offset + page_size - 1,
             )
-            .order("id")
-            .range(offset, offset + page_size - 1)
             .execute()
         )
 
@@ -121,6 +133,41 @@ def create_daily_route(
     ).execute()
 
     return int(response.data)
+
+def register_pickup(
+    carrier_id: str,
+    route_date: date,
+    laboratory_id: int,
+) -> dict:
+    """Confirm a collection stop through an atomic database operation."""
+
+    try:
+        response = supabase_admin.rpc(
+            "register_route_pickup",
+            {
+                "p_carrier_id": carrier_id,
+                "p_day": route_date.isoformat(),
+                "p_lab_id": laboratory_id,
+            },
+        ).execute()
+
+    except APIError as error:
+        translated_error = translate_pickup_error(error)
+
+        if translated_error.status_code == 500:
+            logger.exception("Unexpected pickup database error")
+
+        raise translated_error from error
+
+    except httpx.RequestError as error:
+        logger.exception("Pickup database request failed")
+        raise pickup_persistence_error() from error
+
+    if not isinstance(response.data, dict):
+        logger.error("Invalid pickup database response")
+        raise pickup_persistence_error()
+
+    return response.data
 
 def _date_to_iso(value: date | str) -> str:
     if isinstance(value, date):

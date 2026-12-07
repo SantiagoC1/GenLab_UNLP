@@ -2,7 +2,12 @@
 
 from decimal import Decimal
 
-from app.integrations.avisos import AvisosIntegracion
+from app.integrations.avisos import (
+    AvisoCreado,
+    AvisosIntegracion,
+    AvisosSimulador,
+    DestinatarioAviso,
+)
 from app.integrations.mercadopago import (
     MercadoPagoError,
     MercadoPagoIntegracion,
@@ -11,18 +16,60 @@ from app.integrations.mercadopago import (
 from app.integrations.obras_sociales import ObraSocial, ObrasSocialesIntegracion, Solicitud
 
 
-class AvisosEspia(AvisosIntegracion):
-    """Records every notice instead of sending it."""
+class AvisosEspia(AvisosSimulador):
+    """Records notifications while simulating the external email service."""
 
     def __init__(self):
+        super().__init__()
+
         self.enviados: list[tuple[str, str, str]] = []
 
-    def enviar_aviso(self, destinatario: str, canal: str, mensaje: str) -> bool:
-        self.enviados.append((destinatario, canal, mensaje))
+    def enviar_aviso(
+        self,
+        destinatario: str,
+        canal: str,
+        mensaje: str,
+    ) -> bool:
+        self.enviados.append(
+            (destinatario, canal, mensaje)
+        )
+
         return True
 
+    def crear_aviso(
+        self,
+        asunto: str,
+        mensaje: str,
+        destinatarios: list[DestinatarioAviso],
+        clave_idempotencia: str,
+        referencia: str | None = None,
+    ) -> AvisoCreado:
+        result = super().crear_aviso(
+            asunto=asunto,
+            mensaje=mensaje,
+            destinatarios=destinatarios,
+            clave_idempotencia=clave_idempotencia,
+            referencia=referencia,
+        )
+
+        if result.creado:
+            for recipient in destinatarios:
+                self.enviados.append(
+                    (
+                        recipient.destino,
+                        recipient.canal,
+                        mensaje,
+                    )
+                )
+
+        return result
+
     def para(self, destinatario: str) -> list[str]:
-        return [m for d, _, m in self.enviados if d == destinatario]
+        return [
+            message
+            for recipient, _, message in self.enviados
+            if recipient == destinatario
+        ]
 
 
 class AvisosCaido(AvisosIntegracion):

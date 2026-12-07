@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { api } from '../lib/api'
-import { isMockRole, useMockActor, type MockRole } from '../lib/mockIdentity'
+import { getPendingNotifications } from '../lib/notifications'
+import { devHeaders } from '../lib/session'
 import { PANTALLAS } from '../roles/pantallas'
 import { useRol } from '../roles/rol-context'
 import { ETIQUETA_ROL } from '../roles/roles'
@@ -10,42 +10,48 @@ import { ChatbotPopup } from './ChatbotPopup'
 import { SelectorDeRol } from './RoleSelector'
 import { ThemeToggle } from './ThemeToggle'
 
-type NoticeSummary = {
-  total: number
-  pending_count: number
-  has_pending: boolean
-  simulated: boolean
-}
-
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-11 items-center rounded-control px-3 py-2 text-sm transition-colors duration-150 ${
     isActive ? 'bg-brand-soft font-semibold text-brand-strong' : 'text-ink-soft hover:bg-panel-2'
   }`
 
-function NoticeMenuLink({ role }: { role: MockRole }) {
-  const [actorId] = useMockActor(role)
-  // The count is stored with the key it was fetched for, so it disappears when role, actor or route change
-  // without resetting state synchronously inside the effect.
-  const [pending, setPending] = useState<{ key: string; count: number } | null>(null)
+function NoticeMenuLink() {
+  const { rol, session } = useRol()
   const location = useLocation()
-  const key = `${role}:${actorId}:${location.pathname}`
+
+  const [pending, setPending] = useState<{
+    key: string
+    count: number
+  } | null>(null)
+
+  const key = JSON.stringify([rol, session?.token ?? null, devHeaders(), location.pathname])
+
   const pendingCount = pending?.key === key ? pending.count : null
 
   useEffect(() => {
     let active = true
+    let requesting = false
 
     async function refresh() {
+      if (requesting) return
+
+      requesting = true
+
       try {
-        const params = new URLSearchParams({
-          role,
-          actor_id: actorId,
-        })
+        const data = await getPendingNotifications()
 
-        const data = await api<NoticeSummary>(`/notifications/summary?${params.toString()}`)
-
-        if (active) setPending({ key, count: data.pending_count })
+        if (active) {
+          setPending({
+            key,
+            count: data.count,
+          })
+        }
       } catch {
-        if (active) setPending(null)
+        if (active) {
+          setPending(null)
+        }
+      } finally {
+        requesting = false
       }
     }
 
@@ -57,12 +63,13 @@ function NoticeMenuLink({ role }: { role: MockRole }) {
       active = false
       window.clearInterval(interval)
     }
-  }, [role, actorId, key])
+  }, [key])
 
   return (
     <NavLink to="/avisos" className={linkClass}>
       <span className="flex items-center justify-between gap-2">
         <span>Avisos</span>
+
         {pendingCount !== null && pendingCount > 0 && (
           <span
             aria-label={`${pendingCount} avisos pendientes`}
@@ -167,13 +174,7 @@ export function Layout() {
             </NavLink>
           ))}
 
-          {isMockRole(rol) ? (
-            <NoticeMenuLink role={rol} />
-          ) : (
-            <NavLink to="/avisos" className={linkClass}>
-              Avisos
-            </NavLink>
-          )}
+          <NoticeMenuLink />
         </nav>
 
         <div className="mt-auto space-y-3 pt-6">

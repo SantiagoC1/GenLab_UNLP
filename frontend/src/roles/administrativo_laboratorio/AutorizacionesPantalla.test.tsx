@@ -536,3 +536,268 @@ describe('Registrar la respuesta con el módulo de obras sociales caído', () =>
     ).toBeInTheDocument()
   })
 })
+
+describe('Navigation from study notifications', () => {
+  const SECOND_STUDY = {
+    ...PENDIENTE,
+    estudio_id: 2,
+    paciente: 'Sofía Ramírez',
+  }
+
+  const UNAVAILABLE_MESSAGE = 'El estudio solicitado no está disponible para autorización.'
+
+  it('automatically selects the study requested in the URL', async () => {
+    mockApi({
+      [BANDEJA]: {
+        body: [SECOND_STUDY, CON_DEMANDA],
+      },
+    })
+
+    renderApp(`${PATH}?study_id=1`)
+
+    expect(
+      await screen.findByRole('button', {
+        name: 'Descargar la demanda',
+      }),
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('button', {
+        name: /Estudio 1/,
+      }),
+    ).toHaveAttribute('aria-pressed', 'true')
+
+    expect(
+      screen.getByRole('button', {
+        name: /Estudio 2/,
+      }),
+    ).toHaveAttribute('aria-pressed', 'false')
+
+    expect(screen.getByText(/fallo.pdf/)).toBeInTheDocument()
+  })
+
+  it('allows selecting another pending study manually', async () => {
+    mockApi({
+      [BANDEJA]: {
+        body: [CON_DEMANDA, SECOND_STUDY],
+      },
+    })
+
+    renderApp(`${PATH}?study_id=1`)
+
+    const user = userEvent.setup()
+
+    await screen.findByRole('button', {
+      name: 'Descargar la demanda',
+    })
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /Estudio 2/,
+      }),
+    )
+
+    expect(
+      screen.getByRole('button', {
+        name: /Estudio 2/,
+      }),
+    ).toHaveAttribute('aria-pressed', 'true')
+
+    expect(
+      screen.getByText('Sofía Ramírez', {
+        selector: 'strong',
+      }),
+    ).toBeInTheDocument()
+
+    expect(
+      screen.queryByRole('button', {
+        name: 'Descargar la demanda',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('does not select a study absent from the pending tray', async () => {
+    mockApi({
+      [BANDEJA]: {
+        body: [PENDIENTE],
+      },
+    })
+
+    renderApp(`${PATH}?study_id=999`)
+
+    expect(await screen.findByText(UNAVAILABLE_MESSAGE)).toBeInTheDocument()
+
+    expect(
+      screen.queryByRole('button', {
+        name: 'Registrar la respuesta',
+      }),
+    ).not.toBeInTheDocument()
+
+    expect(
+      screen.getByRole('button', {
+        name: /Estudio 1/,
+      }),
+    ).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it.each(['0', '-1', 'abc', '1.5', '1e0', '9007199254740992'])(
+    'rejects an invalid study identifier: %s',
+    async (studyId) => {
+      mockApi({
+        [BANDEJA]: {
+          body: [PENDIENTE],
+        },
+      })
+
+      renderApp(`${PATH}?study_id=${studyId}`)
+
+      expect(await screen.findByText(UNAVAILABLE_MESSAGE)).toBeInTheDocument()
+
+      expect(
+        screen.queryByRole('button', {
+          name: 'Registrar la respuesta',
+        }),
+      ).not.toBeInTheDocument()
+    },
+  )
+
+  it('allows returning to the pending tray from an unavailable study', async () => {
+    mockApi({
+      [BANDEJA]: {
+        body: [PENDIENTE],
+      },
+    })
+
+    renderApp(`${PATH}?study_id=999`)
+
+    const user = userEvent.setup()
+
+    await screen.findByText(UNAVAILABLE_MESSAGE)
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Ver todas las autorizaciones pendientes',
+      }),
+    )
+
+    expect(screen.queryByText(UNAVAILABLE_MESSAGE)).not.toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /Estudio 1/,
+      }),
+    )
+
+    expect(
+      screen.getByRole('button', {
+        name: 'Registrar la respuesta',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('preserves normal navigation without a study identifier', async () => {
+    mockApi({
+      [BANDEJA]: {
+        body: [PENDIENTE],
+      },
+    })
+
+    renderApp(PATH)
+
+    expect(
+      await screen.findByRole('button', {
+        name: /Estudio 1/,
+      }),
+    ).toHaveAttribute('aria-pressed', 'false')
+
+    expect(screen.queryByText(UNAVAILABLE_MESSAGE)).not.toBeInTheDocument()
+
+    expect(
+      screen.queryByRole('button', {
+        name: 'Registrar la respuesta',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('clears the selected study after registering the response', async () => {
+    let pendingStudies = [CON_DEMANDA]
+
+    const mock = mockApi({
+      [BANDEJA]: () => ({
+        body: pendingStudies,
+      }),
+
+      [RESPONDER]: () => {
+        pendingStudies = []
+
+        return {
+          body: REGISTRADA,
+        }
+      },
+    })
+
+    renderApp(`${PATH}?study_id=1`)
+
+    const user = userEvent.setup()
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Registrar la respuesta',
+      }),
+    )
+
+    expect(await screen.findByText('No hay autorizaciones pendientes.')).toBeInTheDocument()
+
+    expect(screen.queryByText(UNAVAILABLE_MESSAGE)).not.toBeInTheDocument()
+
+    expect(
+      screen.queryByRole('button', {
+        name: 'Registrar la respuesta',
+      }),
+    ).not.toBeInTheDocument()
+
+    expect(sentTo(mock, RESPONDER)).toEqual([{ resultado: 'Autorizado' }])
+  })
+
+  it('clears the selected study after an external authorization', async () => {
+    let pendingStudies = [CON_DEMANDA]
+
+    mockApi({
+      [BANDEJA]: () => ({
+        body: pendingStudies,
+      }),
+
+      [ACTUALIZAR]: () => {
+        pendingStudies = []
+
+        return {
+          body: solicitud('autorizada', {
+            estado_estudio: 'Autorizado',
+            porcentaje: 100,
+            actualizado: true,
+          }),
+        }
+      },
+    })
+
+    renderApp(`${PATH}?study_id=1`)
+
+    const user = userEvent.setup()
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Actualizar estado',
+      }),
+    )
+
+    expect(await screen.findByText('No hay autorizaciones pendientes.')).toBeInTheDocument()
+
+    expect(screen.queryByText(UNAVAILABLE_MESSAGE)).not.toBeInTheDocument()
+
+    expect(
+      screen.queryByRole('button', {
+        name: 'Registrar la respuesta',
+      }),
+    ).not.toBeInTheDocument()
+  })
+})

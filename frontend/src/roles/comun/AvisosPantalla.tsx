@@ -1,149 +1,220 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { api } from '../../lib/api'
-import { isMockRole, MOCK_ACTORS, useMockActor, type MockRole } from '../../lib/mockIdentity'
+import { Link } from 'react-router-dom'
+import { errorMessage } from '../../lib/api'
+import {
+  getNotifications,
+  getPendingNotifications,
+  type Notification,
+} from '../../lib/notifications'
+import { devHeaders } from '../../lib/session'
 import { useRol } from '../rol-context'
 import { Button } from '../../components/Button'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
 import { Alert } from '../../components/Alert'
-import { FIELD_CLASS } from '../../components/TextField'
 
-type Notice = {
-  id: string
-  study_id: number
-  title: string
-  message: string
-  created_at: string
-  destination: string | null
-  pending: boolean
-  simulated: boolean
+const PAGE_SIZE = 50
+
+function getStudyDestination(
+  role: string | null | undefined,
+  studyId: number | null,
+): string | null {
+  if (studyId === null || !Number.isSafeInteger(studyId) || studyId <= 0) {
+    return null
+  }
+
+  const params = new URLSearchParams({
+    study_id: String(studyId),
+  })
+
+  switch (role) {
+    case 'paciente':
+      return `/paciente/estudios?${params}`
+
+    case 'medico_tratante':
+      return `/medico_tratante/estudios?${params}`
+
+    case 'administrativo_laboratorio':
+      return `/administrativo_laboratorio/autorizaciones?${params}`
+
+    default:
+      return null
+  }
 }
 
-function MockNotices({ role }: { role: MockRole }) {
-  const navigate = useNavigate()
-  const [actorId, setActorId] = useMockActor(role)
-  const [notices, setNotices] = useState<Notice[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+interface NotificationsState {
+  notifications: Notification[]
+  pendingCount: number
+  loading: boolean
+  error: string
+  hasMore: boolean
+}
+
+function NotificationsList() {
+  const { rol } = useRol()
+  const [state, setState] = useState<NotificationsState>({
+    notifications: [],
+    pendingCount: 0,
+    loading: true,
+    error: '',
+    hasMore: false,
+  })
+
+  const [page, setPage] = useState(0)
+  const [refreshKey, setRefreshKey] = useState(0)
 
   useEffect(() => {
     let active = true
 
-    async function loadNotices() {
-      setLoading(true)
-      setError('')
-      setNotices([])
-
+    async function loadNotifications() {
       try {
-        const params = new URLSearchParams({
-          role,
-          actor_id: actorId,
+        const [notifications, pending] = await Promise.all([
+          getNotifications(PAGE_SIZE, page * PAGE_SIZE),
+          getPendingNotifications(),
+        ])
+
+        if (!active) return
+
+        setState({
+          notifications,
+          pendingCount: pending.count,
+          loading: false,
+          error: '',
+          hasMore: notifications.length === PAGE_SIZE,
         })
+      } catch (error) {
+        if (!active) return
 
-        const data = await api<Notice[]>(`/notifications?${params.toString()}`)
-
-        if (active) setNotices(data)
-      } catch (caught) {
-        if (active) {
-          setError(caught instanceof Error ? caught.message : 'No se pudieron cargar los avisos.')
-        }
-      } finally {
-        if (active) setLoading(false)
+        setState({
+          notifications: [],
+          pendingCount: 0,
+          loading: false,
+          error: errorMessage(error),
+          hasMore: false,
+        })
       }
     }
 
-    void loadNotices()
+    void loadNotifications()
 
     return () => {
       active = false
     }
-  }, [role, actorId])
+  }, [page, refreshKey])
 
-  function openNotice(notice: Notice) {
-    if (!notice.destination) return
+  function refresh() {
+    setState((previous) => ({
+      ...previous,
+      loading: true,
+      error: '',
+    }))
 
-    const params = new URLSearchParams({
-      study_id: String(notice.study_id),
-    })
-
-    navigate(`${notice.destination}?${params.toString()}`)
+    setRefreshKey((previous) => previous + 1)
   }
 
-  const pendingCount = notices.filter((notice) => notice.pending).length
+  function changePage(nextPage: number) {
+    setState((previous) => ({
+      ...previous,
+      loading: true,
+      error: '',
+      notifications: [],
+    }))
+
+    setPage(nextPage)
+  }
 
   return (
-    <>
-      <div className="max-w-md rounded-card border border-hair bg-panel shadow-card p-4">
-        <label htmlFor="notification-actor" className="block text-sm font-medium">
-          Usuario de prueba
-        </label>
+    <div className="rounded-card border border-hair bg-panel shadow-card p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Avisos</h2>
 
-        <select
-          id="notification-actor"
-          value={actorId}
-          onChange={(event) => setActorId(event.target.value)}
-          className={FIELD_CLASS}
-        >
-          {MOCK_ACTORS[role].map((actor) => (
-            <option key={actor.id} value={actor.id}>
-              {actor.name}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-3">
+          {!state.loading && !state.error && (
+            <span className="rounded-full bg-panel-2 px-3 py-1 text-sm">
+              {state.pendingCount} pendiente(s)
+            </span>
+          )}
 
-        <p className="mt-2 text-xs text-muted">
-          Identidad ficticia compartida con las demás pantallas del simulador.
-        </p>
+          <Button onClick={refresh} disabled={state.loading}>
+            Actualizar
+          </Button>
+        </div>
       </div>
 
-      {error && <Alert kind="error">{error}</Alert>}
+      {state.error && <Alert kind="error">{state.error}</Alert>}
 
-      <div className="rounded-card border border-hair bg-panel shadow-card p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Avisos pendientes</h2>
-          <span className="rounded-full bg-panel-2 px-3 py-1 text-sm">
-            {loading ? 'Cargando...' : `${pendingCount} pendiente(s)`}
-          </span>
-        </div>
+      {state.loading && <LoadingRows rows={3} label="Cargando avisos..." />}
 
-        {loading && <LoadingRows rows={3} label="Cargando avisos..." />}
+      {!state.loading && !state.error && state.notifications.length === 0 && (
+        <p className="text-sm text-muted">
+          {page === 0 ? 'No tenés avisos.' : 'No hay más avisos.'}
+        </p>
+      )}
 
-        {!loading && !error && notices.length === 0 && (
-          <p className="text-sm text-muted">No tenés avisos pendientes.</p>
-        )}
-
+      {!state.loading && !state.error && (
         <div className="space-y-3">
-          {notices.map((notice) => (
+          {state.notifications.map((notification) => (
             <article
-              key={notice.id}
+              key={notification.id}
               className="rounded-card border border-hair bg-panel shadow-card p-4"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-semibold">{notice.title}</h3>
-                  <p className="mt-1 text-sm text-muted">{notice.message}</p>
-                  <p className="mt-2 text-xs text-muted">
-                    {new Date(notice.created_at).toLocaleString('es-AR')}
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-semibold">
+                    {notification.study_id !== null
+                      ? `Estudio #${notification.study_id}`
+                      : 'Aviso general'}
+                  </h3>
+
+                  <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted">
+                    {notification.message}
                   </p>
+
+                  <p className="mt-2 text-xs text-muted">
+                    {new Date(notification.created_at).toLocaleString('es-AR')}
+                  </p>
+                  {getStudyDestination(rol, notification.study_id) !== null && (
+                    <Link
+                      to={getStudyDestination(rol, notification.study_id)!}
+                      className="mt-3 inline-block text-sm font-medium text-brand-strong underline"
+                    >
+                      Ver estudio
+                    </Link>
+                  )}
                 </div>
 
-                {notice.destination && (
-                  <Button onClick={() => openNotice(notice)}>
-                    Abrir estudio #{notice.study_id}
-                  </Button>
+                {!notification.is_read && (
+                  <span className="rounded-full bg-warn-soft px-3 py-1 text-xs font-semibold text-warn">
+                    Pendiente
+                  </span>
                 )}
               </div>
             </article>
           ))}
         </div>
-      </div>
-    </>
+      )}
+
+      {!state.loading && !state.error && (page > 0 || state.hasMore) && (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <Button disabled={page === 0} onClick={() => changePage(page - 1)}>
+            Anterior
+          </Button>
+
+          <span className="text-sm text-muted">Página {page + 1}</span>
+
+          <Button disabled={!state.hasMore} onClick={() => changePage(page + 1)}>
+            Siguiente
+          </Button>
+        </div>
+      )}
+    </div>
   )
 }
 
 export default function AvisosPantalla() {
-  const { rol } = useRol()
+  const { rol, session } = useRol()
+
+  const identityKey = JSON.stringify([rol, session?.token ?? null, devHeaders()])
 
   return (
     <section className="space-y-6">
@@ -152,18 +223,7 @@ export default function AvisosPantalla() {
         description="Consultá las novedades relacionadas con tus estudios."
       />
 
-      {isMockRole(rol) ? (
-        <MockNotices role={rol} />
-      ) : (
-        <p className="rounded-lg border bg-panel p-4 text-sm text-muted">
-          No hay avisos simulados configurados para este rol.
-        </p>
-      )}
-
-      <p className="text-xs text-muted">
-        Avisos ficticios para desarrollo. La lectura y eliminación de avisos siguen pendientes de
-        definición.
-      </p>
+      <NotificationsList key={identityKey} />
     </section>
   )
 }

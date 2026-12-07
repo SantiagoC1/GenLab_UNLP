@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
@@ -102,14 +103,48 @@ function resumenDelEstado(e: EstadoSolicitud): string {
 export default function AutorizacionesPantalla() {
   const queryClient = useQueryClient()
   const { notify } = useToast()
-  const [seleccionado, setSeleccionado] = useState<number | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  const requestedStudy = searchParams.get('study_id')
+  const requestedStudyId =
+    requestedStudy !== null && /^\d+$/.test(requestedStudy) ? Number(requestedStudy) : null
+
+  const seleccionado =
+    requestedStudyId !== null && Number.isSafeInteger(requestedStudyId) && requestedStudyId > 0
+      ? requestedStudyId
+      : null
+
+  function setSeleccionado(studyId: number | null) {
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous)
+
+        if (studyId === null) {
+          next.delete('study_id')
+        } else {
+          next.set('study_id', String(studyId))
+        }
+
+        return next
+      },
+      { replace: true },
+    )
+  }
   const [resultado, setResultado] = useState<'Autorizado' | 'Rechazado'>('Autorizado')
   const [motivo, setMotivo] = useState('')
   const [motivoTocado, setMotivoTocado] = useState(false)
   const [porcentaje, setPorcentaje] = useState('')
   const [errorDescarga, setErrorDescarga] = useState<string | null>(null)
   // What the last refresh found, and whether it already moved the study out of the tray.
+  // What the last refresh found, and whether it already moved the study out of the tray.
   const [estado, setEstado] = useState<EstadoSolicitud | null>(null)
+  const [resolvedStudyId, setResolvedStudyId] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (resolvedStudyId !== null && seleccionado !== resolvedStudyId) {
+      setResolvedStudyId(null)
+    }
+  }, [resolvedStudyId, seleccionado])
 
   const bandeja = useQuery({
     queryKey: PENDIENTES_KEY,
@@ -117,6 +152,13 @@ export default function AutorizacionesPantalla() {
   })
 
   const estudio = bandeja.data?.find((p) => p.estudio_id === seleccionado)
+
+  const requestedStudyUnavailable =
+    requestedStudy !== null &&
+    bandeja.isSuccess &&
+    !bandeja.isFetching &&
+    estudio === undefined &&
+    (resolvedStudyId === null || seleccionado !== resolvedStudyId)
   const conPorcentaje = Boolean(estudio?.con_demanda) && resultado === 'Autorizado'
   const motivoLimpio = motivo.trim()
   const errorDelMotivo =
@@ -140,7 +182,8 @@ export default function AutorizacionesPantalla() {
           ...(conPorcentaje && porcentajeValido !== null ? { porcentaje: porcentajeValido } : {}),
         }),
       }),
-    onSuccess: () => {
+    onSuccess: (data) => {
+      setResolvedStudyId(data.estudio_id)
       limpiarFormulario()
       setSeleccionado(null)
       return queryClient.invalidateQueries({ queryKey: PENDIENTES_KEY })
@@ -155,7 +198,8 @@ export default function AutorizacionesPantalla() {
     onSuccess: (datos) => {
       setEstado(datos)
       if (datos.actualizado) {
-        // The obra social had answered outside GenLab: the study leaves the tray.
+        // The health insurance provider answered outside GenLab.
+        setResolvedStudyId(datos.estudio_id)
         notify('La obra social ya había respondido: el estudio se actualizó.')
         setSeleccionado(null)
         return queryClient.invalidateQueries({ queryKey: PENDIENTES_KEY })
@@ -182,6 +226,15 @@ export default function AutorizacionesPantalla() {
       />
 
       <div className="mt-4 space-y-3">
+        {requestedStudyUnavailable && (
+          <>
+            <Alert kind="info">El estudio solicitado no está disponible para autorización.</Alert>
+
+            <Button variant="secondary" onClick={() => setSeleccionado(null)}>
+              Ver todas las autorizaciones pendientes
+            </Button>
+          </>
+        )}
         {registrar.isError && <Alert kind="error">{mensajeDeError(registrar.error)}</Alert>}
         {actualizar.isError && <Alert kind="error">{mensajeDeError(actualizar.error)}</Alert>}
         {registrar.isSuccess && (

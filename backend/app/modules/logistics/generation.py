@@ -1,6 +1,14 @@
-from collections import defaultdict
-from datetime import date
+"""Daily collection route generation."""
 
+from collections import Counter, defaultdict, deque
+from datetime import date
+from math import isfinite
+
+from app.core.errors import InvalidIntegration
+from app.integrations.optimizacion_recorrido import (
+    Coordenada,
+    OptimizacionRecorridoIntegracion,
+)
 from app.modules.logistics import repository
 from app.modules.turnos.reglas import FERIADOS
 
@@ -12,7 +20,27 @@ def is_business_day(route_date: date) -> bool:
     )
 
 
-def group_samples_by_lab(samples: list[dict]) -> list[dict]:
+def coordinate_key(
+    coordinates: Coordenada,
+) -> tuple[float, float]:
+    latitude = float(coordinates["lat"])
+    longitude = float(coordinates["lon"])
+
+    if (
+        not isfinite(latitude)
+        or not isfinite(longitude)
+        or not -90 <= latitude <= 90
+        or not -180 <= longitude <= 180
+        or (latitude, longitude) == (0, 0)
+    ):
+        raise ValueError("Invalid laboratory coordinates.")
+
+    return latitude, longitude
+
+
+def group_samples_by_lab(
+    samples: list[dict],
+) -> list[dict]:
     laboratories = {}
 
     for sample in samples:
@@ -25,6 +53,8 @@ def group_samples_by_lab(samples: list[dict]) -> list[dict]:
             laboratories[lab_id] = {
                 "lab_id": lab_id,
                 "address": laboratory["address"],
+                "latitude": laboratory["latitude"],
+                "longitude": laboratory["longitude"],
                 "sample_ids": [],
             }
 
@@ -35,44 +65,121 @@ def group_samples_by_lab(samples: list[dict]) -> list[dict]:
     return list(laboratories.values())
 
 
+def laboratory_coordinates(
+    laboratory: dict,
+) -> Coordenada:
+    try:
+        latitude, longitude = coordinate_key(
+            {
+                "lat": laboratory["latitude"],
+                "lon": laboratory["longitude"],
+            }
+        )
+
+    except (
+        KeyError,
+        TypeError,
+        ValueError,
+        OverflowError,
+    ) as exc:
+        raise ValueError(
+            f"Invalid coordinates for laboratory "
+            f"{laboratory.get('lab_id')}."
+        ) from exc
+
+    return {
+        "lat": latitude,
+        "lon": longitude,
+    }
+
+
+def build_stop(laboratory: dict) -> dict:
+    return {
+        "lab_id": laboratory["lab_id"],
+        "sample_ids": laboratory["sample_ids"],
+    }
+
+
 def order_stops(
     laboratories: list[dict],
-    optimizer,
+    optimizer: OptimizacionRecorridoIntegracion,
 ) -> list[dict]:
     if not laboratories:
         return []
 
-    addresses = [
-        laboratory["address"]
+    coordinates = [
+        laboratory_coordinates(laboratory)
         for laboratory in laboratories
     ]
 
-    ordered_addresses = optimizer.ordenar_recorrido(
-        addresses
+    # MA9 preserves the first and last points.
+    # Routes with fewer than three stops cannot be reordered.
+    if len(laboratories) <= 2:
+        return [
+            build_stop(laboratory)
+            for laboratory in laboratories
+        ]
+
+    original_keys = [
+        coordinate_key(point)
+        for point in coordinates
+    ]
+
+    ordered_coordinates = optimizer.ordenar_recorrido(
+        coordinates
     )
 
-    if sorted(ordered_addresses) != sorted(addresses):
-        raise ValueError(
-            "MA9 devolvió un recorrido inválido."
+    try:
+        ordered_keys = [
+            coordinate_key(point)
+            for point in ordered_coordinates
+        ]
+
+        if Counter(original_keys) != Counter(ordered_keys):
+            raise ValueError(
+                "The optimizer changed the original coordinates."
+            )
+
+        if ordered_keys[0] != original_keys[0]:
+            raise ValueError(
+                "The optimizer changed the starting point."
+            )
+
+        if ordered_keys[-1] != original_keys[-1]:
+            raise ValueError(
+                "The optimizer changed the destination."
+            )
+
+    except (
+        KeyError,
+        TypeError,
+        ValueError,
+        OverflowError,
+    ) as exc:
+        raise InvalidIntegration(
+            "optimizacion_recorrido"
+        ) from exc
+
+    laboratories_by_coordinates = defaultdict(deque)
+
+    for laboratory, key in zip(
+        laboratories,
+        original_keys,
+        strict=True,
+    ):
+        laboratories_by_coordinates[key].append(
+            laboratory
         )
-
-    laboratories_by_address = defaultdict(list)
-
-    for laboratory in laboratories:
-        laboratories_by_address[
-            laboratory["address"]
-        ].append(laboratory)
 
     stops = []
 
-    for address in ordered_addresses:
-        laboratory = laboratories_by_address[address].pop(0)
+    for key in ordered_keys:
+        laboratory = (
+            laboratories_by_coordinates[key].popleft()
+        )
 
         stops.append(
-            {
-                "lab_id": laboratory["lab_id"],
-                "sample_ids": laboratory["sample_ids"],
-            }
+            build_stop(laboratory)
         )
 
     return stops
@@ -82,13 +189,13 @@ def generate_daily_route(
     carrier_id: str,
     province: str,
     route_date: date,
-    optimizer,
+    optimizer: OptimizacionRecorridoIntegracion,
 ) -> int | None:
-    # No generar recorridos en días no laborables.
+    # Routes are only generated on business days.
     if not is_business_day(route_date):
         return None
 
-    # Mantener el recorrido original si ya fue generado.
+    # An existing route must retain its original order.
     existing_route = repository.get_daily_route(
         carrier_id,
         route_date,
@@ -97,43 +204,25 @@ def generate_daily_route(
     if existing_route is not None:
         return existing_route["id"]
 
-    # Consultar las muestras persistidas en Supabase.
-    samples = repository.get_pending_samples(province)
+    # Retrieve eligible samples for the route date.
+    samples = repository.get_pending_samples(
+        province,
+        route_date,
+    )
 
-    # Agrupar las muestras por laboratorio.
-    laboratories = group_samples_by_lab(samples)
+    laboratories = group_samples_by_lab(
+        samples
+    )
 
-    # Obtener el orden mediante MA9.
-    stops = order_stops(laboratories, optimizer)
+    stops = order_stops(
+        laboratories,
+        optimizer,
+    )
 
-    # Persistir el recorrido completo de manera atómica.
+    # Persist the complete route atomically.
     return repository.create_daily_route(
         carrier_id=carrier_id,
         route_date=route_date,
         province=province,
         stops=stops,
     )
-
-
-def generate_daily_routes(
-    route_date: date,
-    optimizer,
-) -> dict[str, int | None]:
-    if not is_business_day(route_date):
-        return {}
-
-    carriers = repository.get_active_carriers()
-
-    generated_routes = {}
-
-    for carrier in carriers:
-        carrier_id = str(carrier["id"])
-
-        generated_routes[carrier_id] = generate_daily_route(
-            carrier_id=carrier_id,
-            province=carrier["province"],
-            route_date=route_date,
-            optimizer=optimizer,
-        )
-
-    return generated_routes

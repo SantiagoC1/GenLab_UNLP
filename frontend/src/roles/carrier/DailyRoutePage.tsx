@@ -1,67 +1,48 @@
 import { useEffect, useState } from 'react'
-import { api } from '../../lib/api'
+import { Alert } from '../../components/Alert'
+import { Button } from '../../components/Button'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
-
-type RouteSample = {
-  sample_id: number
-  study_id: number
-  volume_ml: number
-  taken_at: string
-}
-
-type RouteStop = {
-  laboratory_id: number
-  laboratory: string
-  address: string
-  province: string
-  position: number
-  latitude: number | null
-  longitude: number | null
-  picked_up_at: string | null
-  samples: RouteSample[]
-}
-
-type DailyRoute = {
-  id: number | null
-  date: string
-  province: string | null
-  arrived_at: string | null
-  stops: RouteStop[]
-}
-
-function getLocalDate(): string {
-  const now = new Date()
-
-  const localDate = new Date(
-    now.getTime() - now.getTimezoneOffset() * 60000
-  )
-
-  return localDate.toISOString().slice(0, 10)
-}
+import {
+  formatLogisticsDateTime,
+  getDailyRoute,
+  getOperationalDate,
+  logisticsErrorMessage,
+  sortRouteStops,
+  type DailyRoute,
+} from '../../lib/logistics'
 
 export default function DailyRoutePage() {
-  const [selectedDate, setSelectedDate] = useState(getLocalDate)
+  const [selectedDate, setSelectedDate] = useState(getOperationalDate)
   const [dailyRoute, setDailyRoute] = useState<DailyRoute | null>(null)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
+  const [refreshVersion, setRefreshVersion] = useState(0)
 
   useEffect(() => {
+    if (!selectedDate) {
+      setDailyRoute(null)
+      setError('')
+      setIsLoading(false)
+      return
+    }
+
+    const controller = new AbortController()
     let isActive = true
 
-    api<DailyRoute>(
-      `/logistics/daily-route?date=${encodeURIComponent(selectedDate)}`
-    )
-      .then((result) => {
+    setIsLoading(true)
+    setError('')
+
+    getDailyRoute(selectedDate, controller.signal)
+      .then((route) => {
         if (isActive) {
-          setDailyRoute(result)
-          setError('')
+          setDailyRoute(route)
         }
       })
-      .catch(() => {
+      .catch((requestError: unknown) => {
         if (isActive) {
           setDailyRoute(null)
-          setError('No se pudo cargar el recorrido del día.')
+          setError(logisticsErrorMessage(requestError))
         }
       })
       .finally(() => {
@@ -72,14 +53,25 @@ export default function DailyRoutePage() {
 
     return () => {
       isActive = false
+      controller.abort()
     }
-  }, [selectedDate])
+  }, [selectedDate, refreshVersion])
 
-  const totalSamples =
-    dailyRoute?.stops.reduce(
-      (total, stop) => total + stop.samples.length,
-      0
-    ) ?? 0
+  const stops = sortRouteStops(dailyRoute?.stops ?? [])
+
+  const totalSamples = stops.reduce(
+    (total, stop) => total + stop.samples.length,
+    0,
+  )
+
+  function refreshRoute() {
+    if (!selectedDate || isLoading) {
+      return
+    }
+
+    setIsLoading(true)
+    setRefreshVersion((version) => version + 1)
+  }
 
   return (
     <section className="space-y-5">
@@ -88,28 +80,42 @@ export default function DailyRoutePage() {
         description="Consultá los laboratorios y las muestras asignadas para la fecha seleccionada."
       />
 
-      <label className="flex max-w-xs flex-col gap-1 text-sm">
-        Fecha
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex max-w-xs flex-col gap-1 text-sm">
+          Fecha
 
-        <input
-          className="rounded border p-2"
-          type="date"
-          value={selectedDate}
-          onChange={(event) => {
-            const newDate = event.target.value
+          <input
+            className="rounded border p-2"
+            type="date"
+            value={selectedDate}
+            onChange={(event) => {
+              const newDate = event.target.value
 
-            if (newDate !== selectedDate) {
-              setSelectedDate(newDate)
-              setIsLoading(true)
-            }
-          }}
-        />
-      </label>
+              if (newDate !== selectedDate) {
+                setDailyRoute(null)
+                setError('')
+                setIsLoading(Boolean(newDate))
+                setSelectedDate(newDate)
+              }
+            }}
+          />
+        </label>
 
-      {isLoading ? (
+        <Button
+          variant="secondary"
+          disabled={!selectedDate || isLoading}
+          onClick={refreshRoute}
+        >
+          Actualizar recorrido
+        </Button>
+      </div>
+
+      {!selectedDate ? (
+        <p>Seleccioná una fecha para consultar el recorrido.</p>
+      ) : isLoading ? (
         <LoadingRows rows={3} label="Cargando recorrido..." />
       ) : error ? (
-        <p role="alert">{error}</p>
+        <Alert kind="error">{error}</Alert>
       ) : !dailyRoute?.id ? (
         <p>No tenés un recorrido asignado para esta fecha.</p>
       ) : (
@@ -117,19 +123,25 @@ export default function DailyRoutePage() {
           <p>
             Provincia: {dailyRoute.province}
             {' · '}
-            {dailyRoute.stops.length}{' '}
-            {dailyRoute.stops.length === 1
-              ? 'parada'
-              : 'paradas'}
+            {stops.length}{' '}
+            {stops.length === 1 ? 'parada' : 'paradas'}
             {' · '}
             {totalSamples}{' '}
             {totalSamples === 1 ? 'muestra' : 'muestras'}
           </p>
 
-          {dailyRoute.stops.length === 0 ? (
+          {dailyRoute.arrived_at !== null && (
+            <Alert kind="success">
+              Recorrido entregado en el laboratorio central.
+              {' '}
+              Fecha y hora de entrega:{' '}
+              {formatLogisticsDateTime(dailyRoute.arrived_at)}.
+            </Alert>
+          )}
+
+          {stops.length === 0 ? (
             <p>
-              No hay muestras pendientes de retiro
-              para esta fecha.
+              No hay muestras pendientes de retiro para esta fecha.
             </p>
           ) : (
             <>
@@ -139,7 +151,7 @@ export default function DailyRoutePage() {
               </p>
 
               <ol className="space-y-3">
-                {dailyRoute.stops.map((stop) => (
+                {stops.map((stop) => (
                   <li
                     key={stop.laboratory_id}
                     className="rounded-control bg-panel-2 p-4"
@@ -163,6 +175,13 @@ export default function DailyRoutePage() {
                         ? 'Completado'
                         : 'Sin recolectar'}
                     </p>
+
+                    {stop.picked_up_at !== null && (
+                      <p className="mt-1 text-sm text-muted">
+                        Retiro registrado:{' '}
+                        {formatLogisticsDateTime(stop.picked_up_at)}
+                      </p>
+                    )}
 
                     <div className="mt-4 border-t pt-3">
                       <h2 className="text-sm font-semibold">
@@ -194,9 +213,7 @@ export default function DailyRoutePage() {
 
                               <p className="text-muted">
                                 Extracción:{' '}
-                                {new Date(
-                                  sample.taken_at
-                                ).toLocaleString('es-AR')}
+                                {formatLogisticsDateTime(sample.taken_at)}
                               </p>
                             </li>
                           ))}

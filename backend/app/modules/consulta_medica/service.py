@@ -7,7 +7,7 @@ from app.core.enums import EstadoEstudio, Rol
 from app.core.errors import BusinessRuleError, InvalidIntegration
 from app.database import supabase_admin
 from app.integrations.apigen import obtener_apigen
-from app.integrations.avisos import obtener_avisos
+from app.modules.avisos.servicio import send_account_credentials
 from app.integrations.cdss import obtener_cdss
 from app.integrations.snomed import obtener_snomed
 from app.modules.acceso import repository as user_repository
@@ -141,7 +141,7 @@ def _send_credentials(user: dict, password: str, doctor: dict) -> bool:
     if get_settings().integracion_avisos == "simulador":
         logger.warning("[simulador de avisos] credenciales enviadas a %s", user["email"])
     try:
-        return bool(obtener_avisos().enviar_aviso(user["email"], "mail", message))
+        return bool(send_account_credentials(user_id=user["id"], email=user["email"], message=message,))
     except Exception:
         return False
 

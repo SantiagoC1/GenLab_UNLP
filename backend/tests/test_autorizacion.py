@@ -9,6 +9,17 @@ from app.main import app
 from app.modules.presupuesto_pago.repositorio import obtener_repositorio
 from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
 from tests.fakes import AvisosCaido, AvisosEspia, ObrasSocialesFalsa
+from unittest.mock import Mock
+
+from app.integrations.avisos import AvisosSimulador
+from app.modules.avisos.repositorio import Destinatario
+from app.modules.avisos.repositorio_memoria import (
+    RepositorioAvisosEnMemoria,
+)
+from app.modules.avisos.servicio import (
+    PersistentStudyNotifications,
+    ServicioAvisos,
+)
 
 LUCIA = "lucia.fernandez@example.com"
 
@@ -138,3 +149,407 @@ def test_solo_el_administrativo_registra_la_respuesta(client, entorno, login_as)
     assert responder(client, "Autorizado").status_code == 403
     assert client.get("/presupuesto_pago/autorizaciones-pendientes").status_code == 403
     assert entorno[0].obtener(1).estado == EstadoEstudio.CREADO
+
+
+# --- Persistent study notifications -----------------------------------------
+
+
+@pytest.fixture
+def persistent_authorization_notifications(entorno):
+    studies, _ = entorno
+
+    recipient = Destinatario(
+        id="patient-1",
+        email=LUCIA,
+        rol=Rol.PACIENTE,
+        bloqueado=False,
+    )
+
+    repository = RepositorioAvisosEnMemoria(
+        usuarios=[recipient],
+    )
+
+    integration = AvisosSimulador()
+
+    service = ServicioAvisos(
+        repositorio=repository,
+        integracion=integration,
+    )
+
+    adapter = PersistentStudyNotifications(service)
+
+    app.dependency_overrides[obtener_avisos] = lambda: adapter
+
+    return studies, repository, integration
+
+
+def test_approved_coverage_creates_persistent_notifications(
+    client,
+    persistent_authorization_notifications,
+):
+    studies, repository, _ = (
+        persistent_authorization_notifications
+    )
+
+    response = responder(client, "Autorizado")
+
+    assert response.status_code == 200
+    assert response.json()["paciente_avisado"] is True
+
+    study = studies.obtener(1)
+
+    assert study.estado == EstadoEstudio.AUTORIZADO
+    assert len(studies.asientos) == 1
+
+    notifications = repository.listar_notificaciones("patient-1")
+
+    assert len(notifications) == 1
+
+    notification = notifications[0]
+
+    assert notification.usuario_id == "patient-1"
+    assert notification.estudio_id == 1
+    assert notification.leida is False
+    assert "autorizó" in notification.mensaje
+    assert "turno" in notification.mensaje
+
+    resolved_at = study.cobertura.resuelta_en.isoformat()
+
+    delivery = repository.obtener_envio_por_clave(
+        f"genlab-authorization-1-{resolved_at}-patient-1"
+    )
+
+    assert delivery is not None
+    assert delivery.notificacion_id == notification.id
+    assert delivery.destinatario == LUCIA
+    assert delivery.aviso_externo_id is not None
+    assert delivery.estado == "pendiente"
+
+
+def test_rejected_coverage_creates_persistent_notifications(
+    client,
+    persistent_authorization_notifications,
+):
+    studies, repository, _ = (
+        persistent_authorization_notifications
+    )
+
+    reason = "The study is not covered."
+
+    response = responder(
+        client,
+        "Rechazado",
+        reason,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["paciente_avisado"] is True
+
+    study = studies.obtener(1)
+
+    assert study.estado == EstadoEstudio.RECHAZADO
+    assert study.cobertura.motivo_rechazo == reason
+    assert studies.asientos == []
+
+    notifications = repository.listar_notificaciones("patient-1")
+
+    assert len(notifications) == 1
+
+    notification = notifications[0]
+
+    assert notification.estudio_id == 1
+    assert notification.leida is False
+    assert "rechazó" in notification.mensaje
+    assert reason in notification.mensaje
+    assert "reautorización" in notification.mensaje
+
+    resolved_at = study.cobertura.resuelta_en.isoformat()
+
+    delivery = repository.obtener_envio_por_clave(
+        f"genlab-authorization-1-{resolved_at}-patient-1"
+    )
+
+    assert delivery is not None
+    assert delivery.notificacion_id == notification.id
+    assert delivery.estado == "pendiente"
+
+
+@pytest.mark.parametrize(
+    "result,reason",
+    [
+        ("Autorizado", None),
+        ("Rechazado", "Coverage rejected."),
+    ],
+)
+def test_repeated_coverage_resolution_does_not_duplicate_notifications(
+    client,
+    persistent_authorization_notifications,
+    result,
+    reason,
+):
+    _, repository, integration = (
+        persistent_authorization_notifications
+    )
+
+    integration.crear_aviso = Mock(
+        wraps=integration.crear_aviso
+    )
+
+    first = responder(client, result, reason)
+    second = responder(client, result, reason)
+
+    assert first.status_code == 200
+    assert second.status_code == 409
+
+    assert len(repository.listar_notificaciones("patient-1")) == 1
+    assert len(repository.envios) == 1
+
+    integration.crear_aviso.assert_called_once()
+
+
+def test_pending_coverage_creates_no_notifications(
+    client,
+    persistent_authorization_notifications,
+):
+    studies, repository, integration = (
+        persistent_authorization_notifications
+    )
+
+    integration.crear_aviso = Mock(
+        wraps=integration.crear_aviso
+    )
+
+    response = client.get(
+        "/presupuesto_pago/autorizaciones-pendientes"
+    )
+
+    assert response.status_code == 200
+    assert studies.obtener(1).estado == EstadoEstudio.CREADO
+
+    assert repository.listar_notificaciones("patient-1") == []
+    assert repository.envios == {}
+
+    integration.crear_aviso.assert_not_called()
+
+
+def test_rejection_without_reason_creates_no_notifications(
+    client,
+    persistent_authorization_notifications,
+):
+    studies, repository, integration = (
+        persistent_authorization_notifications
+    )
+
+    integration.crear_aviso = Mock(
+        wraps=integration.crear_aviso
+    )
+
+    response = responder(client, "Rechazado")
+
+    assert response.status_code == 422
+    assert studies.obtener(1).estado == EstadoEstudio.CREADO
+
+    assert repository.listar_notificaciones("patient-1") == []
+    assert repository.envios == {}
+
+    integration.crear_aviso.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "result,reason,expected_state",
+    [
+        ("Autorizado", None, EstadoEstudio.AUTORIZADO),
+        (
+            "Rechazado",
+            "Coverage rejected.",
+            EstadoEstudio.RECHAZADO,
+        ),
+    ],
+)
+def test_coverage_resolution_survives_external_notification_failure(
+    client,
+    persistent_authorization_notifications,
+    result,
+    reason,
+    expected_state,
+):
+    studies, repository, integration = (
+        persistent_authorization_notifications
+    )
+
+    integration.crear_aviso = Mock(
+        side_effect=ConnectionError(
+            "External notification service unavailable."
+        )
+    )
+
+    response = responder(client, result, reason)
+
+    assert response.status_code == 200
+    assert response.json()["paciente_avisado"] is False
+
+    assert studies.obtener(1).estado == expected_state
+
+    notifications = repository.listar_notificaciones("patient-1")
+
+    assert len(notifications) == 1
+    assert notifications[0].estudio_id == 1
+
+    if result == "Autorizado":
+        assert len(studies.asientos) == 1
+    else:
+        assert studies.asientos == []
+
+    integration.crear_aviso.assert_called_once()
+
+
+def test_unauthorized_user_creates_no_coverage_notifications(
+    client,
+    login_as,
+    persistent_authorization_notifications,
+):
+    studies, repository, integration = (
+        persistent_authorization_notifications
+    )
+
+    integration.crear_aviso = Mock(
+        wraps=integration.crear_aviso
+    )
+
+    login_as(Rol.PACIENTE, email=LUCIA)
+
+    response = responder(client, "Autorizado")
+
+    assert response.status_code == 403
+    assert studies.obtener(1).estado == EstadoEstudio.CREADO
+
+    assert repository.listar_notificaciones("patient-1") == []
+    assert repository.envios == {}
+
+    integration.crear_aviso.assert_not_called()
+
+
+def test_coverage_resolution_without_pending_request_creates_no_notifications(
+    client,
+    persistent_authorization_notifications,
+):
+    _, repository, integration = (
+        persistent_authorization_notifications
+    )
+
+    integration.crear_aviso = Mock(
+        wraps=integration.crear_aviso
+    )
+
+    response = responder(
+        client,
+        "Autorizado",
+        estudio=2,
+    )
+
+    assert response.status_code == 409
+
+    assert repository.listar_notificaciones("patient-1") == []
+    assert repository.envios == {}
+
+    integration.crear_aviso.assert_not_called()
+
+
+def test_successive_coverage_resolutions_create_distinct_notifications(
+    client,
+    login_as,
+    persistent_authorization_notifications,
+):
+    studies, repository, integration = (
+        persistent_authorization_notifications
+    )
+
+    integration.crear_aviso = Mock(
+        wraps=integration.crear_aviso
+    )
+
+    first = responder(
+        client,
+        "Rechazado",
+        "Initial rejection.",
+    )
+
+    assert first.status_code == 200
+    assert first.json()["paciente_avisado"] is True
+
+    first_resolution = studies.obtener(1).cobertura.resuelta_en
+
+    login_as(Rol.PACIENTE, email=LUCIA)
+
+    demand = client.post(
+        "/presupuesto_pago/mis-estudios/1/demanda",
+        content=b"%PDF-1.4 example court decision",
+        headers={"Content-Type": "application/pdf"},
+    )
+
+    assert demand.status_code == 201
+
+    login_as(Rol.ADMINISTRATIVO_LABORATORIO)
+
+    second = responder(
+        client,
+        "Rechazado",
+        "Second rejection.",
+    )
+
+    assert second.status_code == 200
+    assert second.json()["paciente_avisado"] is True
+
+    second_resolution = studies.obtener(1).cobertura.resuelta_en
+
+    assert first_resolution != second_resolution
+
+    login_as(Rol.PACIENTE, email=LUCIA)
+
+    demand = client.post(
+        "/presupuesto_pago/mis-estudios/1/demanda",
+        content=b"%PDF-1.4 second court decision",
+        headers={"Content-Type": "application/pdf"},
+    )
+
+    assert demand.status_code == 201
+
+    login_as(Rol.ADMINISTRATIVO_LABORATORIO)
+
+    third = responder(client, "Autorizado")
+
+    assert third.status_code == 200
+    assert third.json()["paciente_avisado"] is True
+
+    study = studies.obtener(1)
+
+    assert study.estado == EstadoEstudio.AUTORIZADO
+    assert len(studies.asientos) == 1
+
+    notifications = repository.listar_notificaciones("patient-1")
+
+    assert len(notifications) == 3
+    assert len(repository.envios) == 3
+
+    resolution_dates = [
+        first_resolution,
+        second_resolution,
+        study.cobertura.resuelta_en,
+    ]
+
+    for resolved_at in resolution_dates:
+        delivery = repository.obtener_envio_por_clave(
+            f"genlab-authorization-1-"
+            f"{resolved_at.isoformat()}-patient-1"
+        )
+
+        assert delivery is not None
+        assert delivery.estado == "pendiente"
+
+    messages = [notice.mensaje for notice in notifications]
+
+    assert any("Initial rejection." in message for message in messages)
+    assert any("Second rejection." in message for message in messages)
+    assert any("autorizó" in message for message in messages)
+
+    assert integration.crear_aviso.call_count == 3

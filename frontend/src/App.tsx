@@ -9,18 +9,37 @@ import AvisosPantalla from './roles/comun/AvisosPantalla'
 
 function ProtectedRoute() {
   const { session } = useRol()
-  if (!session && !isDevAuth()) return <Navigate to="/ingresar" replace />
-  if (session?.mustChangePassword) return <Navigate to="/cambiar-contrasena" replace />
+
+  if (!session && !isDevAuth()) {
+    return <Navigate to="/ingresar" replace />
+  }
+
+  if (session?.mustChangePassword) {
+    return <Navigate to="/cambiar-contrasena" replace />
+  }
+
   return <Layout />
 }
 
 export default function App() {
-  const { rol } = useRol()
-  const inicio = initialScreen(rol)
+  const { rol, session } = useRol()
+
+  const activeRole = session?.rol ?? rol
+  const initialRoute = initialScreen(activeRole)
+
+  const publicScreens = PANTALLAS.filter(
+    (screen) => screen.rol === 'publico',
+  )
+
+  const authorizedScreens = PANTALLAS.filter(
+    (screen) =>
+      screen.rol !== 'publico' &&
+      screen.rol === activeRole,
+  )
 
   return (
     <Routes>
-      {PANTALLAS.filter((p) => p.rol === 'publico').map(({ ruta, componente: Pantalla }) => (
+      {publicScreens.map(({ ruta, componente: Screen }) => (
         <Route
           key={ruta}
           path={`/${ruta}`}
@@ -37,21 +56,37 @@ export default function App() {
                   <ThemeToggle compact />
                 </div>
               </div>
-              <Pantalla />
+              <Screen />
             </main>
           }
         />
       ))}
+
       <Route element={<ProtectedRoute />}>
-        {PANTALLAS.filter((p) => p.rol !== 'publico').map(
-          ({ rol: r, ruta, componente: Pantalla }) => (
-            <Route key={`${r}/${ruta}`} path={`/${r}/${ruta}`} element={<Pantalla />} />
+        {authorizedScreens.map(
+          ({ rol: role, ruta, componente: Screen }) => (
+            <Route
+              key={`${role}/${ruta}`}
+              path={`/${role}/${ruta}`}
+              element={<Screen />}
+            />
           ),
         )}
+
         <Route path="/avisos" element={<AvisosPantalla />} />
+
         <Route
           path="*"
-          element={<Navigate to={inicio ? `/${rol}/${inicio}` : '/ingresar'} replace />}
+          element={
+            <Navigate
+              to={
+                initialRoute
+                  ? `/${activeRole}/${initialRoute}`
+                  : '/ingresar'
+              }
+              replace
+            />
+          }
         />
       </Route>
     </Routes>

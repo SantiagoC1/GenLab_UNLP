@@ -405,21 +405,48 @@ def test_the_sample_is_registered_and_the_study_moves_on_with_its_history(
     client, db, login_as, avisos
 ):
     como_lucia(login_as)
-    turno = reservar(client, a_las(9)).json()["id"]
+    appointment_id = reservar(client, a_las(9)).json()["id"]
+
     app.dependency_overrides[reglas.ahora] = lambda: a_las(9, 40)
     como_administrativo(login_as)
 
-    r = client.post("/turnos/notificaciones-muestra", json={"estudio_id": 1, "volumen_ml": 1.5})
+    response = client.post(
+        "/turnos/notificaciones-muestra",
+        json={"estudio_id": 1, "volumen_ml": 1.5},
+    )
 
-    assert r.status_code == 200
-    assert (r.json()["estado"], r.json()["listo_para_retirar"]) == ("ListoParaRetirar", True)
-    (muestra,) = db.rows("samples")
-    assert (muestra["study_id"], muestra["volume_ml"]) == (1, 1.5)
-    assert r.json()["muestra_id"] == muestra["id"]
-    assert next(a for a in db.rows("appointments") if a["id"] == turno)["status"] == "Realizado"
+    assert response.status_code == 200
+
+    assert (
+        response.json()["estado"],
+        response.json()["listo_para_retirar"],
+    ) == ("ListoParaRetirar", True)
+
+    (sample,) = db.rows("samples")
+
+    assert (sample["study_id"], sample["volume_ml"]) == (1, 1.5)
+    assert sample["appointment_id"] == appointment_id
+    assert response.json()["muestra_id"] == sample["id"]
+
+    appointment = next(
+        item
+        for item in db.rows("appointments")
+        if item["id"] == appointment_id
+    )
+
+    assert appointment["status"] == "Realizado"
+    assert appointment["study_id"] == sample["study_id"]
+    assert appointment["lab_id"] == 1
+
     assert estado(db, 1) == "ListoParaRetirar"
-    assert historial(db, 1)[-1] == ("TurnoSacado", "ListoParaRetirar", ADMIN_ID)
-    assert db.rows("resamplings") == []  # a small volume opens nothing
+
+    assert historial(db, 1)[-1] == (
+        "TurnoSacado",
+        "ListoParaRetirar",
+        ADMIN_ID,
+    )
+
+    assert db.rows("resamplings") == []
 
 
 def test_the_same_sample_notice_is_not_accepted_twice(client, db, login_as, avisos):
@@ -456,23 +483,132 @@ def test_a_resampling_returns_the_study_and_the_new_booking_resolves_it(
     client, db, login_as, avisos
 ):
     como_lucia(login_as)
-    reservar(client, a_las(9))
+
+    first_booking = reservar(client, a_las(9))
+
+    assert first_booking.status_code == 201
+
+    first_appointment_id = first_booking.json()["id"]
+
     app.dependency_overrides[reglas.ahora] = lambda: a_las(9, 40)
     como_administrativo(login_as)
-    client.post("/turnos/notificaciones-muestra", json={"estudio_id": 1, "volumen_ml": 3})
-    # the study travelled to Korea (the logistics are not part of this test)
-    db.rows("studies")[0]["state"] = "EnViajeACorea"
-    r = client.post(
-        "/turnos/estudios/1/remuestreo-administrativo",
-        json={"motivo": "mala_calidad_de_muestra", "detalle": "Llegó hemolizada"},
+
+    first_response = client.post(
+        "/turnos/notificaciones-muestra",
+        json={"estudio_id": 1, "volumen_ml": 3},
     )
-    assert r.status_code == 200
-    assert historial(db, 1)[-1] == ("EnViajeACorea", "TurnoSacado", ADMIN_ID)
+
+    assert first_response.status_code == 200
+
+    (first_sample,) = db.rows("samples")
+
+    first_sample_id = first_sample["id"]
+
+    assert first_sample["appointment_id"] == first_appointment_id
+
+    # Logistics is outside the scope of this isolated test.
+    db.rows("studies")[0]["state"] = "EnViajeACorea"
+
+    response = client.post(
+        "/turnos/estudios/1/remuestreo-administrativo",
+        json={
+            "motivo": "mala_calidad_de_muestra",
+            "detalle": "Llegó hemolizada",
+        },
+    )
+
+    assert response.status_code == 200
+
+    assert historial(db, 1)[-1] == (
+        "EnViajeACorea",
+        "TurnoSacado",
+        ADMIN_ID,
+    )
 
     app.dependency_overrides[reglas.ahora] = lambda: AHORA
+
     como_lucia(login_as)
-    (habilitado,) = client.get("/turnos/habilitados").json()
-    assert habilitado["remuestreo_motivo"] == "mala_calidad_de_muestra"
-    assert reservar(client, a_las(9, 15, date(2026, 11, 4))).status_code == 201
+
+    (eligible_study,) = client.get("/turnos/habilitados").json()
+
+    assert (
+        eligible_study["remuestreo_motivo"]
+        == "mala_calidad_de_muestra"
+    )
+
+    second_booking = reservar(
+        client,
+        a_las(9, 15, date(2026, 11, 4)),
+        laboratorio=2,
+    )
+
+    assert second_booking.status_code == 201
+
+    second_appointment_id = second_booking.json()["id"]
+
+    assert second_appointment_id != first_appointment_id
     assert db.rows("resamplings")[0]["resolved_at"] is not None
-    assert len(db.rows("samples")) == 1  # the first sample is kept
+    assert len(db.rows("samples")) == 1
+
+    app.dependency_overrides[reglas.ahora] = lambda: a_las(
+        9,
+        40,
+        date(2026, 11, 4),
+    )
+
+    como_administrativo(login_as)
+
+    second_response = client.post(
+        "/turnos/notificaciones-muestra",
+        json={"estudio_id": 1, "volumen_ml": 3.5},
+    )
+
+    assert second_response.status_code == 200
+
+    samples = db.rows("samples")
+
+    assert len(samples) == 2
+
+    samples_by_id = {
+        sample["id"]: sample
+        for sample in samples
+    }
+
+    second_sample_id = second_response.json()["muestra_id"]
+
+    assert second_sample_id != first_sample_id
+
+    assert (
+        samples_by_id[first_sample_id]["appointment_id"]
+        == first_appointment_id
+    )
+
+    assert (
+        samples_by_id[second_sample_id]["appointment_id"]
+        == second_appointment_id
+    )
+
+    assert samples_by_id[first_sample_id]["study_id"] == 1
+    assert samples_by_id[second_sample_id]["study_id"] == 1
+
+    assert samples_by_id[first_sample_id]["volume_ml"] == 3
+    assert samples_by_id[second_sample_id]["volume_ml"] == 3.5
+
+    appointments = {
+        appointment["id"]: appointment
+        for appointment in db.rows("appointments")
+    }
+
+    assert appointments[first_appointment_id]["status"] == "Realizado"
+    assert appointments[second_appointment_id]["status"] == "Realizado"
+
+    assert appointments[first_appointment_id]["lab_id"] == 1
+    assert appointments[second_appointment_id]["lab_id"] == 2
+
+    assert estado(db, 1) == "ListoParaRetirar"
+
+    assert historial(db, 1)[-1] == (
+        "TurnoSacado",
+        "ListoParaRetirar",
+        ADMIN_ID,
+    )

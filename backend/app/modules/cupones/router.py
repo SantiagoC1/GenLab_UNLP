@@ -27,6 +27,12 @@ from app.modules.cupones.schemas import (
     PacienteSalida,
 )
 from app.modules.cupones.servicio import CuponesServicio
+from app.modules.avisos.servicio import (
+    build_study_notifications,
+)
+from app.modules.cupones.repositorio_supabase import (
+    RepositorioCuponesSupabase,
+)
 
 # Generar y asignar a médicos: gerente médico. Asignar a pacientes: médico tratante.
 exigir_gerente = require_role(Rol.GERENTE_MEDICO)
@@ -35,13 +41,41 @@ exigir_paciente = require_role(Rol.PACIENTE)
 
 
 def obtener_servicio(
-    repositorio: Annotated[RepositorioCupones, Depends(obtener_repositorio)],
-    cupones: Annotated[CuponesIntegracion, Depends(obtener_cupones)],
-    avisos: Annotated[AvisosIntegracion, Depends(obtener_avisos)],
-    medicos: Annotated[RepositorioMedicos, Depends(obtener_repositorio_medicos)],
-    pacientes: Annotated[RepositorioPacientes, Depends(obtener_repositorio_pacientes)],
+    repositorio: Annotated[
+        RepositorioCupones,
+        Depends(obtener_repositorio),
+    ],
+    cupones: Annotated[
+        CuponesIntegracion,
+        Depends(obtener_cupones),
+    ],
+    avisos: Annotated[
+        AvisosIntegracion,
+        Depends(obtener_avisos),
+    ],
+    medicos: Annotated[
+        RepositorioMedicos,
+        Depends(obtener_repositorio_medicos),
+    ],
+    pacientes: Annotated[
+        RepositorioPacientes,
+        Depends(obtener_repositorio_pacientes),
+    ],
 ) -> CuponesServicio:
-    return CuponesServicio(repositorio, cupones, avisos, medicos, pacientes)
+
+    if isinstance(
+        repositorio,
+        RepositorioCuponesSupabase,
+    ):
+        avisos = build_study_notifications(avisos)
+
+    return CuponesServicio(
+        repositorio,
+        cupones,
+        avisos,
+        medicos,
+        pacientes,
+    )
 
 
 Servicio = Annotated[CuponesServicio, Depends(obtener_servicio)]
