@@ -2,6 +2,7 @@ import PublicoRegistroPantalla from './publico/RegistroPantalla'
 import PublicoIngresarPantalla from './publico/IngresarPantalla'
 import ChangePasswordScreen from './publico/ChangePasswordScreen'
 import AdministradorGeneralAltaUsuarioPantalla from './administrador_general/AltaUsuarioPantalla'
+import AdministradorGeneralAuditoriaPantalla from './administrador_general/AuditoriaPantalla'
 import GerenteMedicoPatologiasPantalla from './gerente_medico/PatologiasPantalla'
 import GerenteMedicoEstrategiaCdssPantalla from './gerente_medico/EstrategiaCdssPantalla'
 import GerenteMedicoGenerarCuponesPantalla from './gerente_medico/GenerarCuponesPantalla'
@@ -77,6 +78,12 @@ export const PANTALLAS: Pantalla[] = [
     ruta: 'alta-usuario',
     titulo: 'Dar de alta a un usuario',
     componente: AdministradorGeneralAltaUsuarioPantalla,
+  },
+  {
+    rol: 'administrador_general',
+    ruta: 'auditoria',
+    titulo: 'Auditoría',
+    componente: AdministradorGeneralAuditoriaPantalla,
   },
   {
     rol: 'gerente_medico',
