@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { getPendingNotifications } from '../lib/notifications'
-import { devHeaders } from '../lib/session'
 import { PANTALLAS } from '../roles/pantallas'
 import { useRol } from '../roles/rol-context'
 import { ETIQUETA_ROL } from '../roles/roles'
 import { BrandLogo } from './BrandLogo'
 import { ChatbotPopup } from './ChatbotPopup'
-import { SelectorDeRol } from './RoleSelector'
 import { ThemeToggle } from './ThemeToggle'
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
@@ -24,7 +22,7 @@ function NoticeMenuLink() {
     count: number
   } | null>(null)
 
-  const key = JSON.stringify([rol, session?.token ?? null, devHeaders(), location.pathname])
+  const key = JSON.stringify([rol, session?.token ?? null, location.pathname])
 
   const pendingCount = pending?.key === key ? pending.count : null
 
@@ -84,7 +82,7 @@ function NoticeMenuLink() {
 }
 
 export function Layout() {
-  const { rol, session, endSession } = useRol()
+  const { rol, endSession } = useRol()
   const navigate = useNavigate()
   const location = useLocation()
   const [open, setOpen] = useState(false)
@@ -179,19 +177,16 @@ export function Layout() {
 
         <div className="mt-auto space-y-3 pt-6">
           <ThemeToggle />
-          <SelectorDeRol />
-          {session && (
-            <button
-              type="button"
-              onClick={() => {
-                endSession()
-                navigate('/ingresar')
-              }}
-              className="press min-h-11 w-full rounded-control border border-line px-3 py-2 text-left text-sm text-ink-soft hover:bg-panel-2"
-            >
-              Cerrar sesión
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              endSession()
+              navigate('/ingresar')
+            }}
+            className="press min-h-11 w-full rounded-control border border-line px-3 py-2 text-left text-sm text-ink-soft hover:bg-panel-2"
+          >
+            Cerrar sesión
+          </button>
         </div>
       </aside>
 

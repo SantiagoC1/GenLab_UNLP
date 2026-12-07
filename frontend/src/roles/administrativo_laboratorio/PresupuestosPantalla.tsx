@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api } from '../../lib/api'
+import { api, errorMessage } from '../../lib/api'
 import { Alert } from '../../components/Alert'
 import { useToast } from '../../components/toast-context'
 import { LoadingRows } from '../../components/Skeleton'
@@ -55,7 +55,7 @@ export default function PresupuestosPantalla() {
 
       {emitir.isError && (
         <Alert kind="error" className="mt-4">
-          {emitir.error.message}
+          {errorMessage(emitir.error)}
         </Alert>
       )}
 
@@ -65,7 +65,7 @@ export default function PresupuestosPantalla() {
           {bandeja.isPending && <LoadingRows rows={3} label="Cargando…" />}
           {bandeja.isError && (
             <Alert kind="error" className="mt-2">
-              No se pudo cargar la bandeja: {bandeja.error.message}
+              No se pudo cargar la bandeja: {errorMessage(bandeja.error)}
             </Alert>
           )}
           {bandeja.data?.length === 0 && (
@@ -99,7 +99,7 @@ export default function PresupuestosPantalla() {
             {detalle.isPending && <LoadingRows rows={3} label="Cargando…" />}
             {detalle.isError && (
               <Alert kind="error" className="mt-2">
-                No se pudo cargar el estudio: {detalle.error.message}
+                No se pudo cargar el estudio: {errorMessage(detalle.error)}
               </Alert>
             )}
             {detalle.data && (

@@ -142,6 +142,10 @@ class RepositorioEstudiosEnMemoria(RepositorioEstudios):
     def listar_asientos(self) -> list[AsientoFinanciero]:
         return list(reversed(self.asientos))
 
+    def listar_asientos_de_estudios(self, estudio_ids: Iterable[int]) -> list[AsientoFinanciero]:
+        ids = set(estudio_ids)
+        return [a for a in self.listar_asientos() if a.estudio_id in ids]
+
     def obtener_demanda(self, estudio_id: int) -> bytes | None:
         estudio = self.estudios.get(estudio_id)
         return None if estudio is None or estudio.cobertura is None else estudio.cobertura.demanda

@@ -124,6 +124,52 @@ describe('RemuestreoPantalla: la lista', () => {
   })
 })
 
+describe('RemuestreoPantalla: confirmación', () => {
+  it('pide confirmación diciendo qué pasa y no manda nada hasta confirmar', async () => {
+    const mock = mockApi({ [LISTA]: { body: [EN_COREA] } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await elegirYCompletar(user)
+    await user.click(screen.getByRole('button', { name: 'Pedir remuestreo' }))
+
+    const dialogo = screen.getByRole('dialog', { name: '¿Pedir el remuestreo del estudio 4?' })
+    expect(dialogo).toHaveAccessibleDescription(/Se avisa al médico tratante y al paciente/)
+    expect(dialogo).toHaveAccessibleDescription(/No se puede deshacer/)
+    expect(sentTo(mock, PEDIR)).toEqual([])
+  })
+
+  it('cancelar cierra el diálogo, conserva lo escrito y no manda nada', async () => {
+    const mock = mockApi({ [LISTA]: { body: [EN_COREA] } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await elegirYCompletar(user)
+    await user.click(screen.getByRole('button', { name: 'Pedir remuestreo' }))
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Detalle')).toHaveValue('La muestra llegó hemolizada.')
+    expect(sentTo(mock, PEDIR)).toEqual([])
+  })
+
+  it('confirmar manda el pedido una sola vez', async () => {
+    const mock = mockApi({
+      [LISTA]: { body: [EN_COREA] },
+      [PEDIR]: { status: 200, body: PEDIDO },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await elegirYCompletar(user)
+    await user.click(screen.getByRole('button', { name: 'Pedir remuestreo' }))
+    await user.click(screen.getByRole('button', { name: 'Pedir el remuestreo' }))
+
+    await screen.findByRole('status')
+    expect(sentTo(mock, PEDIR)).toHaveLength(1)
+  })
+})
+
 describe('RemuestreoPantalla: pedir el remuestreo', () => {
   it('manda el motivo y el detalle, avisa el resultado y saca el estudio de la lista', async () => {
     let lista = [EN_COREA, EN_BIOINFORMATICA]
@@ -139,6 +185,7 @@ describe('RemuestreoPantalla: pedir el remuestreo', () => {
 
     await elegirYCompletar(user)
     await user.click(screen.getByRole('button', { name: 'Pedir remuestreo' }))
+    await user.click(screen.getByRole('button', { name: 'Pedir el remuestreo' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Remuestreo pedido para el estudio 4. El estudio volvió a Turno sacado, sin costo. Se avisó al médico tratante y al paciente.',
@@ -168,6 +215,7 @@ describe('RemuestreoPantalla: pedir el remuestreo', () => {
     )
     await user.type(screen.getByLabelText('Detalle'), '  Corea informó ADN degradado.  ')
     await user.click(screen.getByRole('button', { name: 'Pedir remuestreo' }))
+    await user.click(screen.getByRole('button', { name: 'Pedir el remuestreo' }))
 
     await screen.findByRole('status')
     expect(sentTo(mock, PEDIR)).toEqual([
@@ -185,6 +233,7 @@ describe('RemuestreoPantalla: pedir el remuestreo', () => {
 
     await elegirYCompletar(user)
     await user.click(screen.getByRole('button', { name: 'Pedir remuestreo' }))
+    await user.click(screen.getByRole('button', { name: 'Pedir el remuestreo' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Se avisó al paciente, pero no se pudo avisar al médico tratante.',
@@ -212,6 +261,7 @@ describe('RemuestreoPantalla: pedir el remuestreo', () => {
 
     await elegirYCompletar(user)
     await user.click(screen.getByRole('button', { name: 'Pedir remuestreo' }))
+    await user.click(screen.getByRole('button', { name: 'Pedir el remuestreo' }))
 
     const boton = screen.getByRole('button', { name: 'Pedir remuestreo' })
     expect(boton).toBeDisabled()
@@ -271,6 +321,7 @@ describe('RemuestreoPantalla: pedir el remuestreo', () => {
 
     await elegirYCompletar(user)
     await user.click(screen.getByRole('button', { name: 'Pedir remuestreo' }))
+    await user.click(screen.getByRole('button', { name: 'Pedir el remuestreo' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'El estudio está TurnoSacado: el remuestreo solo se pide cuando la muestra está en viaje a Corea',

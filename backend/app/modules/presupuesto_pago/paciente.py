@@ -1,9 +1,12 @@
 """What the patient can do with their own studies: coverage, payment and reauthorization."""
 
 import re
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as PlazoVencido
 from datetime import UTC, datetime
 from urllib.parse import unquote
 
+from app.core.config import get_settings
 from app.core.enums import EstadoEstudio
 from app.core.errors import BusinessRuleError, InvalidIntegration
 from app.documentos.pdf import MAX_UPLOAD_BYTES, is_pdf
@@ -11,8 +14,10 @@ from app.integrations.avisos import AvisosIntegracion
 from app.integrations.cupones import CuponesError, CuponesIntegracion
 from app.integrations.obras_sociales import ObrasSocialesError, ObrasSocialesIntegracion
 from app.modules.cupones.repositorio import RepositorioCupones
+from app.modules.presupuesto_pago.importes import convertir_a_ars, importe_ars, total_pagado_ars
 from app.modules.presupuesto_pago.repositorio import (
     PENDIENTE,
+    AsientoFinanciero,
     Cobertura,
     CuponAplicado,
     EstudioParaPresupuesto,
@@ -24,6 +29,7 @@ from app.modules.presupuesto_pago.schemas import (
     DemandaEnviadaSalida,
     EstudioDelPacienteSalida,
     ObraSocialSalida,
+    PagoRealizadoSalida,
     PagoSalida,
 )
 
@@ -35,6 +41,12 @@ VIGENTE = "Vigente"
 DESTINO_ADMINISTRATIVO = "administrativo_laboratorio"
 # The coupon PDFs the platform issues print the code after the label "Código:".
 CODIGO_EN_EL_PDF = re.compile(rb"C.digo:\s*([A-Za-z0-9_-]{3,64})")
+
+
+def pago_simulado_disponible() -> bool:
+    """The simulated payment exists only while Mercado Pago is the simulator. It is decided by the
+    backend configuration (`INTEGRACION_MERCADOPAGO`), never by the client."""
+    return get_settings().integracion_mercadopago != "real"
 
 
 def importe_con_descuento(importe_usd: int, descuento: int) -> int:
@@ -57,6 +69,28 @@ def llamar_obras_sociales(operacion, *args, **kwargs):
         ) from None
     except Exception:
         raise InvalidIntegration(INTEGRACION_OBRAS_SOCIALES) from None
+
+
+# The listing of obras sociales that fills the screen: a page of this size, never more than
+# `OBRAS_SOCIALES_MAXIMAS` of them, and it may take `LISTADO_PLAZO_SECONDS` at most.
+LISTADO_POR_PAGINA = 50
+OBRAS_SOCIALES_MAXIMAS = 100
+LISTADO_PLAZO_SECONDS = 15.0
+
+
+def llamar_con_plazo(operacion, plazo: float, *args, **kwargs):
+    """Like `llamar_obras_sociales`, but a module that is still silent after `plazo` seconds is
+    a friendly 503 instead of a screen that hangs."""
+    ejecutor = ThreadPoolExecutor(max_workers=1)
+    try:
+        futuro = ejecutor.submit(llamar_obras_sociales, operacion, *args, **kwargs)
+        try:
+            return futuro.result(timeout=plazo)
+        except PlazoVencido:
+            raise InvalidIntegration(INTEGRACION_OBRAS_SOCIALES) from None
+    finally:
+        # The slow call is left to finish by itself: nobody waits for it.
+        ejecutor.shutdown(wait=False)
 
 
 def avisar(avisos: AvisosIntegracion, destinatario: str, mensaje: str) -> bool:
@@ -116,12 +150,24 @@ class PacienteServicio:
     # --- reading --------------------------------------------------------------------------
 
     def listar_estudios(self, contacto: str) -> list[EstudioDelPacienteSalida]:
-        return [self._salida(e) for e in self.repositorio.listar_de_paciente(contacto)]
+        estudios = self.repositorio.listar_de_paciente(contacto)
+        pagados = [e.id for e in estudios if e.estado != EstadoEstudio.CREADO]
+        # The newest entry of each study is the one that shows how it was paid.
+        asientos: dict[int, AsientoFinanciero] = {}
+        for asiento in reversed(self.repositorio.listar_asientos_de_estudios(pagados)):
+            asientos[asiento.estudio_id] = asiento
+        return [self._salida(e, asientos.get(e.id)) for e in estudios]
 
     def listar_obras_sociales(self, buscar: str | None = None) -> list[ObraSocialSalida]:
-        items = llamar_obras_sociales(self.obras_sociales.listar_obras_sociales, buscar=buscar)
+        items = llamar_con_plazo(
+            self.obras_sociales.listar_obras_sociales,
+            LISTADO_PLAZO_SECONDS,
+            por_pagina=LISTADO_POR_PAGINA,
+            buscar=buscar,
+        )
         return [
-            ObraSocialSalida(id=o.id, nombre=o.nombre, cobertura=round(o.porcentaje)) for o in items
+            ObraSocialSalida(id=o.id, nombre=o.nombre, cobertura=round(o.porcentaje))
+            for o in items[:OBRAS_SOCIALES_MAXIMAS]
         ]
 
     # --- M4-RF3 and M4-RF4: choose the social security coverage -----------------------------
@@ -190,6 +236,13 @@ class PacienteServicio:
         self.exigir_pago_posible(estudio)
 
         original, importe, codigo = self.preparar_cobro(estudio)
+        # With the real Mercado Pago nothing is marked as paid without a payment, so the simulated
+        # one is refused. A study the coupon leaves at zero has nothing to charge: it still closes.
+        if importe > 0 and not pago_simulado_disponible():
+            raise BusinessRuleError(
+                "El pago simulado no está disponible. Pagá el estudio con Mercado Pago.",
+                code="pago_simulado_no_disponible",
+            )
 
         informado = False
         if codigo is not None:
@@ -223,6 +276,9 @@ class PacienteServicio:
             estado=estudio.estado,
             importe_original_usd=original,
             importe_usd=asiento.importe_usd,
+            importe_original_ars=float(convertir_a_ars(original)),
+            importe_ars=float(convertir_a_ars(asiento.importe_usd)),
+            total_pagado_ars=total_pagado_ars(asiento.importe_usd, None, None),
             cupon=codigo,
             cupon_informado=informado,
             metodo=asiento.metodo,
@@ -410,13 +466,14 @@ class PacienteServicio:
 
     @staticmethod
     def _cupon_salida(estudio: EstudioParaPresupuesto, cupon: CuponAplicado) -> CuponAplicadoSalida:
+        con_descuento = importe_con_descuento(estudio.presupuesto_importe_usd, cupon.descuento)
         return CuponAplicadoSalida(
             codigo=cupon.codigo,
             descuento=cupon.descuento,
             importe_original_usd=estudio.presupuesto_importe_usd,
-            importe_con_descuento_usd=importe_con_descuento(
-                estudio.presupuesto_importe_usd, cupon.descuento
-            ),
+            importe_con_descuento_usd=con_descuento,
+            importe_original_ars=float(convertir_a_ars(estudio.presupuesto_importe_usd)),
+            importe_con_descuento_ars=float(convertir_a_ars(con_descuento)),
         )
 
     @staticmethod
@@ -460,13 +517,17 @@ class PacienteServicio:
             )
 
     @classmethod
-    def _salida(cls, estudio: EstudioParaPresupuesto) -> EstudioDelPacienteSalida:
+    def _salida(
+        cls, estudio: EstudioParaPresupuesto, asiento: AsientoFinanciero | None = None
+    ) -> EstudioDelPacienteSalida:
         cobertura = estudio.cobertura
         return EstudioDelPacienteSalida(
             id=estudio.id,
             estado=estudio.estado,
             cantidad_genes=len(estudio.genes),
             importe_usd=estudio.presupuesto_importe_usd,
+            importe_ars=importe_ars(estudio.presupuesto_importe_usd),
+            pago=None if asiento is None else cls._pago_salida(asiento),
             cupon_aplicado=None
             if estudio.cupon_aplicado is None
             else cls._cupon_salida(estudio, estudio.cupon_aplicado),
@@ -480,4 +541,19 @@ class PacienteServicio:
                 demanda_enviada=cobertura.tiene_demanda,
                 demanda_nombre=cobertura.demanda_nombre,
             ),
+        )
+
+    @staticmethod
+    def _pago_salida(asiento: AsientoFinanciero) -> PagoRealizadoSalida:
+        return PagoRealizadoSalida(
+            importe_usd=asiento.importe_usd,
+            importe_ars=float(convertir_a_ars(asiento.importe_usd)),
+            cupon=asiento.cupon,
+            metodo=asiento.metodo,
+            cuotas=asiento.cuotas,
+            valor_cuota=asiento.valor_cuota,
+            total_pagado_ars=total_pagado_ars(
+                asiento.importe_usd, asiento.cuotas, asiento.valor_cuota
+            ),
+            pagado_en=asiento.fecha,
         )

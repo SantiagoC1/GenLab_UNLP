@@ -156,11 +156,12 @@ describe('notifications API', () => {
     })
   })
 
-  it('uses the selected development role', async () => {
+    it('does not send legacy development authentication headers', async () => {
     vi.stubEnv('DEV', true)
     vi.stubEnv('VITE_DEV_AUTH', 'true')
 
     localStorage.setItem('genlab.rol-dev', 'transportista')
+    localStorage.setItem('genlab.user-dev', 'transportista.demo@example.com')
 
     const mock = mockApi({
       'GET /avisos/pendientes': {
@@ -170,18 +171,25 @@ describe('notifications API', () => {
 
     await getPendingNotifications()
 
-    expect(mock.mock.calls[0][1]?.headers).toMatchObject({
-      'X-Dev-Role': 'transportista',
-    })
+    const headers = new Headers(mock.mock.calls[0][1]?.headers)
+
+    expect(headers.has('X-Dev-Role')).toBe(false)
+    expect(headers.has('X-Dev-User')).toBe(false)
+    expect(headers.has('Authorization')).toBe(false)
   })
 
-  it('uses the selected persistent development account', async () => {
+  it('uses the authenticated session instead of legacy development settings', async () => {
     vi.stubEnv('DEV', true)
     vi.stubEnv('VITE_DEV_AUTH', 'true')
 
-    localStorage.setItem('genlab.rol-dev', 'paciente')
+    localStorage.setItem('genlab.rol-dev', 'transportista')
+    localStorage.setItem('genlab.user-dev', 'transportista.demo@example.com')
 
-    localStorage.setItem('genlab.user-dev', 'paciente.demo@example.com')
+    saveSession({
+      token: 'authenticated-patient-token',
+      rol: 'paciente',
+      mustChangePassword: false,
+    })
 
     const mock = mockApi({
       'GET /avisos': {
@@ -191,9 +199,12 @@ describe('notifications API', () => {
 
     await getNotifications()
 
-    expect(mock.mock.calls[0][1]?.headers).toMatchObject({
-      'X-Dev-Role': 'paciente',
-      'X-Dev-User': 'paciente.demo@example.com',
-    })
-  })
-})
+    const headers = new Headers(mock.mock.calls[0][1]?.headers)
+
+    expect(headers.get('Authorization')).toBe(
+      'Bearer authenticated-patient-token',
+    )
+
+    expect(headers.has('X-Dev-Role')).toBe(false)
+    expect(headers.has('X-Dev-User')).toBe(false)
+  })})

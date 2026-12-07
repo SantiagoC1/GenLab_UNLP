@@ -2,8 +2,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { FileField } from '../../components/FileField'
 import { SelectField } from '../../components/SelectField'
-import { api } from '../../lib/api'
+import { api, errorMessage } from '../../lib/api'
 import { MIS_ESTUDIOS_KEY, useMisEstudios } from '../../lib/presupuesto'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
@@ -54,8 +55,8 @@ export default function DemandaPantalla() {
 
       <div className="mt-4 space-y-3">
         {estudios.isPending && <LoadingRows rows={3} label="Cargando…" />}
-        {estudios.isError && <Alert kind="error">{estudios.error.message}</Alert>}
-        {enviar.isError && <Alert kind="error">{enviar.error.message}</Alert>}
+        {estudios.isError && <Alert kind="error">{errorMessage(estudios.error)}</Alert>}
+        {enviar.isError && <Alert kind="error">{errorMessage(enviar.error)}</Alert>}
         {enviar.isSuccess && (
           <Alert kind="success">
             Recibimos tu demanda ({enviar.data.demanda_nombre}). El laboratorio la va a revisar y
@@ -108,30 +109,30 @@ export default function DemandaPantalla() {
                 if (archivo) enviar.mutate({ estudio: estudio.id, archivo })
               }}
             >
-              <div>
-                <label htmlFor="demanda" className="block font-medium text-ink">
-                  PDF de la demanda
-                </label>
-                <input
-                  id="demanda"
-                  type="file"
-                  accept="application/pdf"
-                  className="mt-1 block w-full"
-                  onChange={(e) => {
-                    const elegido = e.target.files?.[0] ?? null
-                    enviar.reset()
-                    if (elegido && !esPdf(elegido)) {
-                      setArchivo(null)
-                      setErrorArchivo('Solo se aceptan archivos PDF.')
-                      return
-                    }
-                    setErrorArchivo(null)
-                    setArchivo(elegido)
-                  }}
-                />
-              </div>
-              {errorArchivo && <Alert kind="error">{errorArchivo}</Alert>}
-              <Button type="submit" loading={enviar.isPending} disabled={!archivo}>
+              <FileField
+                label="PDF de la demanda"
+                hint="Solo se aceptan archivos PDF."
+                error={errorArchivo ?? undefined}
+                accept="application/pdf"
+                disabled={enviar.isPending}
+                onChange={(e) => {
+                  const elegido = e.target.files?.[0] ?? null
+                  enviar.reset()
+                  if (elegido && !esPdf(elegido)) {
+                    setArchivo(null)
+                    setErrorArchivo('Solo se aceptan archivos PDF.')
+                    return
+                  }
+                  setErrorArchivo(null)
+                  setArchivo(elegido)
+                }}
+              />
+              <Button
+                type="submit"
+                loading={enviar.isPending}
+                disabled={!archivo}
+                disabledReason="Elegí el PDF de la demanda para poder pedir la reautorización."
+              >
                 Pedir la reautorización
               </Button>
             </form>

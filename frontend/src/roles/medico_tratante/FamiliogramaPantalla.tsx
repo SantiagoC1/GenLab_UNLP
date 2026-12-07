@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { RelativeFields } from '../../components/RelativeFields'
 import { TextField } from '../../components/TextField'
@@ -151,7 +152,11 @@ function RelativesEditor({ patient, initial }: EditorProps) {
         familiograma.
       </p>
 
-      {kinships.isError && <Alert kind="error">{errorMessage(kinships.error)}</Alert>}
+      {kinships.isError && (
+        <ErrorState onRetry={() => void kinships.refetch()} retrying={kinships.isFetching}>
+          {errorMessage(kinships.error)} Mientras tanto no se pueden cargar familiares.
+        </ErrorState>
+      )}
 
       {errorCount > 0 && (
         <div
@@ -167,32 +172,40 @@ function RelativesEditor({ patient, initial }: EditorProps) {
         </div>
       )}
 
-      {forms.length === 0 && <p className="text-sm text-muted">Todavía no cargaste familiares.</p>}
-      {forms.map((form, index) => (
-        <RelativeFields
-          key={form.key}
-          number={index + 1}
-          form={form}
-          kinships={kinships.data ?? []}
-          pathologies={pathologies.data ?? []}
-          errors={errors[form.key] ?? {}}
-          isPatient={form.dni.trim() !== '' && patientDnis.has(form.dni.trim())}
-          onChange={(patch) => changeRelative(form.key, patch)}
-          onRemove={() => removeRelative(form.key)}
-        />
-      ))}
+      <fieldset disabled={kinships.isError} className="m-0 min-w-0 space-y-4 border-0 p-0">
+        {forms.length === 0 && (
+          <p className="text-sm text-muted">Todavía no cargaste familiares.</p>
+        )}
+        {forms.map((form, index) => (
+          <RelativeFields
+            key={form.key}
+            number={index + 1}
+            form={form}
+            kinships={kinships.data ?? []}
+            pathologies={pathologies.data ?? []}
+            errors={errors[form.key] ?? {}}
+            isPatient={form.dni.trim() !== '' && patientDnis.has(form.dni.trim())}
+            onChange={(patch) => changeRelative(form.key, patch)}
+            onRemove={() => removeRelative(form.key)}
+          />
+        ))}
 
-      <div className="flex flex-wrap gap-3">
-        <Button variant="secondary" onClick={addRelative} disabled={forms.length >= MAX_RELATIVES}>
-          Agregar familiar
-        </Button>
-        <Button type="submit" loading={save.isPending && !tree.isPending}>
-          Guardar familiares
-        </Button>
-        <Button onClick={() => submit(true)} loading={save.isPending || tree.isPending}>
-          Guardar y generar familiograma
-        </Button>
-      </div>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            variant="secondary"
+            onClick={addRelative}
+            disabled={forms.length >= MAX_RELATIVES}
+          >
+            Agregar familiar
+          </Button>
+          <Button type="submit" variant="secondary" loading={save.isPending && !tree.isPending}>
+            Guardar familiares
+          </Button>
+          <Button onClick={() => submit(true)} loading={save.isPending || tree.isPending}>
+            Guardar y generar familiograma
+          </Button>
+        </div>
+      </fieldset>
 
       {save.isError && <Alert kind="error">{errorMessage(save.error)}</Alert>}
       {save.isSuccess && !tree.isPending && !tree.isSuccess && !tree.isError && (

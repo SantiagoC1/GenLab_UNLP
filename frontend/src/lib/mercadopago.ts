@@ -10,6 +10,9 @@ export interface CondicionesDePago {
   estudio_id: number
   importe_original_usd: number
   importe_usd: number
+  /** The same amounts in ARS (USD times the rate of the charge). */
+  importe_original_ars?: number
+  importe_ars?: number
   cupon: string | null
   /** Lo que cobra Mercado Pago, en su moneda (el presupuesto está en USD). */
   moneda: string
@@ -33,6 +36,11 @@ export interface ConfirmacionDePago {
   detalle_mp: string | null
   importe_original_usd: number | null
   importe_usd: number | null
+  importe_original_ars?: number | null
+  /** What was charged, in ARS. */
+  importe_ars?: number | null
+  /** What the patient actually paid in ARS: with installments, they include the financing. */
+  total_pagado_ars?: number | null
   cupon: string | null
   metodo: string | null
   cuotas: number | null
@@ -43,9 +51,19 @@ export interface ConfirmacionDePago {
   paciente_avisado: boolean
 }
 
-/** Ir a otra dirección. Está aparte para poder reemplazarlo en los tests. */
+/** Browser navigation. It lives apart so the tests can replace it. */
 export const navigation = {
   go: (url: string) => window.location.assign(url),
+  /**
+   * Opens an empty tab. It must be called synchronously inside the click handler, or the browser
+   * takes it for a pop-up and blocks it. Returns null when the browser blocked it. The opener is
+   * cut so the checkout page cannot reach back into the platform.
+   */
+  openBlank: (): Window | null => {
+    const tab = window.open('about:blank', '_blank')
+    if (tab) tab.opener = null
+    return tab
+  },
 }
 
 export function useCondicionesDePago(estudioId: number | undefined) {
@@ -58,14 +76,13 @@ export function useCondicionesDePago(estudioId: number | undefined) {
   })
 }
 
-/** Crea el cobro y manda al paciente al checkout de Mercado Pago. */
+/** Creates the charge. The caller decides where to open the Mercado Pago checkout. */
 export function useIrAPagarConMercadoPago() {
   return useMutation({
     mutationFn: (estudioId: number) =>
       api<Checkout>(`/presupuesto_pago/mis-estudios/${estudioId}/pago-mercadopago`, {
         method: 'POST',
       }),
-    onSuccess: (checkout) => navigation.go(checkout.init_point),
   })
 }
 
@@ -115,15 +132,16 @@ export function useConsultarPago() {
   })
 }
 
-/** El monto en su moneda: "$ 1.000,00" en pesos, "US$ 500,00" en dólares. */
-export function formatearMonto(monto: number, moneda: string): string {
-  return new Intl.NumberFormat('es-AR', { style: 'currency', currency: moneda }).format(monto)
-}
+export { formatearMonto } from './montos'
 
 const METODOS: Record<string, string> = {
   mercadopago_credit_card: 'Tarjeta de crédito',
   mercadopago_debit_card: 'Tarjeta de débito',
   mercadopago_account_money: 'Dinero en cuenta de Mercado Pago',
+  // The simulated payment of "Pagar el estudio".
+  tarjeta_credito: 'Tarjeta de crédito',
+  tarjeta_debito: 'Tarjeta de débito',
+  transferencia: 'Transferencia',
 }
 
 /** El medio con el que se pagó, para el paciente. */

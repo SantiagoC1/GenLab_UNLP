@@ -9,6 +9,7 @@ from supabase import AuthApiError, PostgrestAPIError
 from app.core.config import get_settings
 from app.core.errors import (
     AccountBlocked,
+    AccountPendingApproval,
     BusinessRuleError,
     InvalidIntegration,
     TooManyRequests,
@@ -32,6 +33,7 @@ def _public_data(user: dict):
         **{field: user[field] for field in fields},
         "license_number": user["license_number"],
         "blocked": user["blocked"],
+        "approved": user["approved"],
     }
 
 
@@ -53,12 +55,14 @@ def _is_unique_violation(error: Exception, column: str) -> bool:
     return info.get("code") == UNIQUE_VIOLATION and column in (info.get("details") or "")
 
 
-def create_account(data: dict, password: str, must_change_password: bool):
+def create_account(data: dict, password: str, must_change_password: bool, approved: bool = True):
     """Crea el usuario en Supabase Auth y guarda sus datos en la tabla `users`.
 
     Si falla al guardar los datos, borra el usuario de Auth para no
     dejarlo a medias. Solo guarda la provincia, la matrícula y las
-    especialidades de los roles que las usan.
+    especialidades de los roles que las usan. Con `approved=False` la
+    cuenta no puede ingresar hasta que el administrador general la
+    apruebe.
 
     Alta de paciente crea la cuenta del paciente con
     esta función, con `must_change_password=True` y una contraseña
@@ -96,6 +100,7 @@ def create_account(data: dict, password: str, must_change_password: bool):
                 "license_number": data.get("license_number") if is_doctor else None,
                 "specialty_ids": (data.get("specialties") or []) if is_doctor else [],
                 "must_change_password": must_change_password,
+                "approved": approved,
             }
         )
     except Exception as error:
@@ -110,14 +115,11 @@ def create_account(data: dict, password: str, must_change_password: bool):
 def register_user(data: dict):
     """Autoalta de un usuario.
 
-    Devuelve el token de la sesión y el usuario creado.
-
-    Queda con la sesión iniciada, en la vista de su rol. Pendiente P11:
-    si el alta de administrativos y bioinformáticos necesita una
-    aprobación.
+    La cuenta queda pendiente de aprobación y no inicia sesión: el
+    administrador general decide si la aprueba, porque estos roles
+    acceden a datos genéticos.
     """
-    user = create_account(data, data["password"], must_change_password=False)
-    return create_session_token(user["id"]), user
+    return create_account(data, data["password"], must_change_password=False, approved=False)
 
 
 def create_user_as_admin(data: dict, admin_user: dict):
@@ -149,7 +151,8 @@ def create_user_as_admin(data: dict, admin_user: dict):
 def _get_active_user(email: str):
     """Devuelve el usuario con ese mail.
 
-    Falla si no existe o si la cuenta está bloqueada.
+    Falla si no existe, si la cuenta está bloqueada o si todavía no la
+    aprobó el administrador general.
     """
     user = repository.find_by_email(email)
     # Mismo mensaje que con una contraseña incorrecta, para no revelar qué mails existen
@@ -157,6 +160,10 @@ def _get_active_user(email: str):
         raise Unauthenticated("Credenciales inválidas.")
     if user["blocked"]:
         raise AccountBlocked("Cuenta bloqueada.")
+    if not user["approved"]:
+        raise AccountPendingApproval(
+            "Tu cuenta todavía no fue aprobada por el administrador general."
+        )
     return user
 
 
@@ -277,3 +284,36 @@ def unblock_user(user_id: str):
     if user is None:
         raise BusinessRuleError("No existe ese usuario.", 404)
     return _public_data(repository.update(user_id, {"blocked": False, "failed_attempts": 0}))
+
+
+def _get_pending_user(user_id: str):
+    """Devuelve el usuario si existe y espera la aprobación.
+
+    Falla si no existe o si ya está aprobado.
+    """
+    user = repository.find_by_id(user_id)
+    if user is None:
+        raise BusinessRuleError("No existe ese usuario.", 404)
+    if user["approved"]:
+        raise BusinessRuleError("Ese usuario ya está aprobado.", 409)
+    return user
+
+
+def approve_user(user_id: str):
+    """Aprueba una cuenta de autoalta para que pueda ingresar.
+
+    Solo lo llama el administrador general (el router lo restringe).
+    """
+    _get_pending_user(user_id)
+    return _public_data(repository.update(user_id, {"approved": True}))
+
+
+def reject_user(user_id: str):
+    """Rechaza una cuenta de autoalta y la borra.
+
+    Borrarla libera el mail por si la persona se registra de nuevo.
+    Solo lo llama el administrador general (el router lo restringe).
+    """
+    _get_pending_user(user_id)
+    repository.delete(user_id)
+    supabase_admin.auth.admin.delete_user(user_id)

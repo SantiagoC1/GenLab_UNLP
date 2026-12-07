@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { mockApi, renderApp, sentTo, sessionResponse } from '../../test-utils'
+import { readSession } from '../../lib/session'
+import { mockApi, renderApp, sentTo } from '../../test-utils'
 
 const CATALOGS = {
   body: {
@@ -49,6 +50,7 @@ describe('Registrarse', () => {
       'Médico tratante',
       'Administrativo del laboratorio',
       'Bioinformático',
+      'Gerente médico',
     ])
   })
 
@@ -75,10 +77,10 @@ describe('Registrarse', () => {
     expect(screen.getByText('La contraseña debe tener al menos 8 caracteres.')).toBeInTheDocument()
   })
 
-  it('registers the doctor and takes them to the view of their role', async () => {
+  it('registers the doctor and says the account is pending approval', async () => {
     const mock = mockApi({
       'GET /acceso/catalogs': CATALOGS,
-      [REGISTER]: { status: 201, body: sessionResponse('medico_tratante') },
+      [REGISTER]: { status: 201, body: { state: 'pending_approval' } },
     })
     renderApp('/registro')
     const user = userEvent.setup()
@@ -89,7 +91,9 @@ describe('Registrarse', () => {
     await user.click(await screen.findByLabelText('Genética médica'))
     await user.click(screen.getByRole('button', { name: 'Registrarme' }))
 
-    expect(await screen.findByRole('heading', { name: 'Mis estudios' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Registro enviado' })).toBeInTheDocument()
+    expect(screen.getByText(/pendiente de aprobación/)).toBeInTheDocument()
+    expect(readSession()).toBeNull()
     expect(sentTo(mock, REGISTER)[0]).toMatchObject({
       role: 'medico_tratante',
       first_name: 'Lucía',
@@ -105,7 +109,7 @@ describe('Registrarse', () => {
   it('the bioinformatician signs up without license number or specialties', async () => {
     const mock = mockApi({
       'GET /acceso/catalogs': CATALOGS,
-      [REGISTER]: { status: 201, body: sessionResponse('bioinformatico') },
+      [REGISTER]: { status: 201, body: { state: 'pending_approval' } },
     })
     renderApp('/registro')
     const user = userEvent.setup()
@@ -114,7 +118,7 @@ describe('Registrarse', () => {
     await fillCommonData(user)
     await user.click(screen.getByRole('button', { name: 'Registrarme' }))
 
-    expect(await screen.findByRole('heading', { name: 'Estudios disponibles' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Registro enviado' })).toBeInTheDocument()
     const [sent] = sentTo(mock, REGISTER)
     expect(sent).not.toHaveProperty('license_number')
     expect(sent).not.toHaveProperty('specialties')

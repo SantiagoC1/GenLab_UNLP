@@ -15,7 +15,9 @@ from app.integrations.chatbot import (
 from app.main import app
 
 
+
 def test_simulator_is_the_default_mode(monkeypatch):
+    # Verify the default mode independently of local environment settings.
     monkeypatch.delenv("CHATBOT_INTEGRATION", raising=False)
 
     default_settings = Settings(_env_file=None)

@@ -16,7 +16,7 @@ Casos de prueba de los módulos propios: **presupuesto, cobertura por obra socia
 | **Auto + manual** | Hay test del comportamiento, pero conviene verlo también en pantalla. |
 | **Manual (módulo real)** | Se prueba a mano contra el módulo real del otro grupo (secciones 11 y 12). Lo que se puede simular, como el mapeo de cada código de error, tiene además un test automático con httpx simulado, que no necesita red ni clave. |
 
-**Entorno de los casos manuales.** Backend y frontend levantados (`make up`), `DEV_AUTH=false`, datos de `make seed`, `INTEGRACION_MERCADOPAGO=simulador` salvo que el caso diga «real». Roles: paciente (Joel Martínez), administrativo del laboratorio, gerente médico, médico tratante. Los estudios se nombran por paciente y orden, como en el recorrido.
+**Entorno de los casos manuales.** Backend y frontend levantados (`make up`), `DEV_AUTH=false`, datos de `make seed`, `INTEGRACION_MERCADOPAGO=simulador` salvo que el caso diga «real». Roles: paciente (Joel Martínez), administrativo del laboratorio, gerente médico, médico tratante; se ingresa con la cuenta de cada rol (no hay selector de rol). Los estudios se nombran por paciente y orden, como en el recorrido.
 
 **Convenciones de los datos.** Presupuesto del estudio de Joel: 8 genes, USD 590. «Hoy» es la fecha del reloj del servidor. Los códigos de error son los campos `code` de la respuesta.
 
@@ -50,6 +50,8 @@ Casos de prueba de los módulos propios: **presupuesto, cobertura por obra socia
 | CO-07 | El módulo de obras sociales no responde | M4-RF3 | Integración caída | — | Elegir la cobertura | Se informa el error de la integración; no se guarda la cobertura | Automatizado `test_cobertura.py` |
 | CO-08 | Autorizar: el estudio pasa a Autorizado | M4-RF7, RF9 | 1.º estudio de Lucía con cobertura pendiente | Resultado «Autorizado» | Registrar la autorización | Estudio Autorizado; se asienta la operación en el registro financiero; el paciente recibe un aviso | Automatizado `test_autorizacion.py`; manual en el recorrido |
 | CO-09 | Rechazar con motivo | M4-RF7 | Cobertura pendiente | Resultado «Rechazado», motivo «No cubre el estudio» | Registrar el rechazo | Estudio Rechazado; se guarda el motivo; aviso al paciente | Automatizado `test_autorizacion.py` |
+| CO-23 | La respuesta de la obra social no viene preseleccionada | M4-RF7 | Estudio con cobertura pendiente | — | Abrir «Registrar la autorización de la obra social» y elegir el estudio | Ni «Autorizado» ni «Rechazado» están marcados; «Registrar la respuesta» está deshabilitado y dice por qué | Automatizado `AutorizacionesPantalla.test.tsx` |
+| CO-24 | Registrar la respuesta pide confirmación | M4-RF7 | Idem | Autorizado; Rechazado con motivo | Registrar la respuesta | Se abre un diálogo que dice qué pasa; «Cancelar» no registra nada y conserva el formulario; confirmar registra una sola vez | Automatizado `AutorizacionesPantalla.test.tsx` |
 | CO-10 | Rechazar sin motivo (inválida) | M4-RF7 | Cobertura pendiente | Motivo vacío y de solo espacios | Registrar el rechazo | 422: el rechazo exige el motivo; el estudio no cambia | Automatizado `test_autorizacion.py` |
 | CO-11 | Resultado distinto de Autorizado o Rechazado | M4-RF7 | Cobertura pendiente | Resultado «Pendiente» | Registrar | 422 | Automatizado `test_autorizacion.py` |
 | CO-12 | Responder dos veces o sin cobertura | M4-RF7 | Estudio ya respondido; estudio sin cobertura | — | Registrar otra respuesta | Error `sin_autorizacion_pendiente` | Automatizado `test_autorizacion.py` |
@@ -66,6 +68,8 @@ Casos de prueba de los módulos propios: **presupuesto, cobertura por obra socia
 
 ## 4. Pago particular simulado (M4-RF5, RF9)
 
+Solo existe con `INTEGRACION_MERCADOPAGO=simulador`. Con `real` no se ofrece en pantalla y el endpoint responde 409 (PA-12 a PA-14).
+
 | ID | Nombre | Req. | Precondiciones | Datos | Pasos | Resultado esperado | Estado |
 |---|---|---|---|---|---|---|---|
 | PA-01 | Pagar con tarjeta de crédito | M4-RF5 | Estudio Creado con presupuesto, sin cobertura | Método `tarjeta_credito` | Pagar el estudio | Se asienta el pago en el registro financiero; el estudio pasa a Pagado; aviso al paciente | Automatizado `test_pago.py` |
@@ -79,6 +83,9 @@ Casos de prueba de los módulos propios: **presupuesto, cobertura por obra socia
 | PA-09 | El administrativo ve el registro financiero | M4-RF5 | Pagos asentados | — | Pedir el registro financiero como administrativo | Lista de asientos, del más reciente al más antiguo | Automatizado `test_pago.py` |
 | PA-10 | Solo el paciente paga | M4-RF5 | — | Sesión de administrativo | Pagar | 403 | Automatizado `test_pago.py` |
 | PA-11 | El pago y el cambio de estado quedan en la base con su historial | M4-RF5 | Seed (2.º estudio de Sofía) | — | Mirar el estudio y su historial | Pagado, con el asiento y el cambio de estado registrado por quién lo hizo | Automatizado (base) `test_repositorio_estudios_supabase.py`; manual |
+| PA-12 | Con Mercado Pago real no se ofrece el pago simulado | M4-RF5 | `INTEGRACION_MERCADOPAGO=real`; estudio Creado con presupuesto | — | Abrir «Pagar el estudio» | No hay método de pago ni botón «Pagar USD»; se puede aplicar el cupón y hay un enlace a «Pagar con Mercado Pago» | Automatizado `test_pago_simulado.py`, `PagoPantalla.test.tsx`; manual |
+| PA-13 | Con Mercado Pago real el endpoint simulado se rechaza | M4-RF5 | Idem | — | Llamar directamente a `POST /presupuesto_pago/mis-estudios/{id}/pago` como paciente | 409 `pago_simulado_no_disponible` con mensaje amable; sin asiento y el estudio sigue Creado | Automatizado `test_pago_simulado.py`; manual |
+| PA-14 | Con Mercado Pago real un cupón del 100 % cierra el estudio | M4-RF5, RF6 | Idem, cupón del 100 % aplicado | — | Clic en «Confirmar el estudio sin costo» | Importe 0; el estudio pasa a Pagado | Automatizado `test_pago_simulado.py`, `PagoPantalla.test.tsx` |
 
 ## 5. Pago con Mercado Pago (M4-RF5 nuevo) — simulador y ambiente de prueba
 
@@ -114,7 +121,13 @@ La plataforma recibe **un único pago aprobado** y guarda cuántas cuotas eligi�
 | MP-26 | Pago real rechazado | M4-RF5 | Idem | Tarjeta de prueba con titular `OTHE` | Pagar | Pago rechazado; el estudio sigue Creado; se puede reintentar | Manual |
 | MP-27 | Cuotas en los bordes (1 cuota y el máximo configurado) | M4-RF5 | Modo real | 1 cuota; 6 cuotas (máximo de `MERCADOPAGO_MAX_INSTALLMENTS`) | Pagar con cada una | Se registra el plan elegido (1 y 6) y un único pago | Manual |
 | MP-28 | Vuelta sin identificador de pago | M4-RF5 | Modo real, entorno local (la vuelta no es https pública) | — | Pagar y volver con el botón de Mercado Pago | La plataforma no sabe qué pago es; «Ya pagué» lo encuentra y lo registra | Manual |
+| MP-33 | Pago aprobado: acción principal | M4-RF5 | Pago aprobado | — | Volver del pago | Hay un botón principal «Sacar turno de extracción» que lleva a la pantalla del turno; ya no es un enlace dentro del aviso | Automatizado `PagoResultadoPantalla.test.tsx` |
+| MP-34 | Pago rechazado: reintentar va directo al checkout | M4-RF5 | Pago rechazado | — | Clic en «Reintentar el pago» (al volver de Mercado Pago y en «Ya pagué») | Se crea el cobro y se abre el checkout sin otro clic; no queda un segundo botón principal «Pagar con Mercado Pago»; si falla, se muestra el error | Automatizado `PagoResultadoPantalla.test.tsx`, `PagoMercadoPagoPantalla.test.tsx` |
+| MP-35 | Vuelta sin identificador de pago | M4-RF5 | Mercado Pago vuelve sin `payment_id` | — | Abrir la pantalla de resultado | Dice «No recibimos el pago. Si pagaste, consultá tu pago» (no afirma que no se cobró); «Ya pagué, consultar mi pago» hace la misma consulta que la pantalla de pago, usando `external_reference` o el único estudio pagable | Automatizado `PagoResultadoPantalla.test.tsx` |
 | MP-29 | El pago queda en la base | M4-RF5 | Seed (1.º estudio de Martín) | — | Consultar el registro financiero | Pago `mercadopago_credit_card`, 3 cuotas, cupón del 10 % y `SEED-MP-…`; estudio Pagado | Automatizado (base) `test_pago_mercadopago_supabase.py`; `test_seed.py`; manual |
+| MP-30 | Importe en pesos antes de pagar | M4-RF5 | Estudio Creado de USD 500, `MERCADOPAGO_USD_RATE` = 1000 | — | Abrir «Pagar con Mercado Pago» y «Pagar el estudio» | Se ve USD 500 y su equivalente ARS 500.000,00 (formato es-AR), la nota de que Mercado Pago puede sumar financiación en cuotas y, con cupón, el importe original tachado y el descuento | Automatizado `test_importes_ars.py`, `PagoMercadoPagoPantalla.test.tsx`, `PagoPantalla.test.tsx`; manual |
+| MP-31 | Total pagado en 1 cuota y en 6 cuotas | M4-RF5 | Idem, pago aprobado | 1 cuota de 500.000,00; 6 cuotas de 110.116,67 | Confirmar el pago | `importe_ars` = 500.000,00 y `total_pagado_ars` = 500.000,00 en 1 cuota; en 6 cuotas `total_pagado_ars` = 660.700,02 (cuotas × valor). «Tu plan de pago» y «Estudios pagados» lo muestran | Automatizado `test_importes_ars.py`, `PagoResultadoPantalla.test.tsx`, `PagoPantalla.test.tsx` |
+| MP-32 | Importe en pesos con cupón | M4-RF5, RF6 | Idem, cupón del 20 % aplicado | — | Ver las condiciones y pagar | `importe_ars` = 400.000,00 (USD 400 × 1000); `importe_original_ars` = 500.000,00 | Automatizado `test_importes_ars.py` |
 
 ## 6. Cupones de descuento (M4-RF6, M5-RF1 a RF5)
 
@@ -215,6 +228,7 @@ La plataforma recibe **un único pago aprobado** y guarda cuántas cuotas eligi�
 | RE-06 | Detalle demasiado largo (borde de arriba) | M6-RF10 | Idem | 300 caracteres; 301 caracteres | Pedir | 300: se acepta; 301: 422 | Manual |
 | RE-07 | El detalle se guarda sin espacios sobrantes | M6-RF10 | Idem | «  Muestra coagulada.  » | Pedir | Se guarda «Muestra coagulada.» | Automatizado `test_turnos_remuestreo.py` |
 | RE-08 | Motivo fuera de los dos válidos | M6-RF10 | Idem | Motivo «otro» | Pedir | 422 `motivo_invalido` | Automatizado `test_turnos_remuestreo.py` |
+| RE-17 | El remuestreo pide confirmación | M6-RF10 | Estudio En viaje a Corea | Motivo y detalle completos | Pedir remuestreo | Se abre un diálogo que dice que se avisa al médico y al paciente y que no se puede deshacer; «Cancelar» no manda nada; confirmar manda el pedido una vez | Automatizado `RemuestreoPantalla.test.tsx` |
 | RE-09 | Segundo pedido con uno pendiente | M6-RF10 | Estudio con remuestreo pendiente (1.º de Paula) | — | Pedir otro | 409 `remuestreo_pendiente`; el estudio sale de la lista de remuestreables | Automatizado `test_turnos_remuestreo.py`, `test_remuestreables_supabase.py` |
 | RE-10 | Un remuestreo resuelto no impide pedir otro | M6-RF10 | El paciente ya reservó el turno nuevo y la muestra volvió a Corea | — | Pedir otro | Se acepta (el ciclo se puede repetir) | Automatizado `test_turnos_remuestreo.py` |
 | RE-11 | El paciente queda habilitado para una nueva reserva sin costo | M6-RF3, RF10 | Remuestreo pedido | — | Como Joel, abrir «Sacar turno de extracción» | El estudio figura con la nueva reserva habilitada y el motivo; no se le cobra | Automatizado `test_turnos_remuestreo.py`, `test_remuestreables_supabase.py`; manual |
@@ -273,7 +287,7 @@ Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_AP
 | OR-08 | Rechazar con motivo de 2 caracteres (borde) | M4-RF7 | Solicitud pendiente | Motivo «ab» | Rechazar | 422 antes de llamar al módulo; el estudio y la solicitud no cambian | Automatizado `test_obras_sociales_real.py`; manual |
 | OR-09 | Rechazar con motivo largo (borde) | M4-RF7 | Solicitud pendiente | 500 y 501 caracteres | Rechazar | 500: se acepta; 501: 422 | Manual |
 | OR-10 | Resolver dos veces | M4-RF7 | Solicitud ya autorizada en el módulo | — | Autorizar o rechazar desde la plataforma | 409 `solicitud_ya_resuelta` con «Actualizá el estado»; el estudio no cambia | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
-| OR-11 | Actualizar el estado: la obra social ya respondió afuera | M4-RF7 | Solicitud resuelta llamando a la dirección del módulo a mano | — | Como administrativo, `POST .../estudios/{id}/autorizacion/actualizar-estado` | El estudio sigue al módulo (Autorizado con su porcentaje y su asiento, o Rechazado con el motivo del módulo); responde `actualizado: true` | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
+| OR-11 | Actualizar el estado: la obra social ya respondió afuera | M4-RF7 | Solicitud resuelta llamando a la dirección del módulo a mano | — | Como administrativo, botón «Actualizar estado» de «Registrar la autorización de la obra social» (`POST .../estudios/{id}/autorizacion/actualizar-estado`) | El estudio sigue al módulo (Autorizado con su porcentaje y su asiento, o Rechazado con el motivo del módulo); responde `actualizado: true` | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
 | OR-12 | Actualizar el estado sin novedades | M4-RF7 | Solicitud pendiente | — | Actualizar el estado | `estado_solicitud: pendiente`, `actualizado: false`; no se escribe nada en el módulo | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
 | OR-13 | Actualizar un estudio sin solicitud, o ajeno al rol | M4-RF7 | Estudio sin cobertura; sesión de paciente | — | Actualizar el estado | 409 `sin_solicitud`; 403 para el paciente; 404 para un estudio que no existe | Automatizado `test_obras_sociales_real.py`; manual |
 | OR-14 | Presentar una demanda (PDF) | M4-RF8 | Estudio Rechazado (OR-07) | PDF de menos de 5 MB | Como paciente, adjuntar la demanda | El módulo muestra `demanda_en_curso` y `demandas_presentadas = 1`; la plataforma guarda la demanda y avisa al administrativo | Manual (módulo real). El mapeo tiene test automático con httpx simulado: `test_obras_sociales_real.py` |
@@ -291,7 +305,17 @@ Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_AP
 | OR-26 | Una escritura que vence por tiempo no se repite | M4-RF7, RF8 | — | Respuesta que tarda más de 15 s | Dar de alta, resolver o adjuntar | No se envía dos veces: se consulta la solicitud; si el efecto ya está, cuenta como hecho; si no, falla como no disponible | Automatizado `test_obras_sociales_real.py` (no se puede provocar a mano) |
 | OR-27 | Una cobertura anterior a la migración | M4-RF7 | Cobertura guardada antes de las columnas nuevas (sin direcciones) | — | Autorizarla | Se responde solo en la plataforma, sin llamar al módulo | Automatizado `test_obras_sociales_real.py` |
 | OR-28 | El modo simulador es el predeterminado | N7 | `INTEGRACION_OBRAS_SOCIALES` sin definir | — | Elegir, autorizar, rechazar y adjuntar una demanda | Funciona con el simulador (Obra social de ejemplo 70 %, OSDE 80 %, Swiss Medical 60 %, Galeno 50 %), sin llamar a ningún módulo externo | Automatizado `test_obras_sociales_real.py`, `test_cobertura.py`, `test_autorizacion.py` |
-| OR-29 | Los datos de ejemplo no tocan los módulos reales | T3 | `INTEGRACION_CUPONES` o `INTEGRACION_OBRAS_SOCIALES` en `real` | — | `make seed` | Se niega a correr, dice cuál módulo es real y por qué (un cupón por paciente y grupo), y no cambia nada; tampoco corre con `--reset` | Automatizado (base) `test_seed.py` |
+| OR-29 | Los datos de ejemplo no gastan cupones reales | T3 | `INTEGRACION_CUPONES` en `real` | — | `make seed` | Se niega a correr, dice que el módulo de cupones es real y por qué (un cupón por paciente y grupo), y no cambia nada; tampoco corre con `--reset` | Automatizado (base) `test_seed.py` |
+| OR-30 | Los datos de ejemplo con obras sociales reales no escriben en el módulo | T3 | `INTEGRACION_OBRAS_SOCIALES=real`, cupones en simulador | — | `make seed` | Una sola lectura del listado real (OSDE por su RNOS 4-0080-0, 85 %); las coberturas quedan guardadas sin solicitud; registrar la autorización, actualizar el estado y la demanda no llaman al módulo; si OSDE no figura, se detiene y no cambia nada | Automatizado (base) `test_seed.py` |
+| OR-31 | El listado de obras sociales está acotado | M4-RF3 | Módulo con cientos de obras sociales | — | Abrir la lista de obras sociales | Se piden páginas de 50 y se muestran como máximo 100; el cliente real lee como máximo 4 páginas | Automatizado `test_integration_robustness.py` |
+| OR-32 | Un módulo lento da 503 y no cuelga la pantalla | M4-RF3, M10-RF3 | Módulo que tarda más de 15 s en listar | — | Abrir la lista de obras sociales | A los 15 s responde 503 con el mensaje de módulo no disponible; el listado completo tiene un plazo total de 15 s | Automatizado `test_integration_robustness.py` |
+| SN-01 | Una búsqueda de síntomas de menos de 3 caracteres no llama al módulo | — | `INTEGRACION_SNOMED=real` | Texto de 0, 1 y 2 caracteres (y solo espacios) | Buscar un síntoma | Lista vacía y ninguna llamada a SNOMED; con 3 caracteres sí se consulta | Automatizado `test_integration_robustness.py` |
+| CD-01 | CDSS: el primer pedido tolera el arranque en frío | — | `INTEGRACION_CDSS=real` | Servicio dormido (unos 28 s) | Pedir el diagnóstico | Plazo de 45 s por llamada | Automatizado `test_integration_robustness.py` |
+| CD-02 | CDSS: un reintento ante timeout o error de conexión | — | Idem | Timeout o error de conexión en la primera llamada | Pedir el diagnóstico | Se reintenta una vez, fijando de nuevo la estrategia (`PUT /configuracion/estrategia`) antes del `POST /diagnostico`; si falla de nuevo, se informa el error | Automatizado `test_integration_robustness.py` |
+| CD-03 | CDSS: un 4xx o un 500 no se reintentan | — | `INTEGRACION_CDSS=real` | 400, 401, 404, 422 o 500 | Pedir el diagnóstico | Un solo intento; se informa el error | Automatizado `test_integration_robustness.py` |
+| CD-04 | CDSS: un 502, 503 o 504 se reintenta una vez | — | Idem | 502, 503 o 504 (el servicio está despertando) | Pedir el diagnóstico | Se reintenta una vez, fijando de nuevo la estrategia antes del diagnóstico; si vuelve a fallar, se informa el error | Automatizado `test_integration_robustness.py` |
+| PR-20 | Un paciente no accede al estudio de otro | M4-RF5, M6 | Dos pacientes; el estudio del otro con presupuesto, cupón y turno | Id del estudio (y del turno) del otro paciente | Cobertura, pago, condiciones, cobro, «Ya pagué», confirmar un pago del otro, cupón (código y PDF), quitar cupón, demanda, reservar, cancelar, orden de extracción y consentimiento | 404 en todos, igual que un estudio inexistente; el estudio del otro no cambia, no hay asientos ni cobros en Mercado Pago; las listas solo traen lo propio | Automatizado `test_propiedad_de_estudios.py` |
+| PR-21 | Cupones de otro paciente | M4-RF6 | Cupón asignado a otro paciente | Su código; su PDF | Aplicarlo a un estudio propio; descargar su PDF | 409 `cupon_de_otro_paciente`; 404 en el PDF | Automatizado `test_propiedad_de_estudios.py` |
 
 ## 13. Matriz de trazabilidad (requerimiento × caso)
 
@@ -301,10 +325,10 @@ Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_AP
 | M4-RF2 Aviso al emitir | PR-07 |
 | M4-RF3 Elegir cobertura | CO-01, CO-02, CO-04 a CO-07, CO-13, CO-15, OR-01 a OR-04 |
 | M4-RF4 Obra social no listada | CO-03, OR-05 |
-| M4-RF5 Pago particular simulado | PA-01 a PA-11 |
+| M4-RF5 Pago particular simulado | PA-01 a PA-14 |
 | M4-RF5 (nuevo) Pago con Mercado Pago | MP-01 a MP-29, CU-25 a CU-27 |
 | M4-RF6 Cupón de descuento | CU-12 a CU-28, CR-02, CR-05, CR-10, CR-11, CR-14 |
-| M4-RF7 Respuesta de la obra social | CO-08 a CO-13, CO-21, CO-22, OR-06 a OR-13, OR-23 a OR-27 |
+| M4-RF7 Respuesta de la obra social | CO-08 a CO-13, CO-20 a CO-24, OR-06 a OR-13, OR-23 a OR-27 |
 | M4-RF8 Demanda y reautorización | CO-16 a CO-21, OR-14 a OR-22 |
 | M4-RF9 Autorizado es autorizado y pagado | CO-08, CO-14, OR-06, OR-19 |
 | M5-RF1 Generar cupones | CU-01 a CU-05, CU-28, CR-01, CR-03, CR-06, CR-12 |
@@ -321,7 +345,7 @@ Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_AP
 | M6-RF7 Cancelar | TU-22 a TU-27 |
 | M6-RF8 Inasistencias | TU-28 a TU-31 |
 | M6-RF9 Notificación de la muestra | MU-01 a MU-10 |
-| M6-RF10 Remuestreo | RE-01 a RE-16, MU-03, TU-27 |
+| M6-RF10 Remuestreo | RE-01 a RE-17, MU-03, TU-27 |
 | T3 Datos de ejemplo | SE-01 a SE-05, OR-29 |
 | N6 Cliente real de Cupones (Exoma Care v2) | CR-01 a CR-16 |
 | N7 Cliente real de Obras sociales (Grupo 9) | OR-01 a OR-29 |
@@ -332,13 +356,13 @@ Con `INTEGRACION_OBRAS_SOCIALES=real`, `OBRAS_SOCIALES_URL` y `OBRAS_SOCIALES_AP
 | Área | Casos | Automatizados (o con parte automatizada) | Solo manuales |
 |---|---|---|---|
 | Presupuesto (PR) | 12 | 12 | 0 |
-| Cobertura (CO) | 22 | 22 | 0 |
+| Cobertura (CO) | 24 | 24 | 0 |
 | Pago simulado (PA) | 11 | 10 | 1 (PA-02) |
 | Mercado Pago (MP) | 29 | 25 | 4 (MP-25 a MP-28) |
 | Cupones (CU) | 29 | 29 | 0 |
 | Turnos (TU) | 33 | 33 | 0 |
 | Muestra (MU) | 10 | 9 | 1 (MU-04) |
-| Remuestreo (RE) | 16 | 15 | 1 (RE-06) |
+| Remuestreo (RE) | 17 | 16 | 1 (RE-06) |
 | Datos de ejemplo (SE) | 5 | 5 | 0 |
 | Cupones, cliente real (CR) | 16 | 5 (algunos con una parte manual) | 11 (el mapeo de errores tiene test con httpx simulado) |
 | Obras sociales, cliente real (OR) | 29 | 12 (algunos con una parte manual) | 17 (el mapeo de errores tiene test con httpx simulado) |

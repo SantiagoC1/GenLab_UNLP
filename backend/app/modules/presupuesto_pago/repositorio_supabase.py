@@ -279,6 +279,11 @@ class RepositorioEstudiosSupabase(RepositorioEstudios):
         )
         return self._asientos(filas)
 
+    def listar_asientos_de_estudios(self, estudio_ids: Iterable[int]) -> list[AsientoFinanciero]:
+        filas = select_in("payments", PAYMENT_COLUMNS, "study_id", list(estudio_ids))
+        filas.sort(key=lambda f: (f["paid_at"], f["id"]), reverse=True)
+        return self._asientos(filas)
+
     @staticmethod
     def _asientos(filas: list[dict]) -> list[AsientoFinanciero]:
         """The entries of those rows of `payments`, with the name of each patient."""

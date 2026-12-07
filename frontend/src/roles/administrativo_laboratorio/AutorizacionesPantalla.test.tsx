@@ -47,7 +47,9 @@ describe('Registrar la autorización de la obra social', () => {
 
     await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
     expect(screen.getByText('OSDE', { selector: 'strong' })).toBeInTheDocument()
+    await user.click(screen.getByLabelText('Autorizado'))
     await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+    await user.click(screen.getByRole('button', { name: 'Registrar la autorización' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Respuesta registrada: estudio Autorizado. El paciente recibió un aviso.',
@@ -78,6 +80,7 @@ describe('Registrar la autorización de la obra social', () => {
 
     await user.type(screen.getByLabelText('Motivo del rechazo'), 'No está en el nomenclador')
     await user.click(registrar)
+    await user.click(screen.getByRole('button', { name: 'Registrar el rechazo' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('estudio Rechazado')
     expect(sentTo(mock, RESPONDER)).toEqual([
@@ -97,7 +100,9 @@ describe('Registrar la autorización de la obra social', () => {
     const user = userEvent.setup()
 
     await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+    await user.click(screen.getByLabelText('Autorizado'))
     await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+    await user.click(screen.getByRole('button', { name: 'Registrar la autorización' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('autorización de la obra social')
   })
 
@@ -272,6 +277,8 @@ describe('Actualizar el estado de la solicitud', () => {
     soltar()
     expect(await screen.findByText(/Todavía no respondió/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Actualizar estado' })).toBeEnabled()
+    // Nothing is preselected, so it stays disabled until the outcome is chosen.
+    await user.click(screen.getByLabelText('Autorizado'))
     expect(screen.getByRole('button', { name: 'Registrar la respuesta' })).toBeEnabled()
   })
 
@@ -291,7 +298,7 @@ describe('Actualizar el estado de la solicitud', () => {
 
     const error = await screen.findByRole('alert')
     expect(error).toHaveTextContent('El módulo de obras sociales no está disponible')
-    expect(error).toHaveTextContent('No se cambió nada en el estudio')
+    expect(error).toHaveTextContent('no se cambió nada')
     // nothing technical in the message, and the study is still there to try again
     expect(error).not.toHaveTextContent('obras_sociales')
     expect(screen.getByRole('button', { name: 'Actualizar estado' })).toBeEnabled()
@@ -318,6 +325,7 @@ describe('Actualizar el estado de la solicitud', () => {
 describe('Porcentaje de cobertura de la demanda', () => {
   async function abrirLaDemanda(user: ReturnType<typeof userEvent.setup>) {
     await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+    await user.click(screen.getByLabelText('Autorizado'))
   }
   const CAMPO = 'Porcentaje de cobertura de la demanda (opcional)'
 
@@ -327,7 +335,9 @@ describe('Porcentaje de cobertura de la demanda', () => {
     const user = userEvent.setup()
 
     await abrirLaDemanda(user)
+    await user.click(screen.getByLabelText('Autorizado'))
     await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+    await user.click(screen.getByRole('button', { name: 'Registrar la autorización' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('Respuesta registrada')
     expect(sentTo(mock, RESPONDER)).toEqual([{ resultado: 'Autorizado' }])
@@ -345,7 +355,9 @@ describe('Porcentaje de cobertura de la demanda', () => {
     expect(screen.getByText(/Se guarda el porcentaje que responde el módulo/)).toBeInTheDocument()
     expect(screen.getByText(/redondeado a un número entero/)).toBeInTheDocument()
     await user.type(screen.getByLabelText(CAMPO), '100')
+    await user.click(screen.getByLabelText('Autorizado'))
     await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+    await user.click(screen.getByRole('button', { name: 'Registrar la autorización' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Respuesta registrada: estudio Autorizado (la obra social cubre el 100%).',
@@ -368,6 +380,7 @@ describe('Porcentaje de cobertura de la demanda', () => {
     await abrirLaDemanda(user)
     await user.type(screen.getByLabelText(CAMPO), texto)
     await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+    await user.click(screen.getByRole('button', { name: 'Registrar la autorización' }))
 
     await screen.findByRole('status')
     expect(sentTo(mock, RESPONDER)).toEqual([{ resultado: 'Autorizado', porcentaje: numero }])
@@ -407,7 +420,9 @@ describe('Porcentaje de cobertura de la demanda', () => {
     expect(screen.getByRole('button', { name: 'Registrar la respuesta' })).toBeDisabled()
     await user.clear(screen.getByLabelText(CAMPO))
     await user.type(screen.getByLabelText(CAMPO), '90')
+    await user.click(screen.getByLabelText('Autorizado'))
     await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+    await user.click(screen.getByRole('button', { name: 'Registrar la autorización' }))
 
     await screen.findByRole('status')
     expect(sentTo(mock, RESPONDER)).toEqual([{ resultado: 'Autorizado', porcentaje: 90 }])
@@ -423,6 +438,8 @@ describe('Porcentaje de cobertura de la demanda', () => {
     expect(screen.queryByLabelText(CAMPO)).not.toBeInTheDocument()
     // a demanda has it when authorizing, and not when rejecting
     await user.click(screen.getByRole('button', { name: /Estudio 2/ }))
+    expect(screen.queryByLabelText(CAMPO)).not.toBeInTheDocument()
+    await user.click(screen.getByLabelText('Autorizado'))
     expect(screen.getByLabelText(CAMPO)).toBeInTheDocument()
     await user.click(screen.getByLabelText('Rechazado'))
     expect(screen.queryByLabelText(CAMPO)).not.toBeInTheDocument()
@@ -441,6 +458,7 @@ describe('Porcentaje de cobertura de la demanda', () => {
     await user.click(screen.getByLabelText('Rechazado'))
     await user.type(screen.getByLabelText('Motivo del rechazo'), 'Sigue sin cubrirlo')
     await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+    await user.click(screen.getByRole('button', { name: 'Registrar el rechazo' }))
 
     await screen.findByRole('status')
     expect(sentTo(mock, RESPONDER)).toEqual([
@@ -499,6 +517,7 @@ describe('Motivo del rechazo', () => {
 
     expect(screen.queryByText('El motivo necesita al menos 3 caracteres.')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+    await user.click(screen.getByRole('button', { name: 'Registrar el rechazo' }))
 
     await screen.findByRole('status')
     expect(sentTo(mock, RESPONDER)).toEqual([{ resultado: 'Rechazado', motivo: 'abc' }])
@@ -527,13 +546,128 @@ describe('Registrar la respuesta con el módulo de obras sociales caído', () =>
     const user = userEvent.setup()
 
     await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+    await user.click(screen.getByLabelText('Autorizado'))
     await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+    await user.click(screen.getByRole('button', { name: 'Registrar la autorización' }))
 
     const error = await screen.findByRole('alert')
     expect(error).toHaveTextContent('El módulo de obras sociales no está disponible')
     expect(
       within(screen.getByRole('list')).getByRole('button', { name: /Lucía Fernández/ }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('Confirmación antes de registrar la respuesta', () => {
+  async function abrir(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: /Lucía Fernández/ }))
+  }
+
+  it('no preselecciona la respuesta y explica por qué no se puede registrar', async () => {
+    mockApi({ [BANDEJA]: { body: [PENDIENTE] } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrir(user)
+
+    expect(screen.getByLabelText('Autorizado')).not.toBeChecked()
+    expect(screen.getByLabelText('Rechazado')).not.toBeChecked()
+    const boton = screen.getByRole('button', { name: 'Registrar la respuesta' })
+    expect(boton).toBeDisabled()
+    expect(boton).toHaveAccessibleDescription('Elegí si la obra social autorizó o rechazó.')
+  })
+
+  it('al rechazar sin motivo dice qué falta', async () => {
+    mockApi({ [BANDEJA]: { body: [PENDIENTE] } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrir(user)
+    await user.click(screen.getByLabelText('Rechazado'))
+
+    expect(
+      screen.getByRole('button', { name: 'Registrar la respuesta' }),
+    ).toHaveAccessibleDescription('Escribí el motivo del rechazo (al menos 3 caracteres).')
+  })
+
+  it('pide confirmación para autorizar y no registra nada hasta confirmar', async () => {
+    const mock = mockApi({ [BANDEJA]: { body: [PENDIENTE] }, [RESPONDER]: { body: REGISTRADA } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrir(user)
+    await user.click(screen.getByLabelText('Autorizado'))
+    await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+
+    const dialogo = screen.getByRole('dialog', {
+      name: '¿Registrar la autorización del estudio 1?',
+    })
+    expect(dialogo).toHaveAccessibleDescription(
+      /El estudio pasa a Autorizado y se avisa al paciente/,
+    )
+    expect(sentTo(mock, RESPONDER)).toEqual([])
+  })
+
+  it('pide confirmación para rechazar, con el botón en rojo y el foco en Cancelar', async () => {
+    const mock = mockApi({ [BANDEJA]: { body: [PENDIENTE] } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrir(user)
+    await user.click(screen.getByLabelText('Rechazado'))
+    await user.type(screen.getByLabelText('Motivo del rechazo'), 'No cubre')
+    await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+
+    const dialogo = screen.getByRole('dialog', { name: '¿Registrar el rechazo del estudio 1?' })
+    expect(dialogo).toHaveAccessibleDescription(/No se puede deshacer/)
+    expect(screen.getByRole('button', { name: 'Registrar el rechazo' })).toBeInTheDocument()
+    expect(sentTo(mock, RESPONDER)).toEqual([])
+  })
+
+  it('cancelar cierra el diálogo y conserva el formulario sin registrar nada', async () => {
+    const mock = mockApi({ [BANDEJA]: { body: [PENDIENTE] } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrir(user)
+    await user.click(screen.getByLabelText('Rechazado'))
+    await user.type(screen.getByLabelText('Motivo del rechazo'), 'No cubre')
+    await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Motivo del rechazo')).toHaveValue('No cubre')
+    expect(sentTo(mock, RESPONDER)).toEqual([])
+  })
+
+  it('confirmar registra la respuesta una sola vez', async () => {
+    const mock = mockApi({ [BANDEJA]: { body: [PENDIENTE] }, [RESPONDER]: { body: REGISTRADA } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrir(user)
+    await user.click(screen.getByLabelText('Autorizado'))
+    await user.click(screen.getByRole('button', { name: 'Registrar la respuesta' }))
+    await user.click(screen.getByRole('button', { name: 'Registrar la autorización' }))
+
+    await screen.findByRole('status')
+    expect(sentTo(mock, RESPONDER)).toHaveLength(1)
+  })
+
+  it('el botón para descargar la demanda tiene un área táctil cómoda', async () => {
+    mockApi({
+      [BANDEJA]: {
+        body: [
+          { ...PENDIENTE, con_demanda: true, demanda_nombre: 'fallo.pdf', motivo_rechazo: 'x' },
+        ],
+      },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await abrir(user)
+
+    expect(screen.getByRole('button', { name: 'Descargar la demanda' })).toHaveClass('min-h-11')
   })
 })
 
@@ -719,7 +853,7 @@ describe('Navigation from study notifications', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('clears the selected study after registering the response', async () => {
+    it('clears the selected study after registering the response', async () => {
     let pendingStudies = [CON_DEMANDA]
 
     const mock = mockApi({
@@ -740,13 +874,36 @@ describe('Navigation from study notifications', () => {
 
     const user = userEvent.setup()
 
+    const registerButton = await screen.findByRole('button', {
+      name: 'Registrar la respuesta',
+    })
+
+    expect(registerButton).toBeDisabled()
+
+    expect(screen.getByLabelText('Autorizado')).not.toBeChecked()
+    expect(screen.getByLabelText('Rechazado')).not.toBeChecked()
+
+    await user.click(screen.getByLabelText('Autorizado'))
+
+    expect(registerButton).toBeEnabled()
+
+    await user.click(registerButton)
+
+    const confirmationDialog = await screen.findByRole('dialog', {
+      name: '¿Registrar la autorización del estudio 1?',
+    })
+
+    expect(sentTo(mock, RESPONDER)).toEqual([])
+
     await user.click(
-      await screen.findByRole('button', {
-        name: 'Registrar la respuesta',
+      within(confirmationDialog).getByRole('button', {
+        name: 'Registrar la autorización',
       }),
     )
 
-    expect(await screen.findByText('No hay autorizaciones pendientes.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('No hay autorizaciones pendientes.'),
+    ).toBeInTheDocument()
 
     expect(screen.queryByText(UNAVAILABLE_MESSAGE)).not.toBeInTheDocument()
 
@@ -756,7 +913,11 @@ describe('Navigation from study notifications', () => {
       }),
     ).not.toBeInTheDocument()
 
-    expect(sentTo(mock, RESPONDER)).toEqual([{ resultado: 'Autorizado' }])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    expect(sentTo(mock, RESPONDER)).toEqual([
+      { resultado: 'Autorizado' },
+    ])
   })
 
   it('clears the selected study after an external authorization', async () => {

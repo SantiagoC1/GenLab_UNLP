@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
-import { api } from '../../lib/api'
+import { api, errorMessage } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
 import { MIS_TURNOS_KEY, formatearFechaHora, type Turno } from '../../lib/turnos'
 import { LoadingRows } from '../../components/Skeleton'
@@ -22,7 +22,7 @@ export default function DocumentosPantalla() {
   function descargar(ruta: string | null, nombre: string) {
     if (!ruta) return
     setError(null)
-    downloadFile(ruta, nombre).catch((e: Error) => setError(e.message))
+    downloadFile(ruta, nombre).catch((e: unknown) => setError(errorMessage(e)))
   }
 
   return (
@@ -36,7 +36,7 @@ export default function DocumentosPantalla() {
         {turnos.isPending && <LoadingRows rows={3} label="Cargando…" />}
         {turnos.isError && (
           <ErrorState onRetry={() => void turnos.refetch()} retrying={turnos.isFetching}>
-            {turnos.error.message}
+            {errorMessage(turnos.error)}
           </ErrorState>
         )}
         {error && <Alert kind="error">{error}</Alert>}

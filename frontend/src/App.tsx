@@ -1,20 +1,26 @@
+import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { BrandLogo } from './components/BrandLogo'
 import { Layout } from './components/Layout'
 import { ThemeToggle } from './components/ThemeToggle'
-import { isDevAuth } from './lib/session'
 import { PANTALLAS, initialScreen } from './roles/pantallas'
 import { useRol } from './roles/rol-context'
 import AvisosPantalla from './roles/comun/AvisosPantalla'
 
+// Development only: the page that shows every component of the UI kit (/dev/ui).
+// This page is excluded from production builds.
+const DevUiPage = import.meta.env.DEV
+  ? lazy(() => import('./components/ui/DevUiPage'))
+  : null
+
 function ProtectedRoute() {
   const { session } = useRol()
 
-  if (!session && !isDevAuth()) {
+  if (!session) {
     return <Navigate to="/ingresar" replace />
   }
 
-  if (session?.mustChangePassword) {
+  if (session.mustChangePassword) {
     return <Navigate to="/cambiar-contrasena" replace />
   }
 
@@ -22,10 +28,9 @@ function ProtectedRoute() {
 }
 
 export default function App() {
-  const { rol, session } = useRol()
+  const { rol } = useRol()
 
-  const activeRole = session?.rol ?? rol
-  const initialRoute = initialScreen(activeRole)
+  const initialRoute = initialScreen(rol)
 
   const publicScreens = PANTALLAS.filter(
     (screen) => screen.rol === 'publico',
@@ -34,7 +39,7 @@ export default function App() {
   const authorizedScreens = PANTALLAS.filter(
     (screen) =>
       screen.rol !== 'publico' &&
-      screen.rol === activeRole,
+      screen.rol === rol,
   )
 
   return (
@@ -62,6 +67,17 @@ export default function App() {
         />
       ))}
 
+      {DevUiPage && (
+        <Route
+          path="/dev/ui"
+          element={
+            <Suspense fallback={null}>
+              <DevUiPage />
+            </Suspense>
+          }
+        />
+      )}
+
       <Route element={<ProtectedRoute />}>
         {authorizedScreens.map(
           ({ rol: role, ruta, componente: Screen }) => (
@@ -81,7 +97,7 @@ export default function App() {
             <Navigate
               to={
                 initialRoute
-                  ? `/${activeRole}/${initialRoute}`
+                  ? `/${rol}/${initialRoute}`
                   : '/ingresar'
               }
               replace

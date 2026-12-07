@@ -1,13 +1,9 @@
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
-import {
-  describirMetodo,
-  describirRechazo,
-  formatearMonto,
-  type ConfirmacionDePago,
-} from '../../lib/mercadopago'
+import { describirMetodo, describirRechazo, type ConfirmacionDePago } from '../../lib/mercadopago'
+import { ResumenDelPago } from './DetalleDelCobro'
 
 interface Props {
   pago: ConfirmacionDePago
@@ -16,6 +12,8 @@ interface Props {
   /** Pending or not found yet: ask Mercado Pago again. */
   onConsultar: () => void
   consultando?: boolean
+  /** Rejected: the checkout is being created. */
+  reintentando?: boolean
   onVerEstudios: () => void
 }
 
@@ -29,6 +27,7 @@ export function ResultadoDelPago({
   onReintentar,
   onConsultar,
   consultando,
+  reintentando,
   onVerEstudios,
 }: Props) {
   if (pago.resultado === 'aprobado') return <Aprobado pago={pago} />
@@ -72,21 +71,20 @@ export function ResultadoDelPago({
         El pago no se realizó. {describirRechazo(pago.detalle_mp)} No se registró ningún pago y tu
         estudio sigue sin pagar.
       </Alert>
-      <Button onClick={onReintentar}>Reintentar el pago</Button>
+      <Button onClick={onReintentar} loading={reintentando}>
+        Reintentar el pago
+      </Button>
     </div>
   )
 }
 
 function Aprobado({ pago }: { pago: ConfirmacionDePago }) {
-  const cuotas = pago.cuotas ?? 1
+  const navigate = useNavigate()
   return (
     <div className="space-y-4">
       <Alert kind="success">
-        Pago aprobado. Tu estudio {pago.estudio_id} está {pago.estado_estudio} y ya podés{' '}
-        <Link to="/paciente/turno" className="font-medium underline">
-          sacar tu turno de extracción
-        </Link>
-        .
+        Pago aprobado. Tu estudio {pago.estudio_id} está {pago.estado_estudio} y ya podés sacar tu
+        turno de extracción.
       </Alert>
 
       <section
@@ -99,29 +97,18 @@ function Aprobado({ pago }: { pago: ConfirmacionDePago }) {
           </h2>
           <Badge tone="ok">Aprobado</Badge>
         </div>
+        <ResumenDelPago
+          usd={pago.importe_usd}
+          cupon={pago.cupon}
+          ars={pago.importe_ars}
+          cuotas={pago.cuotas}
+          valorCuota={pago.valor_cuota}
+          totalPagadoArs={pago.total_pagado_ars}
+        />
         <dl className="space-y-2">
-          <div>
-            <dt className="text-muted">Importe del estudio</dt>
-            <dd>
-              USD {pago.importe_usd}
-              {pago.cupon && ` (con el cupón ${pago.cupon})`}
-            </dd>
-          </div>
           <div>
             <dt className="text-muted">Medio de pago</dt>
             <dd>{describirMetodo(pago.metodo)}</dd>
-          </div>
-          <div className="rounded-control bg-brand-soft p-3">
-            <dt className="text-muted">Cuotas</dt>
-            <dd className="font-medium">
-              {cuotas === 1
-                ? 'Pago en una sola cuota'
-                : `${cuotas} cuotas${
-                    pago.valor_cuota !== null && pago.moneda
-                      ? ` de ${formatearMonto(pago.valor_cuota, pago.moneda)}`
-                      : ''
-                  }`}
-            </dd>
           </div>
           {pago.mp_payment_id && (
             <div>
@@ -132,6 +119,8 @@ function Aprobado({ pago }: { pago: ConfirmacionDePago }) {
         </dl>
         <p className="text-muted">Las cuotas las maneja Mercado Pago.</p>
       </section>
+
+      <Button onClick={() => navigate('/paciente/turno')}>Sacar turno de extracción</Button>
     </div>
   )
 }

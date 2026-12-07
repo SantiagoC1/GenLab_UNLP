@@ -7,7 +7,7 @@ import { ErrorState } from '../../components/ErrorState'
 import { LoadingRows } from '../../components/Skeleton'
 import { useToast } from '../../components/toast-context'
 import { TextField } from '../../components/TextField'
-import { api, json } from '../../lib/api'
+import { api, json, errorMessage } from '../../lib/api'
 import { CUPONES_KEY, type Cupon } from '../../lib/cupones'
 import { PageHeader } from '../../components/PageHeader'
 
@@ -95,7 +95,7 @@ export default function AsignarCuponesMedicosPantalla() {
 
       {medicos.isError && (
         <ErrorState onRetry={() => void medicos.refetch()} retrying={medicos.isFetching}>
-          {medicos.error.message}
+          {errorMessage(medicos.error)}
         </ErrorState>
       )}
       {medicos.isFetching && <LoadingRows rows={2} label="Buscando médicos…" />}
@@ -130,7 +130,7 @@ export default function AsignarCuponesMedicosPantalla() {
           {cupones.isPending && <LoadingRows rows={2} label="Cargando cupones…" />}
           {cupones.isError && (
             <ErrorState onRetry={() => void cupones.refetch()} retrying={cupones.isFetching}>
-              {cupones.error.message}
+              {errorMessage(cupones.error)}
             </ErrorState>
           )}
           {cupones.data && sinAsignar.length === 0 && (
@@ -156,7 +156,7 @@ export default function AsignarCuponesMedicosPantalla() {
             ))}
           </ul>
           <div className="mt-4 space-y-3">
-            {asignar.isError && <Alert kind="error">{asignar.error.message}</Alert>}
+            {asignar.isError && <Alert kind="error">{errorMessage(asignar.error)}</Alert>}
             <Button
               loading={asignar.isPending}
               disabled={elegidos.length === 0}

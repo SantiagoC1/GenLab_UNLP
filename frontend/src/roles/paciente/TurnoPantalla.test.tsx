@@ -40,6 +40,9 @@ afterEach(() => {
 beforeEach(() => {
   localStorage.clear()
   startTestSession('paciente')
+  // Only the clock: the slots of the tests are in the future of this date.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-01T12:00:00-03:00'))
 })
 
 async function elegirLaboratorio(user: ReturnType<typeof userEvent.setup>) {
@@ -134,6 +137,111 @@ describe('Sacar turno de extracción', () => {
     await vi.waitFor(() => expect(screen.queryByRole('button', { name: '09:00' })).toBeNull())
     expect(screen.getByRole('button', { name: '09:15' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reservar el turno' })).toBeDisabled()
+  })
+
+  it('cuando el turno se ocupó deja el error junto al botón y explica por qué no se puede reservar', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [HABILITADO] },
+      [LABORATORIOS]: { body: [LAB] },
+      [LIBRES]: { body: DIA_CON_TURNOS },
+      [RESERVAR]: {
+        status: 409,
+        body: { detalle: 'Ese turno se ocupó antes de que lo reserves.', code: 'turno_ocupado' },
+      },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await elegirLaboratorio(user)
+    expect(await screen.findByText('Elegí un horario para reservar el turno.')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: '09:00' }))
+    expect(screen.queryByText('Elegí un horario para reservar el turno.')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Reservar el turno' }))
+
+    const alerta = await screen.findByRole('alert')
+    const boton = screen.getByRole('button', { name: 'Reservar el turno' })
+    // the error is in the same block as the confirm button, not in the header of the screen
+    expect(alerta.parentElement).toBe(boton.parentElement)
+    expect(boton).toBeDisabled()
+    expect(boton).toHaveAccessibleDescription(
+      'Ese horario ya no está disponible: elegí otro de la lista.',
+    )
+  })
+
+  it('marca con claridad el horario elegido', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [HABILITADO] },
+      [LABORATORIOS]: { body: [LAB] },
+      [LIBRES]: { body: DIA_CON_TURNOS },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await elegirLaboratorio(user)
+    const nueve = await screen.findByRole('button', { name: '09:00' })
+    const nueveYQuince = screen.getByRole('button', { name: '09:15' })
+    expect(nueve).toHaveAttribute('aria-pressed', 'false')
+    expect(nueve.textContent).toBe('09:00')
+
+    await user.click(nueve)
+
+    expect(nueve).toHaveAttribute('aria-pressed', 'true')
+    expect(nueveYQuince).toHaveAttribute('aria-pressed', 'false')
+    // not only a color: a ring and a check
+    expect(nueve.className).toContain('ring-2')
+    expect(nueve.textContent).toBe('✓09:00')
+    expect(nueveYQuince.className).not.toContain('ring-2')
+  })
+
+  it('un horario que ya pasó muestra «Pasó» y no se puede elegir', async () => {
+    vi.setSystemTime(new Date('2026-11-03T09:10:00-03:00'))
+    mockApi({
+      [HABILITADOS]: { body: [HABILITADO] },
+      [LABORATORIOS]: { body: [LAB] },
+      [LIBRES]: { body: DIA_CON_TURNOS },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await elegirLaboratorio(user)
+
+    expect(await screen.findByRole('button', { name: '09:00' })).toBeDisabled()
+    expect(screen.getAllByText('Pasó')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '09:15' })).toBeEnabled()
+  })
+
+  it('muestra el mapa solo desde el punto lg y dentro de una caja que se oculta', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [HABILITADO] },
+      [LABORATORIOS]: { body: [LAB] },
+    })
+    renderApp(PATH)
+
+    const mapa = await screen.findByRole('group', { name: 'Mapa de laboratorios de extracción' })
+    expect(mapa.parentElement).toHaveClass('hidden', 'lg:block')
+  })
+
+  it('sin laboratorios o si falla el pedido no deja ninguna caja vacía del mapa', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [HABILITADO] },
+      [LABORATORIOS]: { status: 500, body: { detalle: 'Error interno.' } },
+    })
+    renderApp(PATH)
+
+    expect(await screen.findByText('Error interno.')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: /Mapa de laboratorios/ })).toBeNull()
+    expect(screen.getByLabelText('Provincia')).toBeInTheDocument()
+  })
+
+  it('con la lista de laboratorios vacía tampoco muestra el mapa', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [HABILITADO] },
+      [LABORATORIOS]: { body: [] },
+    })
+    renderApp(PATH)
+
+    expect(await screen.findByLabelText('Provincia')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: /Mapa de laboratorios/ })).toBeNull()
   })
 
   it('informa cuando no hay turnos ese día', async () => {

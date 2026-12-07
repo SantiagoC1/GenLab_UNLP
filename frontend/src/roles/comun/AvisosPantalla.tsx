@@ -6,7 +6,6 @@ import {
   getPendingNotifications,
   type Notification,
 } from '../../lib/notifications'
-import { devHeaders } from '../../lib/session'
 import { useRol } from '../rol-context'
 import { Button } from '../../components/Button'
 import { LoadingRows } from '../../components/Skeleton'
@@ -214,7 +213,7 @@ function NotificationsList() {
 export default function AvisosPantalla() {
   const { rol, session } = useRol()
 
-  const identityKey = JSON.stringify([rol, session?.token ?? null, devHeaders()])
+  const identityKey = JSON.stringify([rol, session?.token ?? null])
 
   return (
     <section className="space-y-6">

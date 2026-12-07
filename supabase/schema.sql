@@ -55,6 +55,10 @@ create table if not exists public.users (
     created_at           timestamptz not null default now()
 );
 
+-- Las cuentas de autoalta quedan en false hasta que el administrador general las aprueba. Las
+-- que ya existían y las que crea el administrador nacen aprobadas.
+alter table public.users add column if not exists approved boolean not null default true;
+
 -- M1-RF5: un solo transportista por provincia
 create unique index if not exists users_one_carrier_per_province
     on public.users (province) where role = 'transportista';

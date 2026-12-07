@@ -3,8 +3,9 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { ErrorState } from '../../components/ErrorState'
+import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
-import { api } from '../../lib/api'
+import { api, errorMessage } from '../../lib/api'
 import {
   HABILITADOS_KEY,
   LIMITE_INASISTENCIAS,
@@ -13,6 +14,7 @@ import {
   formatearFechaHora,
   type Habilitado,
   type Turno,
+  yaPaso,
 } from '../../lib/turnos'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
@@ -58,10 +60,10 @@ export default function TurnosPantalla() {
         {turnos.isPending && <LoadingRows rows={3} label="Cargando…" />}
         {turnos.isError && (
           <ErrorState onRetry={() => void turnos.refetch()} retrying={turnos.isFetching}>
-            {turnos.error.message}
+            {errorMessage(turnos.error)}
           </ErrorState>
         )}
-        {cancelar.isError && <Alert kind="error">{cancelar.error.message}</Alert>}
+        {cancelar.isError && <Alert kind="error">{errorMessage(cancelar.error)}</Alert>}
         {cancelar.isSuccess && (
           <Alert kind="success">
             Cancelaste el turno, sin costo. Tu estudio vuelve a estar habilitado para{' '}
@@ -106,7 +108,7 @@ export default function TurnosPantalla() {
         </p>
       )}
 
-      <ul className="mt-6 space-y-4">
+      <ul className="mt-6 space-y-3">
         {turnos.data?.map((turno) => (
           <li
             key={turno.id}
@@ -114,7 +116,10 @@ export default function TurnosPantalla() {
           >
             <div className="flex justify-between gap-4">
               <p className="font-medium text-ink">Estudio {turno.estudio_id}</p>
-              <span className="rounded bg-panel-2 px-2 py-0.5 text-ink">{turno.estado}</span>
+              <span className="flex items-center gap-2">
+                {yaPaso(turno.inicio) && <Badge>Pasó</Badge>}
+                <span className="rounded bg-panel-2 px-2 py-0.5 text-ink">{turno.estado}</span>
+              </span>
             </div>
             <p className="mt-1">{formatearFechaHora(turno.inicio)}</p>
             <p className="text-muted">

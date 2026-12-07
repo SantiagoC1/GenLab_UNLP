@@ -3,7 +3,7 @@ from uuid import NAMESPACE_DNS, uuid5
 from starlette.requests import Request
 
 from app import dev_demo
-from app.core import dev_auth
+from app.core import dev_auth, security
 from app.core.config import Settings, get_settings
 from app.core.dev_auth import ROLE_HEADER, USER_HEADER
 from app.main import app
@@ -48,6 +48,7 @@ def usuarios_persistidos_simulados(monkeypatch):
             "first_name": "Usuario",
             "last_name": "De prueba",
             "role": rol,
+            "approved": True,
             "blocked": False,
             "failed_attempts": 0,
             "must_change_password": True,
@@ -135,6 +136,43 @@ def test_apagado_el_encabezado_se_ignora(client, estudios):
 
     assert r.status_code == 401
     assert r.json()["code"] == "invalid_session"
+
+
+def test_authenticated_patient_cannot_impersonate_another_role_when_dev_auth_is_disabled(
+    client, estudios, monkeypatch
+):
+    """Development headers must not override an authenticated patient's role."""
+    assert get_settings().dev_auth is False
+
+    patient = {
+        "id": "u-paciente",
+        "email": "paciente@example.com",
+        "role": "paciente",
+        "approved": True,
+        "blocked": False,
+        "failed_attempts": 0,
+        "must_change_password": False,
+    }
+
+    monkeypatch.setattr(
+        security.user_repository,
+        "find_by_id",
+        lambda _id: patient,
+    )
+
+    headers = {
+        "Authorization": f"Bearer {security.create_session_token('u-paciente')}",
+        **con_rol(
+            "administrativo_laboratorio",
+            "alguien.mas@example.com",
+        ),
+    }
+
+    response = client.get(TRAY, headers=headers)
+
+    assert response.status_code == 403
+    assert get_settings().dev_auth is False
+    assert dev_auth.user_from_request(pedido(headers)) is None
 
 
 def test_apagado_no_se_cargan_datos_de_demostracion(

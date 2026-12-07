@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, ApiError } from '../../lib/api'
+import { api, API_URL, ApiError } from '../../lib/api'
 import { useSearchParams } from 'react-router-dom'
 import { useMockActor } from '../../lib/mockIdentity'
 import { FIELD_CLASS } from '../../components/TextField'
@@ -20,8 +20,6 @@ const PATIENTS = [
   { id: 'patient-1', name: 'Paciente de prueba 1' },
   { id: 'patient-2', name: 'Paciente de prueba 2' },
 ]
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 export default function ResultadoPantalla() {
   const [patientId, setPatientId] = useMockActor('paciente')
