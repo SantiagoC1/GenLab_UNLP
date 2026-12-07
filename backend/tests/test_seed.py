@@ -3,11 +3,21 @@
 import re
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
+from app.core.config import get_settings
 from app.core.enums import EstadoEstudio
+from app.core.errors import BusinessRuleError
 from app.integrations import obras_sociales as modulo_obras_sociales
+from app.integrations.avisos import AvisosSimulador
+from app.integrations.cupones import CuponesSimulador
+from app.integrations.obras_sociales import ObrasSocialesReal
+from app.modules.cupones.repositorio_supabase import RepositorioCuponesSupabase
+from app.modules.presupuesto_pago.autorizacion import AutorizacionServicio
 from app.modules.presupuesto_pago.estado import can_transition
+from app.modules.presupuesto_pago.paciente import PacienteServicio
+from app.modules.presupuesto_pago.repositorio_supabase import RepositorioEstudiosSupabase
 from scripts import seed
 from tests.fake_supabase import FakeSupabase
 
@@ -90,6 +100,16 @@ def simulador_de_obras_sociales():
     modulo_obras_sociales.reiniciar_simulador()
     yield
     modulo_obras_sociales.reiniciar_simulador()
+
+
+@pytest.fixture(autouse=True)
+def simulated_modules_by_default(monkeypatch):
+    """The tests do not depend on the modes of the developer's `.env`: simulators unless a test
+    says otherwise."""
+    simulated = get_settings().model_copy(
+        update={"integracion_cupones": "simulador", "integracion_obras_sociales": "simulador"}
+    )
+    monkeypatch.setattr("scripts.seed.get_settings", lambda: simulated)
 
 
 def user_id(db, email: str) -> str:
@@ -180,6 +200,53 @@ def test_running_it_twice_creates_nothing_new(db):
     seed.run()
 
     assert {name: len(db.rows(name)) for name in names} == first
+
+
+def test_reset_keeps_a_payment_outside_the_seed_that_references_a_seed_coupon(db, monkeypatch):
+    seed.run()
+    coupon = next(c for c in db.rows("coupons") if c["code"] == "CUP-0901")
+    # a manual test payment on the study of another doctor, paid with a seed coupon
+    db.table("payments").insert(
+        {"study_id": 1, "amount_usd": 472, "coupon_id": coupon["id"], "coupon_code": "CUP-0901"}
+    ).execute()
+    other = next(p for p in db.rows("payments") if p["study_id"] == 1)
+    real_table = db.table
+
+    def with_foreign_keys(name):
+        query = real_table(name)
+        if name == "coupons":
+            delete = query.delete
+
+            def checked_delete():
+                query.execute = _refuse_if_referenced(db, query.execute)
+                return delete()
+
+            query.delete = checked_delete
+        return query
+
+    monkeypatch.setattr(db, "table", with_foreign_keys)
+
+    seed.reset()  # payments_coupon_id_fkey would fail here without the fix
+
+    kept = [p for p in db.rows("payments") if p["study_id"] == 1]
+    assert [p["id"] for p in kept] == [other["id"]]
+    assert kept[0]["coupon_id"] is None
+    assert kept[0]["coupon_code"] == "CUP-0901"
+    assert db.rows("coupons") == []
+
+
+def _refuse_if_referenced(db, execute):
+    """Emulates the foreign key `payments.coupon_id`: deleting a coupon that a payment still
+    references fails, like in the database."""
+
+    def checked():
+        referenced = {p["coupon_id"] for p in db.rows("payments") if p.get("coupon_id")}
+        doomed = {c["id"] for c in db.rows("coupons") if c["code"] in seed.SEED_COUPONS}
+        if referenced & doomed:
+            raise RuntimeError('violates foreign key constraint "payments_coupon_id_fkey"')
+        return execute()
+
+    return checked
 
 
 def test_reset_removes_only_the_seed_rows_and_it_loads_again(db):
@@ -274,11 +341,10 @@ def test_the_seed_never_builds_a_real_client_of_the_external_modules(db, monkeyp
     ("cupones", "obras_sociales", "nombres"),
     [
         ("real", "simulador", ["INTEGRACION_CUPONES"]),
-        ("simulador", "real", ["INTEGRACION_OBRAS_SOCIALES"]),
-        ("real", "real", ["INTEGRACION_CUPONES", "INTEGRACION_OBRAS_SOCIALES"]),
+        ("real", "real", ["INTEGRACION_CUPONES"]),
     ],
 )
-def test_with_a_real_module_the_seed_refuses_and_changes_nothing(
+def test_with_real_coupons_the_seed_refuses_and_changes_nothing(
     db, monkeypatch, cupones, obras_sociales, nombres
 ):
     monkeypatch.setattr(
@@ -314,3 +380,186 @@ def test_the_secrets_are_not_in_the_refusal(db, monkeypatch):
         seed.run()
 
     assert "clave-del-modulo" not in str(stop.value)
+
+
+# --- obras sociales in real mode: one read-only GET, nothing written in the real module --------
+
+OSDE_REAL_ID = "e49f6b78-0000-4000-8000-000000000001"
+SWISS_REAL_ID = "b2b8542c-0000-4000-8000-000000000002"
+PDF = b"%PDF-1.4 demanda de prueba"
+LISTING_PATH = "/functions/v1/api/obras-sociales"
+
+
+def _listing(*items) -> httpx.Response:
+    return httpx.Response(200, json={"datos": list(items), "total_paginas": 1})
+
+
+OSDE_ITEM = {
+    "id": OSDE_REAL_ID,
+    "nombre": "OSDE",
+    "sigla": "OSDE",
+    "rnos_codigo": "4-0080-0",
+    "porcentaje_cobertura": 85,
+}
+SWISS_ITEM = {
+    "id": SWISS_REAL_ID,
+    "nombre": "Swiss Medical",
+    "sigla": "SMG",
+    "rnos_codigo": "9-0080-5",
+    "porcentaje_cobertura": 80,
+}
+
+
+class ModuloReal:
+    """The real module, simulated: it answers the listing and records every request. Any other
+    request is answered with a 500 and shows up in `peticiones`."""
+
+    def __init__(self):
+        self.peticiones: list[tuple[str, str]] = []
+        self.listing = _listing(SWISS_ITEM, OSDE_ITEM)
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.peticiones.append((request.method, request.url.path))
+        if request.method == "GET" and request.url.path.endswith("/obras-sociales"):
+            return self.listing
+        return httpx.Response(500, json={"error": {"mensaje": "unexpected request"}})
+
+    def client(self) -> ObrasSocialesReal:
+        return ObrasSocialesReal(transport=httpx.MockTransport(self.handler))
+
+
+@pytest.fixture
+def modulo_real(db, monkeypatch) -> ModuloReal:
+    """INTEGRACION_OBRAS_SOCIALES=real with a simulated module behind. Coupons stay simulated."""
+    modulo = ModuloReal()
+    reales = get_settings().model_copy(
+        update={
+            "integracion_cupones": "simulador",
+            "integracion_obras_sociales": "real",
+            "obras_sociales_url": "https://modulo.test/functions/v1/api",
+            "obras_sociales_apikey": "clave-de-prueba",
+        }
+    )
+    monkeypatch.setattr("scripts.seed.get_settings", lambda: reales)
+    monkeypatch.setattr("app.integrations.obras_sociales.get_settings", lambda: reales)
+    monkeypatch.setattr("scripts.seed.ObrasSocialesReal", modulo.client)
+    return modulo
+
+
+def servicios_de_la_demo(modulo: ModuloReal):
+    """The services the screens use, with the same read-only adapter and the same database."""
+    adaptador = seed.ObrasSocialesSoloLectura(modulo.client())
+    estudios = RepositorioEstudiosSupabase()
+    return (
+        AutorizacionServicio(estudios, AvisosSimulador(), adaptador),
+        PacienteServicio(
+            estudios, adaptador, AvisosSimulador(), CuponesSimulador(), RepositorioCuponesSupabase()
+        ),
+    )
+
+
+def test_real_obras_sociales_resolve_osde_by_rnos_with_a_single_read(db, modulo_real):
+    seed.run()
+
+    assert modulo_real.peticiones == [("GET", LISTING_PATH)]
+    filas = coberturas(db)
+    assert len(filas) == 3
+    for fila in filas:
+        assert fila["insurance_name"] == "OSDE"
+        assert fila["insurance_id"] == OSDE_REAL_ID
+        # stored directly: no request in the real module, so no external id and no URLs
+        assert not fila.get("external_id")
+        assert not fila.get("authorize_url") and not fila.get("reject_url")
+    por_estado = {f["status"]: f for f in filas}
+    assert set(por_estado) == {"Pendiente", "Autorizado", "Rechazado"}
+    assert por_estado["Autorizado"]["coverage_pct"] == 85
+    assert por_estado["Rechazado"]["rejection_reason"] == "La obra social no cubre el estudio."
+    assert {s["state"] for s in seed_studies(db)} == {e.value for e in EstadoEstudio}
+
+
+def test_real_mode_registering_the_answer_updating_and_the_demand_never_write(db, modulo_real):
+    seed.run()
+    autorizaciones, pacientes = servicios_de_la_demo(modulo_real)
+    por_estado = {f["status"]: f for f in coberturas(db)}
+    pendiente, rechazada = por_estado["Pendiente"]["study_id"], por_estado["Rechazado"]["study_id"]
+    lucia = "seed.lucia.fernandez@example.com"
+    antes = len(modulo_real.peticiones)
+
+    # "registrar autorización" on the pending coverage: answered here only
+    registrada = autorizaciones.registrar_respuesta(pendiente, "Autorizado", None, "u-admin")
+    assert registrada.estado == "Autorizado"
+    assert registrada.porcentaje == 85
+
+    # "actualizar estado": there is no request in the module, so it says so without calling it
+    with pytest.raises(BusinessRuleError) as sin_solicitud:
+        autorizaciones.actualizar_estado(rechazada)
+    assert sin_solicitud.value.code == "sin_solicitud"
+
+    # the demand flow on the rejected coverage: the patient sends it, the administrative user
+    # answers it, and the module is never asked
+    pacientes.enviar_demanda(lucia, rechazada, PDF, "demanda.pdf")
+    resuelta = autorizaciones.registrar_respuesta(
+        rechazada, "Autorizado", None, "u-admin", porcentaje=100
+    )
+    assert resuelta.estado == "Autorizado"
+
+    assert modulo_real.peticiones[antes:] == []
+    assert {metodo for metodo, _ in modulo_real.peticiones} == {"GET"}
+
+
+def test_real_mode_stops_with_a_clear_message_if_osde_is_not_listed(db, modulo_real):
+    modulo_real.listing = _listing(SWISS_ITEM)
+    antes = {name: list(db.rows(name)) for name in ("studies", "users", "patients", "coupons")}
+
+    with pytest.raises(SystemExit) as stop:
+        seed.run()
+
+    assert "4-0080-0" in str(stop.value) and "Nothing was changed" in str(stop.value)
+    assert {name: db.rows(name) for name in antes} == antes
+    assert db.auth.admin.created == 0
+    assert modulo_real.peticiones == [("GET", LISTING_PATH)]
+
+
+def test_real_mode_stops_with_a_clear_message_if_the_listing_is_unavailable(db, modulo_real):
+    modulo_real.listing = httpx.Response(503, json={})
+
+    with pytest.raises(SystemExit) as stop:
+        seed.run()
+
+    assert "could not be read" in str(stop.value)
+    assert "clave-de-prueba" not in str(stop.value)
+    assert db.auth.admin.created == 0
+
+
+def test_real_mode_still_refuses_with_real_coupons(db, modulo_real, monkeypatch):
+    reales = get_settings().model_copy(
+        update={"integracion_cupones": "real", "integracion_obras_sociales": "real"}
+    )
+    monkeypatch.setattr("scripts.seed.get_settings", lambda: reales)
+
+    for accion in (seed.run, seed.reset):
+        with pytest.raises(SystemExit) as stop:
+            accion()
+        assert "INTEGRACION_CUPONES" in str(stop.value)
+
+    assert modulo_real.peticiones == []
+    assert db.auth.admin.created == 0
+
+
+def test_the_read_only_adapter_raises_on_every_write_and_reads_the_listing(modulo_real):
+    adaptador = seed.ObrasSocialesSoloLectura(modulo_real.client())
+
+    assert [o.rnos for o in adaptador.listar_obras_sociales()] == ["9-0080-5", "4-0080-0"]
+    escrituras = [
+        lambda: adaptador.crear_solicitud(OSDE_REAL_ID, "Paciente", "2026-12-01", 1),
+        lambda: adaptador.autorizar("https://x/simulacion/t/autorizar", 85, "s"),
+        lambda: adaptador.rechazar("https://x/simulacion/t/rechazar", "motivo", "s"),
+        lambda: adaptador.cargar_demanda("s", PDF),
+        lambda: adaptador.autorizar_demanda("https://x/simulacion/t/autorizar", 85, "s"),
+        lambda: adaptador.rechazar_demanda("https://x/simulacion/t/rechazar", "motivo", "s"),
+    ]
+    for escritura in escrituras:
+        with pytest.raises(RuntimeError):
+            escritura()
+
+    assert modulo_real.peticiones == [("GET", LISTING_PATH)]

@@ -1,6 +1,5 @@
+import { API_URL, ApiError } from './api'
 import { readSession } from './session'
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 // REUTILIZABLE: baja un archivo que el backend protege con la sesión (por ejemplo un PDF).
 // Un enlace común no sirve porque el navegador no manda el token en una navegación.
@@ -11,7 +10,7 @@ export async function downloadFile(path: string, fileName: string): Promise<void
   })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
-    throw new Error(body.detalle ?? response.statusText)
+    throw new ApiError(response.status, body.detalle ?? response.statusText, body.code)
   }
   const url = URL.createObjectURL(await response.blob())
   const link = document.createElement('a')

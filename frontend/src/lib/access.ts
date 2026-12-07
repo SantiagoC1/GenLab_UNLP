@@ -37,6 +37,8 @@ export interface User {
   province: string | null
   license_number: string | null
   blocked: boolean
+  /** false mientras la cuenta de autoalta espera la aprobación del administrador general. */
+  approved: boolean
 }
 
 export interface NewUserPayload {
@@ -58,8 +60,9 @@ export const toSession = (s: SessionResponse): Session => ({
 
 export const getCatalogs = () => api<Catalogs>('/acceso/catalogs')
 
+/** La autoalta no inicia sesión: la cuenta queda pendiente de aprobación. */
 export const register = (payload: NewUserPayload & { password: string }) =>
-  api<SessionResponse>('/acceso/register', {
+  api<{ state: 'pending_approval' }>('/acceso/register', {
     method: 'POST',
     ...json({ ...payload, device_id: getDeviceId() }),
   })
@@ -90,3 +93,11 @@ export const createUser = (payload: NewUserPayload) =>
 /** Solo el administrador general: desbloquea la cuenta y reinicia sus intentos fallidos. */
 export const unblockUser = (id: string) =>
   api<User>(`/acceso/users/${id}/unblock`, { method: 'POST' })
+
+/** Solo el administrador general: aprueba una cuenta de autoalta para que pueda ingresar. */
+export const approveUser = (id: string) =>
+  api<User>(`/acceso/users/${id}/approve`, { method: 'POST' })
+
+/** Solo el administrador general: rechaza una cuenta de autoalta y la borra. */
+export const rejectUser = (id: string) =>
+  api<{ state: 'rejected' }>(`/acceso/users/${id}/reject`, { method: 'POST' })

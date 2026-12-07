@@ -9,7 +9,14 @@ import { PageContainer } from '../../components/PageContainer'
 import { PageHeader } from '../../components/PageHeader'
 import { LoadingBlock } from '../../components/Skeleton'
 import { PersonFields } from '../../components/PersonFields'
-import { createUser, getCatalogs, listUsers, unblockUser } from '../../lib/access'
+import {
+  approveUser,
+  createUser,
+  getCatalogs,
+  listUsers,
+  rejectUser,
+  unblockUser,
+} from '../../lib/access'
 import {
   EMPTY_PERSON,
   toPayload,
@@ -57,6 +64,22 @@ export default function AltaUsuarioPantalla() {
     },
   })
 
+  const approve = useMutation({
+    mutationFn: (id: string) => approveUser(id),
+    onSuccess: (user) => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+      setNotice(`Aprobamos la cuenta de ${user.email}.`)
+    },
+  })
+
+  const reject = useMutation({
+    mutationFn: (id: string) => rejectUser(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+      setNotice('Rechazamos la cuenta y la borramos.')
+    },
+  })
+
   const change = <K extends keyof PersonData>(field: K, value: PersonData[K]) =>
     setPerson((current) => ({ ...current, [field]: value }))
 
@@ -80,6 +103,8 @@ export default function AltaUsuarioPantalla() {
       <div className="space-y-4">
         {notice && <Alert kind="success">{notice}</Alert>}
         {unblock.error && <Alert kind="error">{unblock.error.message}</Alert>}
+        {approve.error && <Alert kind="error">{approve.error.message}</Alert>}
+        {reject.error && <Alert kind="error">{reject.error.message}</Alert>}
 
         {formOpen ? (
           <Card className="max-w-xl">
@@ -161,7 +186,7 @@ export default function AltaUsuarioPantalla() {
                   u.email,
                   ETIQUETA_ROL[u.role],
                   u.province ?? '—',
-                  u.blocked ? 'Bloqueado' : 'Activo',
+                  u.blocked ? 'Bloqueado' : u.approved ? 'Activo' : 'Pendiente de aprobación',
                 ]
                 return (
                   <div
@@ -180,6 +205,31 @@ export default function AltaUsuarioPantalla() {
                       </div>
                     ))}
                     <div role="cell" className="pt-2 lg:px-3 lg:py-2">
+                      {!u.approved && (
+                        <div className="flex flex-col gap-2 lg:flex-row">
+                          <Button
+                            className="w-full lg:w-auto"
+                            loading={approve.isPending && approve.variables === u.id}
+                            onClick={() => {
+                              setNotice('')
+                              approve.mutate(u.id)
+                            }}
+                          >
+                            Aprobar
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            className="w-full lg:w-auto"
+                            loading={reject.isPending && reject.variables === u.id}
+                            onClick={() => {
+                              setNotice('')
+                              reject.mutate(u.id)
+                            }}
+                          >
+                            Rechazar
+                          </Button>
+                        </div>
+                      )}
                       {u.blocked && (
                         <Button
                           variant="secondary"

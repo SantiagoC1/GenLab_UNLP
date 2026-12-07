@@ -28,10 +28,15 @@ const TURNO = {
   consentimiento_url: '/turnos/7/consentimiento-informado',
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 beforeEach(() => {
   localStorage.clear()
   startTestSession('paciente')
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-01T12:00:00-03:00'))
 })
 
 describe('Mis turnos: cancelar', () => {
@@ -71,6 +76,26 @@ describe('Mis turnos: cancelar', () => {
 
     expect(screen.getByRole('button', { name: 'Cancelar el turno' })).toBeInTheDocument()
     expect(mock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+  })
+
+  it('un turno que ya pasó lleva la marca «Pasó» y la lista separa bien las tarjetas', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [] },
+      [MIS_TURNOS]: {
+        body: [
+          { ...TURNO, id: 8, inicio: '2026-10-01T09:15:00-03:00', puede_cancelar: false },
+          TURNO,
+        ],
+      },
+    })
+    renderApp(PATH)
+
+    const lista = (await screen.findAllByRole('listitem'))[0].parentElement
+    expect(lista).toHaveClass('space-y-3')
+    expect(screen.getAllByText('Pasó')).toHaveLength(1)
+    const pasado = screen.getAllByRole('listitem')[0]
+    expect(pasado).toHaveTextContent('Pasó')
+    expect(screen.getAllByRole('listitem')[1]).not.toHaveTextContent('Pasó')
   })
 
   it('un turno cuya hora ya pasó no se puede cancelar', async () => {

@@ -12,6 +12,7 @@ const ESTUDIO = {
   estado: 'Creado',
   cantidad_genes: 3,
   importe_usd: 500,
+  importe_ars: 500000,
   cobertura: null,
 }
 const LISTA = [
@@ -36,6 +37,7 @@ describe('Elegir la cobertura por obra social', () => {
     const user = userEvent.setup()
 
     expect(await screen.findByText('USD 500')).toBeInTheDocument()
+    expect(screen.getByText(/Equivalente en pesos/)).toHaveTextContent('$ 500.000,00')
     await user.selectOptions(await screen.findByLabelText('Obra social'), 'os-osde')
     expect(screen.getByText('80%')).toBeInTheDocument()
 
@@ -72,5 +74,48 @@ describe('Elegir la cobertura por obra social', () => {
     await user.selectOptions(await screen.findByLabelText('Obra social'), 'os-osde')
     await user.click(screen.getByRole('button', { name: 'Dejar a la espera de la autorización' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Ya elegiste una cobertura')
+  })
+
+  it('hides the form and offers a retry when the obras sociales module is down', async () => {
+    let up = false
+    mockApi({
+      [ESTUDIOS]: { body: [ESTUDIO] },
+      [OBRAS]: () =>
+        up
+          ? { body: LISTA }
+          : {
+              status: 503,
+              body: { detalle: "El módulo externo 'obras_sociales' no está disponible." },
+            },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    const error = await screen.findByRole('alert')
+    expect(error).toHaveTextContent(
+      'El módulo de obras sociales no está disponible en este momento. Probá de nuevo en unos minutos; no se cambió nada.',
+    )
+    expect(error).not.toHaveTextContent('obras_sociales')
+    expect(screen.queryByLabelText('Obra social')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Dejar a la espera de la autorización' }),
+    ).not.toBeInTheDocument()
+
+    up = true
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByLabelText('Obra social')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('hides the form and offers a retry when the studies cannot be loaded', async () => {
+    mockApi({
+      [ESTUDIOS]: { status: 500, body: { detalle: 'Error interno.' } },
+      [OBRAS]: { body: LISTA },
+    })
+    renderApp(PATH)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error interno.')
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeEnabled()
+    expect(screen.queryByLabelText('Obra social')).not.toBeInTheDocument()
   })
 })

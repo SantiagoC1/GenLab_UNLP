@@ -3,10 +3,11 @@ import type { Session } from '../lib/session'
 import type { Rol } from './roles'
 
 interface RolContextValue {
-  /** Role of the session. Without a session (development only), the one in the dev selector. */
+  /**
+   * Role of the authenticated user, from the session and nowhere else. The protected screens only
+   * render with a session; without one it is the least privileged role and nothing uses it.
+   */
   rol: Rol
-
-  setRol: (rol: Rol) => void
   session: Session | null
   startSession: (session: Session) => void
   endSession: () => void

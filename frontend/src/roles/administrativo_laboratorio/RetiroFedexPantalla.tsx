@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api } from '../../lib/api'
+import { api, API_URL } from '../../lib/api'
 import FedexDateTimePicker from './FedexDateTimePicker'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
@@ -28,8 +28,6 @@ type Shipment = {
   status: string
   tracking_url: string
 }
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 function formatDateTime(value: string): string {
   return new Date(value).toLocaleString('es-AR', {

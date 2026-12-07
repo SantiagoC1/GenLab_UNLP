@@ -7,6 +7,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { SelectField } from '../../components/SelectField'
 import { LoadingBlock } from '../../components/Skeleton'
 import { FIELD_CLASS } from '../../components/TextField'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { errorMessage } from '../../lib/api'
 import {
   DETALLE_MAXIMO,
@@ -46,6 +47,7 @@ export default function RemuestreoPantalla() {
   const [motivo, setMotivo] = useState<MotivoRemuestreo | ''>('')
   const [detalle, setDetalle] = useState('')
   const [errores, setErrores] = useState<Errores>({})
+  const [confirmando, setConfirmando] = useState(false)
   const detalleId = useId()
 
   const estudio = estudios.data?.find((e) => e.estudio_id === seleccionado)
@@ -56,6 +58,7 @@ export default function RemuestreoPantalla() {
     setMotivo('')
     setDetalle('')
     setErrores({})
+    setConfirmando(false)
   }
 
   function enviar(evento: FormEvent) {
@@ -64,9 +67,18 @@ export default function RemuestreoPantalla() {
     const encontrados = validar(motivo, detalle)
     setErrores(encontrados)
     if (Object.keys(encontrados).length > 0 || motivo === '') return
+    // Irreversible and it notifies two people: ask before doing it.
+    setConfirmando(true)
+  }
+
+  function confirmar() {
+    if (!estudio || motivo === '') return
     pedido.mutate(
       { estudioId: estudio.estudio_id, motivo, detalle },
-      { onSuccess: () => setSeleccionado(null) },
+      {
+        onSuccess: () => setSeleccionado(null),
+        onSettled: () => setConfirmando(false),
+      },
     )
   }
 
@@ -213,6 +225,19 @@ export default function RemuestreoPantalla() {
           </section>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmando && estudio !== undefined}
+        title={`¿Pedir el remuestreo del estudio ${estudio?.estudio_id}?`}
+        confirmLabel="Pedir el remuestreo"
+        variant="destructive"
+        loading={pedido.isPending}
+        onConfirm={confirmar}
+        onCancel={() => setConfirmando(false)}
+      >
+        Se pide una muestra nueva de {estudio?.paciente}: el estudio vuelve a Turno sacado, sin
+        costo, y el paciente tiene que sacar un turno nuevo. Se avisa al médico tratante y al
+        paciente. No se puede deshacer.
+      </ConfirmDialog>
     </PageContainer>
   )
 }

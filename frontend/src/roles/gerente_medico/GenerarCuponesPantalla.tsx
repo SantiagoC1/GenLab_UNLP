@@ -6,7 +6,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { useToast } from '../../components/toast-context'
 import { TextField } from '../../components/TextField'
-import { api, json } from '../../lib/api'
+import { api, json, errorMessage } from '../../lib/api'
 import { CUPONES_KEY, type Cupon } from '../../lib/cupones'
 import { downloadFile } from '../../lib/download'
 import { LoadingRows } from '../../components/Skeleton'
@@ -82,7 +82,7 @@ export default function GenerarCuponesPantalla() {
       </form>
 
       <div className="mt-4 space-y-3">
-        {generar.isError && <Alert kind="error">{generar.error.message}</Alert>}
+        {generar.isError && <Alert kind="error">{errorMessage(generar.error)}</Alert>}
         {errorPdf && <Alert kind="error">{errorPdf}</Alert>}
       </div>
 
@@ -90,7 +90,7 @@ export default function GenerarCuponesPantalla() {
       {cupones.isPending && <LoadingRows rows={3} label="Cargando…" />}
       {cupones.isError && (
         <ErrorState onRetry={() => void cupones.refetch()} retrying={cupones.isFetching}>
-          {cupones.error.message}
+          {errorMessage(cupones.error)}
         </ErrorState>
       )}
       {cupones.data?.length === 0 && (
@@ -119,7 +119,7 @@ export default function GenerarCuponesPantalla() {
                 onClick={() => {
                   setErrorPdf(null)
                   downloadFile(cupon.pdf_url, `cupon-${cupon.codigo}.pdf`).catch((error: Error) =>
-                    setErrorPdf(error.message),
+                    setErrorPdf(errorMessage(error)),
                   )
                 }}
               >

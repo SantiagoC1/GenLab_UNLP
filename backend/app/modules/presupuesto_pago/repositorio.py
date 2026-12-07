@@ -173,6 +173,10 @@ class RepositorioEstudios(ABC):
         """El registro financiero, del más reciente al más antiguo."""
 
     @abstractmethod
+    def listar_asientos_de_estudios(self, estudio_ids: Iterable[int]) -> list[AsientoFinanciero]:
+        """The entries of those studies, from the newest to the oldest."""
+
+    @abstractmethod
     def obtener_demanda(self, estudio_id: int) -> bytes | None:
         """El PDF de la demanda adjunta (los listados no lo traen)."""
 

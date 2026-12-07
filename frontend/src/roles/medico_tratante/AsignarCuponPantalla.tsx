@@ -4,7 +4,7 @@ import { Alert } from '../../components/Alert'
 import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { SelectField } from '../../components/SelectField'
-import { api, json } from '../../lib/api'
+import { api, json, errorMessage } from '../../lib/api'
 import type { Cupon } from '../../lib/cupones'
 import { PageHeader } from '../../components/PageHeader'
 
@@ -67,15 +67,15 @@ export default function AsignarCuponPantalla() {
       <div className="mt-4 space-y-3">
         {misCupones.isError && (
           <ErrorState onRetry={() => void misCupones.refetch()} retrying={misCupones.isFetching}>
-            {misCupones.error.message}
+            {errorMessage(misCupones.error)}
           </ErrorState>
         )}
         {pacientes.isError && (
           <ErrorState onRetry={() => void pacientes.refetch()} retrying={pacientes.isFetching}>
-            {pacientes.error.message}
+            {errorMessage(pacientes.error)}
           </ErrorState>
         )}
-        {asignar.isError && <Alert kind="error">{asignar.error.message}</Alert>}
+        {asignar.isError && <Alert kind="error">{errorMessage(asignar.error)}</Alert>}
         {asignar.isSuccess && (
           <Alert kind="success">
             El cupón {asignar.data.cupon.codigo} ya figura en la vista de{' '}

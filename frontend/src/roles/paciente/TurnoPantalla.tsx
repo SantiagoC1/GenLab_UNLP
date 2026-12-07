@@ -3,11 +3,12 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { ErrorState } from '../../components/ErrorState'
+import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { MapaLaboratorios } from '../../components/MapaLaboratorios'
 import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
-import { api, ApiError, json } from '../../lib/api'
+import { api, ApiError, json, errorMessage } from '../../lib/api'
 import {
   HORIZONTE_DIAS,
   formatearFechaHora,
@@ -19,6 +20,7 @@ import {
   type Habilitado,
   type Laboratorio,
   type Turno,
+  yaPaso,
 } from '../../lib/turnos'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
@@ -28,6 +30,10 @@ interface TurnosLibres {
   fecha: string
   turnos: string[]
   motivo: string | null
+}
+
+function taken(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'turno_ocupado'
 }
 
 export default function TurnoPantalla() {
@@ -71,7 +77,7 @@ export default function TurnoPantalla() {
     onError: (error) => {
       // M6-RF5: if someone took the appointment first, show the free ones again.
       setInicio(null)
-      if (error instanceof ApiError && error.code === 'turno_ocupado') {
+      if (taken(error)) {
         return queryClient.invalidateQueries({ queryKey: ['turnos', 'libres'] })
       }
     },
@@ -82,6 +88,12 @@ export default function TurnoPantalla() {
     : (habilitados.data?.[0]?.estudio_id ?? null)
   const provincias = [...new Set((laboratorios.data ?? []).map((l) => l.provincia))].sort()
   const visibles = (laboratorios.data ?? []).filter((l) => !provincia || l.provincia === provincia)
+
+  const mostrarMapa = laboratorios.isSuccess && laboratorios.data.length > 0
+  const motivoDeshabilitado =
+    reservar.isError && taken(reservar.error)
+      ? 'Ese horario ya no está disponible: elegí otro de la lista.'
+      : 'Elegí un horario para reservar el turno.'
 
   const remuestreo = habilitados.data?.find((h) => h.estudio_id === estudio)?.remuestreo_motivo
 
@@ -98,7 +110,7 @@ export default function TurnoPantalla() {
       <div className="mt-4 space-y-3">
         {habilitados.isError && (
           <ErrorState onRetry={() => void habilitados.refetch()} retrying={habilitados.isFetching}>
-            {habilitados.error.message}
+            {errorMessage(habilitados.error)}
           </ErrorState>
         )}
         {laboratorios.isError && (
@@ -106,10 +118,9 @@ export default function TurnoPantalla() {
             onRetry={() => void laboratorios.refetch()}
             retrying={laboratorios.isFetching}
           >
-            {laboratorios.error.message}
+            {errorMessage(laboratorios.error)}
           </ErrorState>
         )}
-        {reservar.isError && <Alert kind="error">{reservar.error.message}</Alert>}
         {reservar.isSuccess && (
           <Alert kind="success">
             Turno reservado en {reservar.data.laboratorio.nombre} para el{' '}
@@ -167,11 +178,17 @@ export default function TurnoPantalla() {
                 </option>
               ))}
             </SelectField>
-            <MapaLaboratorios
-              laboratorios={visibles}
-              seleccionado={laboratorio?.id ?? null}
-              onElegir={elegirLaboratorio}
-            />
+            {/* Only where it fits (lg and up) and only if there is something to show: when the
+                request fails the ErrorState above already says so, and no empty box is left. */}
+            {mostrarMapa && (
+              <div className="hidden lg:block">
+                <MapaLaboratorios
+                  laboratorios={visibles}
+                  seleccionado={laboratorio?.id ?? null}
+                  onElegir={elegirLaboratorio}
+                />
+              </div>
+            )}
           </div>
 
           <div className="space-y-4">
@@ -219,22 +236,41 @@ export default function TurnoPantalla() {
                 {libres.isPending && <LoadingRows rows={3} label="Cargando turnos…" />}
                 {libres.isError && (
                   <ErrorState onRetry={() => void libres.refetch()} retrying={libres.isFetching}>
-                    {libres.error.message}
+                    {errorMessage(libres.error)}
                   </ErrorState>
                 )}
                 {libres.data?.motivo && <p className="text-sm text-muted">{libres.data.motivo}</p>}
                 <ul className="flex flex-wrap gap-2">
-                  {libres.data?.turnos.map((turno) => (
-                    <li key={turno}>
-                      <Button aria-pressed={inicio === turno} onClick={() => setInicio(turno)}>
-                        {formatearHora(turno)}
-                      </Button>
-                    </li>
-                  ))}
+                  {libres.data?.turnos.map((turno) => {
+                    const pasado = yaPaso(turno)
+                    const elegido = inicio === turno
+                    return (
+                      <li key={turno} className="flex items-center gap-2">
+                        <Button
+                          variant={elegido ? 'primary' : 'secondary'}
+                          aria-pressed={elegido}
+                          disabled={pasado}
+                          className={
+                            elegido ? 'ring-2 ring-brand ring-offset-2 ring-offset-panel' : ''
+                          }
+                          onClick={() => {
+                            reservar.reset()
+                            setInicio(turno)
+                          }}
+                        >
+                          {elegido && <span aria-hidden="true">✓</span>}
+                          {formatearHora(turno)}
+                        </Button>
+                        {pasado && <Badge>Pasó</Badge>}
+                      </li>
+                    )
+                  })}
                 </ul>
+                {reservar.isError && <Alert kind="error">{errorMessage(reservar.error)}</Alert>}
                 <Button
                   loading={reservar.isPending}
                   disabled={inicio === null}
+                  disabledReason={motivoDeshabilitado}
                   onClick={() =>
                     inicio && reservar.mutate({ estudio, laboratorio: laboratorio.id, inicio })
                   }

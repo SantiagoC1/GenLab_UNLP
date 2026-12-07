@@ -3,7 +3,6 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { BrandLogo } from './components/BrandLogo'
 import { Layout } from './components/Layout'
 import { ThemeToggle } from './components/ThemeToggle'
-import { isDevAuth } from './lib/session'
 import { PANTALLAS, initialScreen } from './roles/pantallas'
 import { useRol } from './roles/rol-context'
 import AvisosPantalla from './roles/comun/AvisosPantalla'
@@ -14,8 +13,8 @@ const DevUiPage = import.meta.env.DEV ? lazy(() => import('./components/ui/DevUi
 
 function ProtectedRoute() {
   const { session } = useRol()
-  if (!session && !isDevAuth()) return <Navigate to="/ingresar" replace />
-  if (session?.mustChangePassword) return <Navigate to="/cambiar-contrasena" replace />
+  if (!session) return <Navigate to="/ingresar" replace />
+  if (session.mustChangePassword) return <Navigate to="/cambiar-contrasena" replace />
   return <Layout />
 }
 

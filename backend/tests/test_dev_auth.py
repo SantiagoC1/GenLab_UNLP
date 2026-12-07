@@ -2,7 +2,7 @@ import pytest
 from starlette.requests import Request
 
 from app import dev_demo
-from app.core import dev_auth
+from app.core import dev_auth, security
 from app.core.config import Settings, get_settings
 from app.core.dev_auth import ROLE_HEADER, USER_HEADER
 from app.main import app
@@ -56,6 +56,33 @@ def test_apagado_el_encabezado_se_ignora(client, estudios):
     r = client.get(TRAY, headers=con_rol("administrativo_laboratorio"))
     assert r.status_code == 401
     assert r.json()["code"] == "invalid_session"
+
+
+def test_apagado_un_paciente_autenticado_no_puede_hacerse_pasar_por_otro_rol(
+    client, estudios, monkeypatch
+):
+    """With DEV_AUTH off a valid session of a patient plus `X-Dev-Role: administrativo` stays a
+    patient: the bandeja of the administrative user answers 403, not 200."""
+    assert get_settings().dev_auth is False
+    paciente = {
+        "id": "u-paciente",
+        "email": "paciente@example.com",
+        "role": "paciente",
+        "blocked": False,
+        "failed_attempts": 0,
+        "must_change_password": False,
+    }
+    monkeypatch.setattr(security.user_repository, "find_by_id", lambda _id: paciente)
+    headers = {
+        "Authorization": f"Bearer {security.create_session_token('u-paciente')}",
+        **con_rol("administrativo_laboratorio", "alguien.mas@example.com"),
+    }
+
+    r = client.get(TRAY, headers=headers)
+
+    assert r.status_code == 403
+    assert get_settings().dev_auth is False
+    assert dev_auth.user_from_request(pedido(headers)) is None
 
 
 def test_apagado_no_se_cargan_datos_de_demostracion(monkeypatch, estudios):

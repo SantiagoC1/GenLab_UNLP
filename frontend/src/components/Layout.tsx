@@ -7,7 +7,6 @@ import { useRol } from '../roles/rol-context'
 import { ETIQUETA_ROL } from '../roles/roles'
 import { BrandLogo } from './BrandLogo'
 import { ChatbotPopup } from './ChatbotPopup'
-import { SelectorDeRol } from './RoleSelector'
 import { ThemeToggle } from './ThemeToggle'
 
 type NoticeSummary = {
@@ -77,7 +76,7 @@ function NoticeMenuLink({ role }: { role: MockRole }) {
 }
 
 export function Layout() {
-  const { rol, session, endSession } = useRol()
+  const { rol, endSession } = useRol()
   const navigate = useNavigate()
   const location = useLocation()
   const [open, setOpen] = useState(false)
@@ -178,19 +177,16 @@ export function Layout() {
 
         <div className="mt-auto space-y-3 pt-6">
           <ThemeToggle />
-          <SelectorDeRol />
-          {session && (
-            <button
-              type="button"
-              onClick={() => {
-                endSession()
-                navigate('/ingresar')
-              }}
-              className="press min-h-11 w-full rounded-control border border-line px-3 py-2 text-left text-sm text-ink-soft hover:bg-panel-2"
-            >
-              Cerrar sesión
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              endSession()
+              navigate('/ingresar')
+            }}
+            className="press min-h-11 w-full rounded-control border border-line px-3 py-2 text-left text-sm text-ink-soft hover:bg-panel-2"
+          >
+            Cerrar sesión
+          </button>
         </div>
       </aside>
 

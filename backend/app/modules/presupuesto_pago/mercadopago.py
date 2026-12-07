@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.enums import EstadoEstudio
 from app.core.errors import BusinessRuleError, InvalidIntegration
 from app.integrations.mercadopago import MercadoPagoIntegracion, PagoNoEncontrado
+from app.modules.presupuesto_pago.importes import convertir_a_ars, total_pagado_ars
 from app.modules.presupuesto_pago.paciente import PacienteServicio, avisar
 from app.modules.presupuesto_pago.repositorio import AsientoFinanciero, EstudioParaPresupuesto
 from app.modules.presupuesto_pago.schemas import (
@@ -87,6 +88,8 @@ class MercadoPagoServicio:
             estudio_id=estudio.id,
             importe_original_usd=original,
             importe_usd=importe,
+            importe_original_ars=float(self._monto(original)),
+            importe_ars=float(monto),
             cupon=codigo,
             moneda=self.config.currency_id,
             importe=float(monto),
@@ -210,7 +213,7 @@ class MercadoPagoServicio:
 
     def _monto(self, importe_usd: int) -> Decimal:
         """The amount in the currency of the charge (the budget is in USD)."""
-        return (Decimal(importe_usd) * self.config.usd_rate).quantize(CENTS, ROUND_HALF_UP)
+        return convertir_a_ars(importe_usd, self.config.usd_rate)
 
     def _consultar(self, payment_id: str) -> dict:
         try:
@@ -265,6 +268,11 @@ class MercadoPagoServicio:
             estado_mp=APPROVED,
             importe_original_usd=original,
             importe_usd=asiento.importe_usd,
+            importe_original_ars=None if original is None else float(self._monto(original)),
+            importe_ars=float(self._monto(asiento.importe_usd)),
+            total_pagado_ars=total_pagado_ars(
+                asiento.importe_usd, asiento.cuotas, asiento.valor_cuota, self.config.usd_rate
+            ),
             cupon=asiento.cupon,
             metodo=asiento.metodo,
             cuotas=asiento.cuotas,

@@ -32,6 +32,7 @@ A write is never retried by itself: after a timeout the request is looked up fir
 
 import logging
 import re
+import time
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable
@@ -45,8 +46,11 @@ logger = logging.getLogger("genlab.obras_sociales")
 
 TIMEOUT_SECONDS = 15.0
 PAGE_SIZE = 100
-# The module has a few hundred obras sociales at most.
-MAX_PAGES = 20
+# The module has a few hundred obras sociales at most: 4 pages of 100 are the most that is read.
+MAX_PAGES = 4
+# What the whole listing may take, however many pages it needs. A slow module is a 503, not a
+# screen that hangs.
+LISTADO_PLAZO_SECONDS = 15.0
 PENDIENTE = "pendiente"
 AUTORIZADA = "autorizada"
 RECHAZADA = "rechazada"
@@ -324,11 +328,21 @@ class ObrasSocialesReal(ObrasSocialesIntegracion):
     ) -> list[ObraSocial]:
         por_pagina = max(1, min(por_pagina, PAGE_SIZE))
         obras: list[ObraSocial] = []
+        limite = time.monotonic() + LISTADO_PLAZO_SECONDS
         for pagina in range(1, MAX_PAGES + 1):
+            restante = limite - time.monotonic()
+            if restante <= 0:
+                raise ObrasSocialesTimeout("plazo del listado")
             params: dict = {"pagina": pagina, "por_pagina": por_pagina}
             if buscar:
                 params["buscar"] = buscar
-            response = self._enviar("GET", "/obras-sociales", "listar", params=params)
+            response = self._enviar(
+                "GET",
+                "/obras-sociales",
+                "listar",
+                params=params,
+                plazo=min(TIMEOUT_SECONDS, restante),
+            )
             data = response.json()
             obras += [_obra_social(item) for item in data.get("datos", [])]
             if pagina >= int(data.get("total_paginas") or 1):
@@ -439,13 +453,21 @@ class ObrasSocialesReal(ObrasSocialesIntegracion):
         return None
 
     def _enviar(
-        self, method: str, path: str, operacion: str, con_clave: bool = True, **kwargs
+        self,
+        method: str,
+        path: str,
+        operacion: str,
+        con_clave: bool = True,
+        plazo: float = TIMEOUT_SECONDS,
+        **kwargs,
     ) -> httpx.Response:
-        response = self._request(method, path, con_clave, **kwargs)
+        response = self._request(method, path, con_clave, plazo, **kwargs)
         _revisar(response, operacion)
         return response
 
-    def _request(self, method: str, path: str, con_clave: bool, **kwargs) -> httpx.Response:
+    def _request(
+        self, method: str, path: str, con_clave: bool, plazo: float = TIMEOUT_SECONDS, **kwargs
+    ) -> httpx.Response:
         settings = get_settings()
         if not (settings.obras_sociales_url and settings.obras_sociales_apikey):
             logger.warning(
@@ -458,7 +480,7 @@ class ObrasSocialesReal(ObrasSocialesIntegracion):
             with httpx.Client(
                 base_url=settings.obras_sociales_url.rstrip("/"),
                 headers=headers,
-                timeout=TIMEOUT_SECONDS,
+                timeout=plazo,
                 transport=self._transport,
             ) as client:
                 return client.request(method, path, **kwargs)

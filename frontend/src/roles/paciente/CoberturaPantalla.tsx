@@ -10,9 +10,9 @@ import { PageContainer } from '../../components/PageContainer'
 import { PageHeader } from '../../components/PageHeader'
 import { SelectField } from '../../components/SelectField'
 import { LoadingBlock } from '../../components/Skeleton'
-import { Stepper } from '../../components/Stepper'
-import { api, json } from '../../lib/api'
+import { api, json, errorMessage } from '../../lib/api'
 import { MIS_ESTUDIOS_KEY, useMisEstudios, type EstudioDelPaciente } from '../../lib/presupuesto'
+import { formatearArs, formatearUsd } from '../../lib/montos'
 
 interface ObraSocial {
   // The id of the obras sociales module: it is what identifies the obra social when choosing it.
@@ -22,7 +22,6 @@ interface ObraSocial {
 }
 
 const NO_FIGURA = '__no_figura__'
-const STEPS = ['Cobertura', 'Pago', 'Turno de extracción', 'Resultado']
 
 export default function CoberturaPantalla() {
   const queryClient = useQueryClient()
@@ -51,6 +50,14 @@ export default function CoberturaPantalla() {
   const estudio = elegibles.find((e) => e.id === (estudioId ?? elegibles[0]?.id))
   const porcentaje = obrasSociales.data?.find((o) => o.id === obraSocial)?.cobertura
 
+  // Without the studies or the list of obras sociales there is nothing to choose: the form is
+  // hidden and the error offers to ask again.
+  const cargaFallida = estudios.isError || obrasSociales.isError
+  const reintentar = () => {
+    if (estudios.isError) void estudios.refetch()
+    if (obrasSociales.isError) void obrasSociales.refetch()
+  }
+
   const canSubmit = Boolean(obraSocial) && obraSocial !== NO_FIGURA
 
   return (
@@ -59,20 +66,18 @@ export default function CoberturaPantalla() {
         title="Elegir la cobertura por obra social"
         reference="Escenario 12 · M4-RF3, RF4"
       />
-      <Stepper steps={STEPS} current={0} />
 
       <div className="space-y-3">
-        {estudios.isPending && <LoadingBlock />}
-        {estudios.isError && <Alert kind="error">{estudios.error.message}</Alert>}
-        {obrasSociales.isError && (
+        {cargaFallida && (
           <ErrorState
-            onRetry={() => void obrasSociales.refetch()}
-            retrying={obrasSociales.isFetching}
+            onRetry={reintentar}
+            retrying={estudios.isFetching || obrasSociales.isFetching}
           >
-            No se pudo cargar la lista de obras sociales: {obrasSociales.error.message}
+            {errorMessage(estudios.error ?? obrasSociales.error)}
           </ErrorState>
         )}
-        {elegir.isError && <Alert kind="error">{elegir.error.message}</Alert>}
+        {estudios.isPending && <LoadingBlock />}
+        {elegir.isError && <Alert kind="error">{errorMessage(elegir.error)}</Alert>}
         {elegir.isSuccess && (
           <Alert kind="success">
             Tu estudio quedó a la espera de la autorización de la obra social. Te vamos a avisar
@@ -90,13 +95,13 @@ export default function CoberturaPantalla() {
         </Card>
       ))}
 
-      {estudios.data && elegibles.length === 0 && enEspera.length === 0 && (
+      {!cargaFallida && estudios.data && elegibles.length === 0 && enEspera.length === 0 && (
         <div className="mt-4">
           <EmptyState>No tenés estudios con presupuesto para elegir la cobertura.</EmptyState>
         </div>
       )}
 
-      {estudio && (
+      {estudio && !cargaFallida && (
         <form
           className="mt-4 space-y-4"
           onSubmit={(event) => {
@@ -124,8 +129,13 @@ export default function CoberturaPantalla() {
             <div className="rounded-control bg-brand-tint p-4">
               <p className="text-sm text-muted">Presupuesto</p>
               <p className="text-3xl font-semibold text-brand-strong">
-                <strong>USD {estudio.importe_usd}</strong>
+                <strong>{formatearUsd(estudio.importe_usd ?? 0)}</strong>
               </p>
+              {estudio.importe_ars != null && (
+                <p className="text-sm text-muted">
+                  Equivalente en pesos: {formatearArs(estudio.importe_ars)}
+                </p>
+              )}
               <p className="text-sm text-muted">{estudio.cantidad_genes} genes</p>
             </div>
 

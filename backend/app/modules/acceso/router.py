@@ -45,8 +45,8 @@ def get_catalogs():
 def register(data: RegisterData):
     data = data.model_dump()
     raise_if_invalid(validate_user_data(data, SELF_SIGNUP_ROLES, with_password=True))
-    token, user = service.register_user(data)
-    return _session_response(token, user)
+    service.register_user(data)
+    return {"state": "pending_approval"}
 
 
 @router.post("/login")
@@ -88,6 +88,17 @@ def create_user(data: CreateUserData, admin_user: dict = Depends(ADMIN_ONLY)):
     data = data.model_dump()
     raise_if_invalid(validate_user_data(data, ADMIN_CREATABLE_ROLES, with_password=False))
     return service.create_user_as_admin(data, admin_user)
+
+
+@router.post("/users/{user_id}/approve")
+def approve_user(user_id: UUID, admin_user: dict = Depends(ADMIN_ONLY)):
+    return service.approve_user(str(user_id))
+
+
+@router.post("/users/{user_id}/reject")
+def reject_user(user_id: UUID, admin_user: dict = Depends(ADMIN_ONLY)):
+    service.reject_user(str(user_id))
+    return {"state": "rejected"}
 
 
 @router.post("/users/{user_id}/unblock")

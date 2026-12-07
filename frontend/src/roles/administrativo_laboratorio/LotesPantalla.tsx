@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api } from '../../lib/api'
+import { api, API_URL } from '../../lib/api'
 import { Alert } from '../../components/Alert'
 import { Badge, type BadgeTone } from '../../components/Badge'
 import { Card } from '../../components/Card'
@@ -21,8 +21,6 @@ type Batch = {
   authorization_error: string | null
   can_schedule_pickup: boolean
 }
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 function formatDateTime(value: string): string {
   return new Date(value).toLocaleString('es-AR', {

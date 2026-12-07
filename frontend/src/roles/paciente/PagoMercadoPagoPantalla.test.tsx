@@ -15,6 +15,8 @@ const CONDICIONES_SIN_CUPON = {
   estudio_id: 1,
   importe_original_usd: 590,
   importe_usd: 590,
+  importe_original_ars: 590000,
+  importe_ars: 590000,
   cupon: null,
   moneda: 'ARS',
   importe: 590000,
@@ -36,6 +38,7 @@ describe('Pagar con Mercado Pago: antes de pagar', () => {
     expect(await screen.findByText('USD 590', { selector: 'strong' })).toBeInTheDocument()
     expect(screen.getByText(/Mercado Pago te cobra/)).toHaveTextContent('$ 590.000,00')
     expect(screen.getByText(/hasta 6 cuotas con tarjeta de crédito/)).toBeInTheDocument()
+    expect(screen.getByText(/Mercado Pago puede sumar un costo de financiación/)).toBeVisible()
     expect(screen.getByText(/Elegís la cantidad al pagar en Mercado Pago/)).toBeInTheDocument()
     expect(screen.getByText(/tarjeta de crédito o de débito, o dinero en tu cuenta/)).toBeVisible()
     expect(screen.getByRole('button', { name: 'Pagar con Mercado Pago' })).toBeEnabled()
@@ -52,6 +55,7 @@ describe('Pagar con Mercado Pago: antes de pagar', () => {
           ...CONDICIONES_SIN_CUPON,
           cupon: 'CUP-0001',
           importe_usd: 472,
+          importe_ars: 472000,
           importe: 472000,
         },
       },
@@ -60,7 +64,8 @@ describe('Pagar con Mercado Pago: antes de pagar', () => {
 
     expect(await screen.findByText('USD 472', { selector: 'strong' })).toBeInTheDocument()
     expect(screen.getByText('USD 590', { selector: 's' })).toBeInTheDocument()
-    expect(screen.getByText('Cupón CUP-0001 aplicado.')).toBeInTheDocument()
+    expect(screen.getByText(/Cupón CUP-0001/)).toBeInTheDocument()
+    expect(screen.getByText(/\$\s590\.000,00/, { selector: 's' })).toBeInTheDocument()
     expect(screen.getByText(/Mercado Pago te cobra/)).toHaveTextContent('$ 472.000,00')
   })
 
@@ -150,8 +155,68 @@ describe('Pagar con Mercado Pago: antes de pagar', () => {
   })
 })
 
+/** A stand-in for the tab opened by `window.open`. */
+function fakeTab() {
+  return { location: { href: 'about:blank' }, close: vi.fn(), opener: 'platform' }
+}
+
 describe('Pagar con Mercado Pago: ir a pagar', () => {
-  it('crea el cobro y lleva al paciente al checkout de Mercado Pago', async () => {
+  it('abre el checkout en una pestaña nueva, abierta en el clic, sin salir de la plataforma', async () => {
+    const tab = fakeTab()
+    const openBlank = vi.spyOn(navigation, 'openBlank').mockReturnValue(tab as unknown as Window)
+    const go = vi.spyOn(navigation, 'go').mockImplementation(() => {})
+    mockApi({
+      [ESTUDIOS]: { body: [CREADO] },
+      [CONDICIONES]: { body: CONDICIONES_SIN_CUPON },
+      [CREAR]: { status: 201, body: CHECKOUT },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Pagar con Mercado Pago' }))
+
+    await vi.waitFor(() => expect(tab.location.href).toBe(INIT_POINT))
+    expect(openBlank).toHaveBeenCalledTimes(1)
+    expect(go).not.toHaveBeenCalled()
+    expect(await screen.findByText(/Abrimos Mercado Pago en otra pestaña/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Pagar con Mercado Pago' })).toBeEnabled()
+  })
+
+  it('abre la pestaña antes de que responda el servidor', async () => {
+    const tab = fakeTab()
+    const openBlank = vi.spyOn(navigation, 'openBlank').mockReturnValue(tab as unknown as Window)
+    let terminar: (respuesta: Response) => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const { pathname } = new URL(String(input), 'http://localhost')
+        if (init?.method === 'POST' && pathname.endsWith('/pago-mercadopago')) {
+          return new Promise<Response>((resolver) => {
+            terminar = resolver
+          })
+        }
+        const cuerpo = pathname.endsWith('/pago-mercadopago') ? CONDICIONES_SIN_CUPON : [CREADO]
+        return Promise.resolve(new Response(JSON.stringify(cuerpo)))
+      }),
+    )
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Pagar con Mercado Pago' }))
+
+    expect(openBlank).toHaveBeenCalledTimes(1)
+    expect(tab.location.href).toBe('about:blank')
+    const boton = screen.getByRole('button', { name: 'Pagar con Mercado Pago' })
+    expect(boton).toBeDisabled()
+    expect(boton).toHaveAttribute('aria-busy', 'true')
+
+    terminar(new Response(JSON.stringify(CHECKOUT), { status: 201 }))
+    await vi.waitFor(() => expect(tab.location.href).toBe(INIT_POINT))
+    vi.unstubAllGlobals()
+  })
+
+  it('si el navegador bloquea la pestaña, sigue en la misma', async () => {
+    vi.spyOn(navigation, 'openBlank').mockReturnValue(null)
     const go = vi.spyOn(navigation, 'go').mockImplementation(() => {})
     mockApi({
       [ESTUDIOS]: { body: [CREADO] },
@@ -169,41 +234,9 @@ describe('Pagar con Mercado Pago: ir a pagar', () => {
     expect(screen.getByRole('button', { name: 'Pagar con Mercado Pago' })).toBeDisabled()
   })
 
-  it('deshabilita el botón mientras se crea el cobro y no lo crea dos veces', async () => {
-    const go = vi.spyOn(navigation, 'go').mockImplementation(() => {})
-    let terminar: (respuesta: Response) => void = () => {}
-    let creaciones = 0
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-        const { pathname } = new URL(String(input), 'http://localhost')
-        if (init?.method === 'POST' && pathname.endsWith('/pago-mercadopago')) {
-          creaciones += 1
-          return new Promise<Response>((resolver) => {
-            terminar = resolver
-          })
-        }
-        const cuerpo = pathname.endsWith('/pago-mercadopago') ? CONDICIONES_SIN_CUPON : [CREADO]
-        return Promise.resolve(new Response(JSON.stringify(cuerpo)))
-      }),
-    )
-    renderApp(PATH)
-    const user = userEvent.setup()
-
-    await user.click(await screen.findByRole('button', { name: 'Pagar con Mercado Pago' }))
-
-    const boton = screen.getByRole('button', { name: 'Pagar con Mercado Pago' })
-    expect(boton).toBeDisabled()
-    expect(boton).toHaveAttribute('aria-busy', 'true')
-    await user.click(boton)
-    expect(creaciones).toBe(1)
-
-    terminar(new Response(JSON.stringify(CHECKOUT), { status: 201 }))
-    await vi.waitFor(() => expect(go).toHaveBeenCalledWith(INIT_POINT))
-    vi.unstubAllGlobals()
-  })
-
-  it('muestra el error cuando Mercado Pago no responde y deja volver a intentar', async () => {
+  it('muestra el error, cierra la pestaña en blanco y deja volver a intentar', async () => {
+    const tab = fakeTab()
+    vi.spyOn(navigation, 'openBlank').mockReturnValue(tab as unknown as Window)
     const go = vi.spyOn(navigation, 'go').mockImplementation(() => {})
     mockApi({
       [ESTUDIOS]: { body: [CREADO] },
@@ -218,11 +251,16 @@ describe('Pagar con Mercado Pago: ir a pagar', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Pagar con Mercado Pago' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      "El módulo externo 'mercadopago' no está disponible.",
+    const error = await screen.findByRole('alert')
+    expect(error).toHaveTextContent(
+      'Mercado Pago no está disponible en este momento. Probá de nuevo en unos minutos; no se cambió nada.',
     )
+    expect(error).not.toHaveTextContent("'mercadopago'")
+    expect(tab.close).toHaveBeenCalledTimes(1)
+    expect(tab.location.href).toBe('about:blank')
     expect(go).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Pagar con Mercado Pago' })).toBeEnabled()
+    expect(screen.queryByText(/Abrimos Mercado Pago en otra pestaña/)).not.toBeInTheDocument()
   })
 
   it('tiene su entrada en el menú del paciente', async () => {
@@ -338,9 +376,39 @@ describe('Pagar con Mercado Pago: "Ya pagué, consultar mi pago"', () => {
     await user.click(await consultar())
 
     expect(await screen.findByText(/La tarjeta no tiene fondos suficientes/)).toBeVisible()
+    // One primary action: the retry, not a second "Pagar con Mercado Pago" under it.
+    expect(screen.queryByRole('button', { name: 'Pagar con Mercado Pago' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Reintentar el pago' }))
     expect(screen.queryByText(/La tarjeta no tiene fondos suficientes/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Pagar con Mercado Pago' })).toBeEnabled()
+  })
+
+  it('rechazado: "Reintentar el pago" abre el checkout directamente', async () => {
+    const tab = fakeTab()
+    const openBlank = vi.spyOn(navigation, 'openBlank').mockReturnValue(tab as unknown as Window)
+    const mock = abrir({
+      ...BASE,
+      resultado: 'rechazado',
+      estado_mp: 'rejected',
+      detalle_mp: 'cc_rejected_insufficient_amount',
+      mp_payment_id: '1001',
+    })
+    const crear = vi.fn()
+    const original = mock.getMockImplementation()!
+    mock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST' && String(input).endsWith('/pago-mercadopago')) {
+        crear()
+        return new Response(JSON.stringify(CHECKOUT), { status: 201 })
+      }
+      return original(input, init)
+    })
+    const user = userEvent.setup()
+
+    await user.click(await consultar())
+    await user.click(await screen.findByRole('button', { name: 'Reintentar el pago' }))
+
+    await vi.waitFor(() => expect(tab.location.href).toBe(INIT_POINT))
+    expect(openBlank).toHaveBeenCalledTimes(1)
+    expect(crear).toHaveBeenCalledTimes(1)
   })
 
   it('sin pago todavía: dice que no lo encontró y no es un error', async () => {
@@ -412,5 +480,124 @@ describe('Pagar con Mercado Pago: "Ya pagué, consultar mi pago"', () => {
     terminar(new Response(JSON.stringify({ ...BASE, resultado: 'sin_pago' })))
     expect(await screen.findByText(/Todavía no encontramos tu pago/)).toBeVisible()
     expect(screen.getByRole('button', { name: 'Ya pagué, consultar mi pago' })).toBeEnabled()
+  })
+})
+
+describe('Pagar con Mercado Pago: consulta automática', () => {
+  const CONSULTAR = 'POST /presupuesto_pago/mis-estudios/1/pago-mercadopago/consultar'
+  const BASE = {
+    estudio_id: 1,
+    estado_estudio: 'Creado',
+    estado_mp: null,
+    detalle_mp: null,
+    importe_original_usd: null,
+    importe_usd: null,
+    cupon: null,
+    metodo: null,
+    cuotas: null,
+    valor_cuota: null,
+    moneda: null,
+    mp_payment_id: null,
+    pagado_en: null,
+    paciente_avisado: false,
+  }
+  const APROBADO = {
+    ...BASE,
+    resultado: 'aprobado',
+    estado_estudio: 'Pagado',
+    estado_mp: 'approved',
+    importe_original_usd: 590,
+    importe_usd: 590,
+    metodo: 'mercadopago_credit_card',
+    cuotas: 3,
+    valor_cuota: 196666.67,
+    moneda: 'ARS',
+    mp_payment_id: '1001',
+    paciente_avisado: true,
+  }
+
+  async function pagarEnOtraPestana(consultas: () => Record<string, unknown>) {
+    const tab = fakeTab()
+    vi.spyOn(navigation, 'openBlank').mockReturnValue(tab as unknown as Window)
+    const mock = mockApi({
+      [ESTUDIOS]: { body: [CREADO] },
+      [CONDICIONES]: { body: CONDICIONES_SIN_CUPON },
+      [CREAR]: { status: 201, body: CHECKOUT },
+      [CONSULTAR]: () => ({ body: consultas() }),
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Pagar con Mercado Pago' }))
+    await screen.findByText(/Abrimos Mercado Pago en otra pestaña/)
+    const llamadas = () =>
+      mock.mock.calls.filter(([url]) => String(url).endsWith('/consultar')).length
+    return { user, llamadas }
+  }
+
+  const volverAlTab = () => window.dispatchEvent(new Event('focus'))
+
+  it('no consulta nada hasta que se abre el checkout', async () => {
+    const mock = mockApi({
+      [ESTUDIOS]: { body: [CREADO] },
+      [CONDICIONES]: { body: CONDICIONES_SIN_CUPON },
+    })
+    renderApp(PATH)
+    await screen.findByRole('button', { name: 'Pagar con Mercado Pago' })
+
+    volverAlTab()
+    await new Promise((r) => setTimeout(r, 600))
+
+    expect(mock.mock.calls.filter(([url]) => String(url).endsWith('/consultar'))).toHaveLength(0)
+  })
+
+  it('al volver a esta pestaña consulta el pago y muestra la aprobación una sola vez', async () => {
+    const { user, llamadas } = await pagarEnOtraPestana(() => APROBADO)
+
+    volverAlTab()
+    volverAlTab()
+    expect(await screen.findByText(/Pago aprobado\. Tu estudio 1 está Pagado/)).toBeVisible()
+    // The two events of the burst made a single lookup.
+    expect(llamadas()).toBe(1)
+
+    // The manual button gives the same result without a second toast.
+    await user.click(screen.getByRole('button', { name: 'Ya pagué, consultar mi pago' }))
+    await vi.waitFor(() => expect(llamadas()).toBe(2))
+    expect(screen.getAllByText('Pago aprobado. Registramos tu pago.')).toHaveLength(1)
+  })
+
+  it('sigue consultando mientras el pago está pendiente y para al aprobarse', async () => {
+    let respuesta: Record<string, unknown> = { ...BASE, resultado: 'pendiente' }
+    const { llamadas } = await pagarEnOtraPestana(() => respuesta)
+
+    volverAlTab()
+    expect(await screen.findByText(/Tu pago está pendiente de acreditación/)).toBeVisible()
+    expect(llamadas()).toBe(1)
+
+    respuesta = APROBADO
+    await new Promise((r) => setTimeout(r, 450))
+    volverAlTab()
+    expect(await screen.findByText(/Pago aprobado\. Tu estudio 1 está Pagado/)).toBeVisible()
+    const total = llamadas()
+
+    volverAlTab()
+    await new Promise((r) => setTimeout(r, 600))
+    expect(llamadas()).toBe(total)
+  })
+
+  it('al rechazarse deja de consultar', async () => {
+    const { llamadas } = await pagarEnOtraPestana(() => ({
+      ...BASE,
+      resultado: 'rechazado',
+      estado_mp: 'rejected',
+      detalle_mp: 'cc_rejected_insufficient_amount',
+    }))
+
+    volverAlTab()
+    expect(await screen.findByText(/La tarjeta no tiene fondos suficientes/)).toBeVisible()
+    const total = llamadas()
+
+    volverAlTab()
+    await new Promise((r) => setTimeout(r, 600))
+    expect(llamadas()).toBe(total)
   })
 })

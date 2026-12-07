@@ -4,7 +4,7 @@ Plataforma web para un laboratorio de genética que realiza **estudios de exoma 
 
 Proyecto grupal de la materia Taller de Tecnologías de Producción de Software, Opción E (UNLP). El coloquio es el **7 de diciembre de 2026**.
 
-> **Estado:** esqueleto. Hay estructura, configuración, contratos y pantallas vacías, y todavía no hay lógica de negocio. El trabajo pendiente está en los [issues](../../issues) y se organiza por [milestones semanales](../../milestones).
+> **Estado:** el flujo de presupuesto, cobertura, pago, cupones, turnos, muestras y remuestreo tiene lógica y tests (ver `docs/Casos_de_prueba_B.md`). Lo que no está implementado de esa parte (cuotas con estado por cuota, factura con ARCA, historia clínica con permisos, auditoría) figura en `docs/Recorrido_demo.md` (sección 7). El resto de los módulos y las tareas pendientes están en los [issues](../../issues).
 
 ## Qué hace el sistema
 
@@ -20,7 +20,7 @@ stateDiagram-v2
     Pagado --> TurnoSacado
     Autorizado --> TurnoSacado
     TurnoSacado --> Pagado: cancelación
-    TurnoSacado --> ListoParaRetirar: muestra de 2 ml o más
+    TurnoSacado --> ListoParaRetirar: muestra notificada (cualquier volumen)
     TurnoSacado --> TurnoSacado: remuestreo
     ListoParaRetirar --> EnCaminoAlLaboratorioCentral: retira el transportista
     EnCaminoAlLaboratorioCentral --> EnLaboratorioCentral
@@ -42,14 +42,14 @@ Pompe urgente (paciente menor de 4 meses) no es un estado: es una marca de prior
 |---|---|
 | Frontend | React, Vite, TypeScript, Tailwind, react-router, TanStack Query |
 | Backend | FastAPI (Python 3.12) con Supabase (PostgreSQL y Auth) |
-| Chatbot | FastAPI separado, con modelos de IA gratuitos (Gemini, Groq, NVIDIA) y respaldo por reglas |
-| Local | docker-compose con los tres servicios; la base es la de Supabase |
+| Chatbot | Edge Function de Supabase (`supabase/functions/chat`), con modelos de IA gratuitos y respaldo por reglas. El FastAPI de `chatbot/` (versión 1.0) sigue en el repositorio, en `docker-compose.yml` y en CI |
+| Local | docker-compose con backend, frontend y el FastAPI del chatbot heredado; la base es la de Supabase |
 | Calidad | ruff y pytest (backend y chatbot), eslint, prettier y vitest (frontend) |
-| CI | GitHub Actions: lint y tests en cada PR |
+| CI | GitHub Actions: lint y tests de backend, chatbot (FastAPI) y frontend en cada PR; el frontend además compila |
 
 ## Empezar
 
-**Requisitos:** Docker con Docker Compose, Git y, si querés usar los atajos, `make`. Para correr cosas fuera de Docker: Python 3.12 y Node 24.
+**Requisitos:** Docker con Docker Compose, Git y, si querés usar los atajos, `make`. Para correr cosas fuera de Docker: Python 3.12 y Node 22.
 
 ```bash
 git clone https://github.com/SantiagoC1/GenLab_UNLP.git
@@ -75,18 +75,15 @@ Comandos útiles:
 
 **En Windows** `make` no viene instalado. Instalalo con `winget install GnuWin32.Make`, usá WSL, o corré directamente los comandos de `docker compose` que figuran dentro del `Makefile`.
 
+`make up` levanta el frontend en modo desarrollo: sirve para trabajar, pero muestra bajo cada título la referencia interna del escenario. **Para la demostración del coloquio se usa `npm run demo`** (versión de producción, puerto 5173), como explica la sección «Cómo correr la demo» de [`docs/Recorrido_demo.md`](docs/Recorrido_demo.md).
+
 Antes de la primera ejecución, completá en `.env` lo que necesites. Las claves (por ejemplo las de los modelos de IA del chatbot) nunca se suben al repositorio.
 
-### Modo desarrollo sin login (`DEV_AUTH`)
+### Ingresar con cada rol
 
-Con `DEV_AUTH=true` el backend acepta el encabezado `X-Dev-Role` en lugar del login y carga datos de demostración. El frontend, en `npm run dev`, lo acompaña con el selector «DEV · rol» y manda esos encabezados. `VITE_DEV_AUTH` controla el lado del frontend y **tiene que coincidir con `DEV_AUTH` del backend**:
+La aplicación no tiene ningún selector de rol: cada persona ve solo el menú del rol con el que ingresa. Para recorrerla con otro rol hay que cerrar la sesión e ingresar con la cuenta de ese rol (las cuentas de la demostración las crea `make seed`; ver `docs/Recorrido_demo.md`).
 
-| `DEV_AUTH` (backend) | `VITE_DEV_AUTH` (frontend) | Resultado |
-|---|---|---|
-| `true` | sin definir o `true` | Selector de rol, sin login |
-| `false` | `false` | Login real: sin sesión se redirige a `/ingresar` |
-
-Si el backend tiene `DEV_AUTH=false` y el frontend no, las pantallas protegidas se abren sin sesión y la API responde 401. Un build de producción nunca muestra el selector ni manda `X-Dev-*`.
+El backend conserva `DEV_AUTH` (apagado por defecto): con `DEV_AUTH=true` acepta el encabezado `X-Dev-Role` en lugar del login, para probar la API con una herramienta como curl. **El frontend no lo usa ni manda ese encabezado.** Nunca activarlo fuera de la máquina de quien desarrolla.
 
 ## Estructura del repositorio
 
@@ -119,23 +116,15 @@ tools/                   issues.json y crear_issues.py
 
 ## Integraciones externas
 
-Hay módulos que construyen otros grupos: Familiograma, SNOMED, Cupones, CDSS, Apigen, Obras sociales, Avisos, Optimización de recorrido y FedEx. A eso se suma la API del Ministerio de Salud. Cada uno tiene una interfaz y un simulador en `backend/app/integrations/`, así que se puede desarrollar sin depender de nadie.
+Hay módulos que construyen otros grupos: Familiograma, SNOMED, Cupones, CDSS, Apigen, Obras sociales, Avisos, Optimización de recorrido y FedEx. A eso se suman la API del Ministerio de Salud y Mercado Pago. Cada uno tiene una interfaz y un simulador en `backend/app/integrations/`, así que se puede desarrollar sin depender de nadie.
 
-La variable `INTEGRACION_<NOMBRE>` elige `simulador` (por defecto) o `real`. Los contratos reales todavía no están cerrados: los métodos salen de la tabla de contratos mínimos de la especificación (módulo M10) y el cliente `real` tiene un TODO hasta acordar el formato con cada grupo.
+La variable `INTEGRACION_<NOMBRE>` elige `simulador` (por defecto) o `real`. Tienen cliente real Familiograma, SNOMED, Cupones, CDSS, Obras sociales y Mercado Pago (ambiente de prueba); Apigen lo tiene de forma parcial (los métodos de variantes y diagnóstico lanzan `NotImplementedError`). Avisos, Optimización de recorrido, FedEx y Ministerio de Salud solo tienen simulador: con `real` lanzan `NotImplementedError`. El chatbot se elige con `CHATBOT_INTEGRATION`. Las variables de cada módulo están en `.env.example`.
 
 ## Chatbot
 
-Servicio independiente, pensado para que otros grupos lo consuman.
+Servicio independiente, pensado para que otros grupos lo consuman. **El vigente es la Edge Function de Supabase** en `supabase/functions/chat` (versión 2.0 del contrato). Se consulta por HTTPS con `apikey` y `x-chatbot-token`; el contrato y los ejemplos están en [`docs/Contrato_API_Chatbot.md`](docs/Contrato_API_Chatbot.md), [`docs/Guia_consumo_chatbot.md`](docs/Guia_consumo_chatbot.md) y [`docs/chatbot.http`](docs/chatbot.http). Nuestro backend reenvía las consultas del paciente con `CHATBOT_INTEGRATION=real`; con `simulador` (por defecto) responde con datos de ejemplo.
 
-```bash
-curl -X POST http://localhost:8001/chat \
-  -H "Content-Type: application/json" \
-  -d '{"mensaje": "¿Qué es un exoma clínico?", "conversacion_id": null}'
-```
-
-Devuelve `{ "respuesta": "...", "conversacion_id": "...", "tipo": "..." }`. Prueba Gemini, Groq y NVIDIA (planes gratuitos) y, si ninguno responde, contesta con reglas y con su base de conocimiento. Con `CHATBOT_AVAILABLE=false`, tanto `/health` como `/chat` responden 503 con un mensaje claro.
-
-Más detalle: [`chatbot/README.md`](chatbot/README.md), [contrato de la API](docs/Contrato_API_Chatbot.md) y [guía para consumirlo](docs/Guia_consumo_chatbot.md).
+El FastAPI de `chatbot/` (versión 1.0, puerto 8001, `X-API-Key`) **sigue en el repositorio**, en `docker-compose.yml` y en CI, pero ya no es el contrato vigente. Su documentación está en [`chatbot/README.md`](chatbot/README.md).
 
 ## Cómo trabajamos
 
@@ -152,7 +141,7 @@ Los detalles están en [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - [Reparto de tareas](docs/Reparto_de_tareas_GenLab.md): quién hace qué y en qué orden.
 - [Escenarios de Leite](docs/Escenarios_laboratorio_genetica_v3.md): los 41 escenarios del dominio.
 
-## Decisiones tomadas para el esqueleto
+## Decisiones tomadas para el esqueleto (histórico)
 
 <details>
 <summary>Ver las decisiones</summary>
@@ -162,7 +151,7 @@ Donde la consigna era ambigua, se eligió la opción más simple:
 - **Pantallas del frontend.** La especificación no incluye una lista de pantallas. Se derivaron de los módulos M1 a M11 y de los 41 escenarios, y cada pantalla indica su escenario y sus requerimientos. Si cambia el reparto, se edita `frontend/src/roles/pantallas.ts` y el archivo de la pantalla.
 - **Pantallas públicas.** Registrarse e Ingresar no pertenecen a un rol y viven en `src/roles/publico/`.
 - **Avisos.** Es una sola pantalla (`/avisos`) y aparece en el menú de todos los roles.
-- **Rol de desarrollo.** Hasta que exista el ingreso real (tarea 1.4), el rol sale de un selector visible solo en modo dev y se guarda en `localStorage`.
+- **Rol.** El rol sale de la sesión que abre el ingreso (se guarda en `sessionStorage`, solo en la pestaña). No hay selector de rol.
 - **Tests de humo.** Cada paquete de `modules/` expone `GET /<modulo>/ping` solo para probar que el router está registrado. Se borra cuando el paquete tenga endpoints reales.
 - **Estados.** `EstadoEstudio` usa valores sin espacios (`TurnoSacado`, `EnViajeACorea`). Pompe urgente es un booleano aparte.
 - **Chatbot.** `CHATBOT_AVAILABLE=false` lo apaga. Si fallan los modelos de lenguaje, el chatbot sigue respondiendo con reglas y `/health` no lo refleja.

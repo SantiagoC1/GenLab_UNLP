@@ -6,7 +6,13 @@ import httpx
 
 from app.core.config import get_settings
 
-TIMEOUT_SECONDS = 15
+# The service on Render sleeps and takes about 28 seconds to wake up on the first call.
+TIMEOUT_SECONDS = 45
+# One more try when the module did not answer in time, could not be reached, or answered with a
+# gateway error while the service wakes up. Any other HTTP error is not retried: a 4xx is our
+# mistake and a 500 is a real failure of the module.
+RETRIES = 1
+GATEWAY_ERRORS = frozenset({502, 503, 504})
 _STRATEGIES = {
     "sintomas_coincidentes": "MAYOR_CANTIDAD_SINTOMAS",
     "sintomas_cardinales_coincidentes": "MAYOR_CANTIDAD_CARDINALES",
@@ -45,6 +51,21 @@ class CdssReal(CdssIntegracion):
         La estrategia es una sola por grupo, así que se fija antes de
         cada consulta.
         """
+        for attempt in range(RETRIES + 1):
+            try:
+                return self._consultar(sintomas, estrategia)
+            except (httpx.TimeoutException, httpx.ConnectError):
+                if attempt == RETRIES:
+                    raise
+            except httpx.HTTPStatusError as error:
+                status = error.response.status_code if error.response is not None else None
+                if status not in GATEWAY_ERRORS or attempt == RETRIES:
+                    raise
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    @staticmethod
+    def _consultar(sintomas: list[str], estrategia: str) -> list[str]:
+        """The strategy is set before every diagnosis, and a retry sets it again."""
         settings = get_settings()
         base = settings.cdss_url.rstrip("/")
         headers = {"X-API-Key": settings.cdss_apikey}
