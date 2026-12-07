@@ -15,7 +15,9 @@ from app.integrations.chatbot import (
 from app.main import app
 
 
-def test_simulator_is_the_default_mode():
+def test_simulator_is_the_default_mode(monkeypatch):
+    # The mode comes from the settings, so fix it here: a local .env cannot change the result.
+    monkeypatch.setattr(get_settings(), "chatbot_integration", "simulador")
     assert isinstance(get_chatbot(), ChatbotSimulator)
 
 
