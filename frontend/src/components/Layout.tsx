@@ -7,6 +7,7 @@ import { useRol } from '../roles/rol-context'
 import { ETIQUETA_ROL } from '../roles/roles'
 import { BrandLogo } from './BrandLogo'
 import { ChatbotPopup } from './ChatbotPopup'
+import { Footer } from './Footer'
 import { ThemeToggle } from './ThemeToggle'
 
 type NoticeSummary = {
@@ -111,10 +112,13 @@ export function Layout() {
   return (
     <div className="min-h-dvh lg:flex">
       <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-hair bg-panel px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden">
-        <span className="flex items-center gap-2 text-lg font-semibold text-ink">
+        <div className="flex items-center gap-2">
           <BrandLogo variant="icon" alt="" width="28" height="28" />
-          GenLab
-        </span>
+          <div>
+            <p className="text-lg leading-tight font-semibold text-ink">GenLab</p>
+            <p className="text-xs text-muted">{ETIQUETA_ROL[rol]}</p>
+          </div>
+        </div>
         <button
           ref={menuButton}
           type="button"
@@ -192,6 +196,7 @@ export function Layout() {
 
       <main key={location.pathname} className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
         <Outlet />
+        <Footer />
         {/* Room so the floating chatbot button never covers the last action of a screen */}
         {rol === 'paciente' && <div aria-hidden="true" className="h-20" />}
       </main>

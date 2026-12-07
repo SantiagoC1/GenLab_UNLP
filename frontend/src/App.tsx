@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { BrandLogo } from './components/BrandLogo'
+import { Footer } from './components/Footer'
 import { Layout } from './components/Layout'
 import { ThemeToggle } from './components/ThemeToggle'
 import { PANTALLAS, initialScreen } from './roles/pantallas'
@@ -42,6 +43,7 @@ export default function App() {
                 </div>
               </div>
               <Pantalla />
+              <Footer />
             </main>
           }
         />
