@@ -20,6 +20,7 @@ const ADMIN = {
   province: null,
   license_number: null,
   blocked: false,
+  approved: true,
 }
 
 afterEach(() => {
@@ -177,5 +178,66 @@ describe('Dar de alta a un usuario', () => {
     ).toBeInTheDocument()
     await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Desbloquear' })).toBeNull())
     expect(sentTo(mock, UNBLOCK)).toHaveLength(1)
+  })
+
+  it('lets the admin approve a pending account', async () => {
+    const MARTA = {
+      ...ADMIN,
+      id: '3',
+      first_name: 'Marta',
+      last_name: 'Ruiz',
+      email: 'marta@example.com',
+      role: 'gerente_medico',
+    }
+    let approved = false
+    const APPROVE = 'POST /acceso/users/3/approve'
+    const mock = mockApi({
+      'GET /acceso/users': () => ({ body: [ADMIN, { ...MARTA, approved }] }),
+      'GET /acceso/catalogs': CATALOGS,
+      [APPROVE]: () => {
+        approved = true
+        return { body: MARTA }
+      },
+    })
+    renderApp(PATH)
+
+    const row = (await screen.findByText('Ruiz, Marta')).closest('[role="row"]') as HTMLElement
+    expect(within(row).getByText('Pendiente de aprobación')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Aprobar' })).toHaveLength(1)
+
+    await userEvent.click(within(row).getByRole('button', { name: 'Aprobar' }))
+
+    expect(await screen.findByText(/Aprobamos la cuenta de marta@example.com/)).toBeInTheDocument()
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Aprobar' })).toBeNull())
+    expect(sentTo(mock, APPROVE)).toHaveLength(1)
+  })
+
+  it('lets the admin reject a pending account', async () => {
+    const MARTA = {
+      ...ADMIN,
+      id: '3',
+      first_name: 'Marta',
+      last_name: 'Ruiz',
+      email: 'marta@example.com',
+      role: 'gerente_medico',
+      approved: false,
+    }
+    let rejected = false
+    const REJECT = 'POST /acceso/users/3/reject'
+    const mock = mockApi({
+      'GET /acceso/users': () => ({ body: rejected ? [ADMIN] : [ADMIN, MARTA] }),
+      'GET /acceso/catalogs': CATALOGS,
+      [REJECT]: () => {
+        rejected = true
+        return { body: { state: 'rejected' } }
+      },
+    })
+    renderApp(PATH)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Rechazar' }))
+
+    expect(await screen.findByText('Rechazamos la cuenta y la borramos.')).toBeInTheDocument()
+    await vi.waitFor(() => expect(screen.queryByText('Ruiz, Marta')).toBeNull())
+    expect(sentTo(mock, REJECT)).toHaveLength(1)
   })
 })

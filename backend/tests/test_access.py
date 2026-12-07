@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.enums import Rol
 from app.core.errors import (
     AccountBlocked,
+    AccountPendingApproval,
     BusinessRuleError,
     InvalidIntegration,
     TooManyRequests,
@@ -49,6 +50,9 @@ class FakeUserModel:
         self.user.update(fields)
         return self.user
 
+    def delete(self, user_id: str):
+        self.user["deleted"] = True
+
 
 class FailingAuthClient:
     """Cliente de Auth cuya contraseña o código siempre son incorrectos."""
@@ -69,6 +73,7 @@ def fake_user(monkeypatch) -> dict:
         "id": "u1",
         "email": "medico@ejemplo.com",
         "blocked": False,
+        "approved": True,
         "failed_attempts": 0,
     }
     use_fake(monkeypatch, FakeUserModel(user), "find_by_email", "find_by_id", "update")
@@ -235,9 +240,10 @@ def blocked_user(monkeypatch) -> dict:
         "province": None,
         "license_number": "123",
         "blocked": True,
+        "approved": True,
         "failed_attempts": 5,
     }
-    use_fake(monkeypatch, FakeUserModel(user), "find_by_email", "find_by_id", "update")
+    use_fake(monkeypatch, FakeUserModel(user), "find_by_email", "find_by_id", "update", "delete")
     return user
 
 
@@ -658,11 +664,98 @@ def test_verification_token_is_tied_to_the_device_and_the_user(accepting_user, d
     assert not devices.devices
 
 
-def test_register_opens_a_session_with_our_own_token(monkeypatch):
-    created = {"id": "n1", "email": "nuevo@ejemplo.com"}
-    monkeypatch.setattr(service, "create_account", lambda *args, **kwargs: created)
+def test_register_leaves_the_account_pending_without_a_session(monkeypatch):
+    users = RecordingUserModel()
+    monkeypatch.setattr(service, "supabase_admin", FakeAdminAuth())
+    use_fake(monkeypatch, users, "create", "delete")
 
-    token, user = service.register_user({"password": "una-clave-larga"})
+    user = service.register_user(
+        {**PERSON, "role": "gerente_medico", "password": "una-clave-larga"}
+    )
 
-    assert decode_token(token, SESSION)["sub"] == "n1"
-    assert user is created
+    assert user["approved"] is False
+    assert users.rows[0]["approved"] is False
+
+
+def test_the_medical_manager_can_sign_up_but_the_carrier_cannot():
+    assert "gerente_medico" in SELF_SIGNUP_ROLES
+    assert "transportista" not in SELF_SIGNUP_ROLES
+
+
+def test_admin_signup_is_approved_from_the_start(monkeypatch):
+    users = RecordingUserModel()
+    monkeypatch.setattr(service, "supabase_admin", FakeAdminAuth())
+    use_fake(monkeypatch, users, "create", "delete")
+
+    service.create_account({**PERSON, "role": "paciente"}, "temporal-1", True)
+
+    assert users.rows[0]["approved"] is True
+
+
+def test_pending_account_cannot_log_in(fake_user):
+    fake_user["approved"] = False
+    with pytest.raises(AccountPendingApproval):
+        service.login_user(fake_user["email"], "cualquiera")
+
+
+def test_pending_account_cannot_verify_a_code(fake_user):
+    fake_user["approved"] = False
+    challenge = create_token("u1", CHALLENGE, 10, dev=None)
+    with pytest.raises(AccountPendingApproval):
+        service.verify_login_code(fake_user["email"], "123456", challenge)
+
+
+def test_approving_lets_the_account_in(blocked_user):
+    blocked_user["approved"] = False
+    result = service.approve_user("u1")
+    assert result["approved"] is True
+    assert blocked_user["approved"] is True
+
+
+def test_approving_an_approved_or_unknown_user_is_rejected(blocked_user):
+    with pytest.raises(BusinessRuleError) as already:
+        service.approve_user("u1")
+    assert already.value.status_code == 409
+    with pytest.raises(BusinessRuleError) as unknown:
+        service.approve_user("no-existe")
+    assert unknown.value.status_code == 404
+
+
+def test_rejecting_deletes_the_pending_account_and_frees_the_mail(blocked_user, monkeypatch):
+    blocked_user["approved"] = False
+    admin = FakeAdminAuth()
+    monkeypatch.setattr(service, "supabase_admin", admin)
+
+    service.reject_user("u1")
+
+    assert blocked_user["deleted"] is True
+    assert admin.deleted == ["u1"]
+
+
+def test_an_approved_account_cannot_be_rejected(blocked_user):
+    with pytest.raises(BusinessRuleError) as error:
+        service.reject_user("u1")
+    assert error.value.status_code == 409
+
+
+def test_only_admin_can_approve_or_reject(client, login_as, monkeypatch):
+    monkeypatch.setattr(service, "approve_user", lambda user_id: {"id": user_id})
+    monkeypatch.setattr(service, "reject_user", lambda user_id: None)
+    login_as(Rol.GERENTE_MEDICO)
+    assert client.post(f"/acceso/users/{USER_ID}/approve").status_code == 403
+    assert client.post(f"/acceso/users/{USER_ID}/reject").status_code == 403
+
+    login_as(Rol.ADMINISTRADOR_GENERAL)
+    assert client.post(f"/acceso/users/{USER_ID}/approve").json() == {"id": USER_ID}
+    assert client.post(f"/acceso/users/{USER_ID}/reject").json() == {"state": "rejected"}
+
+
+def test_register_answers_pending_approval_without_a_token(client, monkeypatch):
+    monkeypatch.setattr(service, "register_user", lambda data: {"id": "n1"})
+    data = {**PERSON, "role": "gerente_medico", "password": "una-clave-larga"}
+    monkeypatch.setattr(validate.repository, "find_by_email", lambda email: None)
+
+    r = client.post("/acceso/register", json=data)
+
+    assert r.status_code == 201
+    assert r.json() == {"state": "pending_approval"}

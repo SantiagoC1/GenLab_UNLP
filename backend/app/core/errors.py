@@ -75,6 +75,12 @@ class AccountBlocked(BusinessRuleError):
     status_code = 423
 
 
+class AccountPendingApproval(Forbidden):
+    """La cuenta se registró sola y el administrador general todavía no la aprobó."""
+
+    code = "pending_approval"
+
+
 def register_handlers(app: FastAPI) -> None:
     """Registra los manejadores de errores de negocio y de validación.
 
