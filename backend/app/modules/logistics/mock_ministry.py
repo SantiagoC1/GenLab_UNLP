@@ -8,6 +8,8 @@ import csv
 import io
 from datetime import UTC, datetime
 
+from app.documentos.brand import Card, Document, Field
+
 
 def generate_patient_csv(study_ids: list[int]) -> bytes:
     """Create a fictional patient CSV for development testing."""
@@ -39,48 +41,11 @@ def generate_patient_csv(study_ids: list[int]) -> bytes:
 
 
 def generate_test_pdf(batch_id: int) -> bytes:
-    """Generate a minimal valid PDF containing a fictional permit."""
-    message = f"SIMULACION - Permiso de prueba - Lote {batch_id}"
-
-    stream = (f"BT /F1 14 Tf 50 760 Td ({message}) Tj ET").encode("ascii")
-
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        (
-            b"<< /Type /Page /Parent 2 0 R "
-            b"/MediaBox [0 0 595 842] "
-            b"/Resources << /Font << /F1 4 0 R >> >> "
-            b"/Contents 5 0 R >>"
-        ),
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        (f"<< /Length {len(stream)} >>\nstream\n".encode("ascii") + stream + b"\nendstream"),
-    ]
-
-    pdf = bytearray(b"%PDF-1.4\n")
-    offsets = [0]
-
-    for index, content in enumerate(objects, start=1):
-        offsets.append(len(pdf))
-        pdf.extend(f"{index} 0 obj\n".encode("ascii"))
-        pdf.extend(content)
-        pdf.extend(b"\nendobj\n")
-
-    xref_offset = len(pdf)
-
-    pdf.extend(f"xref\n0 {len(offsets)}\n".encode("ascii"))
-    pdf.extend(b"0000000000 65535 f \n")
-
-    for offset in offsets[1:]:
-        pdf.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
-
-    pdf.extend(
-        (
-            f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n"
-        ).encode("ascii")
-    )
-
-    return bytes(pdf)
+    """The fictional permit of the batch as a GenLab document (`app.documentos.brand`)."""
+    document = Document("Permiso del lote")
+    document.title_block(f"SIMULACION - Permiso de prueba - Lote {batch_id}")
+    document.cards(Card("Lote", (Field("Número", str(batch_id)),)))
+    return document.build()
 
 
 def request_authorization(
