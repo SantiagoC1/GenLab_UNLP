@@ -5,10 +5,10 @@ Never use this module with real patient information.
 """
 
 from datetime import UTC, datetime
-from io import BytesIO
 
 from fastapi import HTTPException
 
+from app.documentos.brand import Card, Document, Field
 from app.integrations.apigen import ApigenSimulador
 from app.modules.logistics import mock_delivery
 
@@ -383,76 +383,33 @@ def remove_variant(
         return {"removed": True}
 
 
-def _pdf_escape(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-
-
 def _create_mock_pdf(study_id: int, variants: list[dict]) -> bytes:
-    """Build a simple valid PDF using only the Python standard library."""
-    lines = [
-        "GENLAB - RESULTADO SIMULADO",
-        f"Estudio: {study_id}",
-        "Documento ficticio - sin validez clinica",
-        f"Variantes registradas: {len(variants)}",
-    ]
-
-    if not variants:
-        lines.append("Sin variantes registradas")
-    else:
-        for item in variants:
-            classification = {
-                "Patogénica": "Patogenica",
-                "Benigna": "Benigna",
-                "VUS": "VUS",
-            }[item["classification"]]
-            lines.append(f"{item['gene']} | {item['variant']} | {classification}")
-
-    commands = ["BT", "/F1 11 Tf", "50 790 Td", "15 TL"]
-    for index, line in enumerate(lines):
-        if index:
-            commands.append("T*")
-        commands.append(f"({_pdf_escape(line)}) Tj")
-    commands.append("ET")
-
-    stream = "\n".join(commands).encode("ascii", errors="replace")
-
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        (
-            b"<< /Type /Page /Parent 2 0 R "
-            b"/MediaBox [0 0 595 842] "
-            b"/Resources << /Font << /F1 4 0 R >> >> "
-            b"/Contents 5 0 R >>"
-        ),
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        (f"<< /Length {len(stream)} >>\nstream\n".encode("ascii") + stream + b"\nendstream"),
-    ]
-
-    output = BytesIO()
-    output.write(b"%PDF-1.4\n")
-    offsets = [0]
-
-    for index, obj in enumerate(objects, start=1):
-        offsets.append(output.tell())
-        output.write(f"{index} 0 obj\n".encode("ascii"))
-        output.write(obj)
-        output.write(b"\nendobj\n")
-
-    xref_offset = output.tell()
-    output.write(f"xref\n0 {len(offsets)}\n".encode("ascii"))
-    output.write(b"0000000000 65535 f \n")
-
-    for offset in offsets[1:]:
-        output.write(f"{offset:010d} 00000 n \n".encode("ascii"))
-
-    output.write(
-        (
-            f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n"
-        ).encode("ascii")
+    """The result of the study as a GenLab document (layout from `app.documentos.brand`)."""
+    classifications = {"Patogénica": "Patogenica", "Benigna": "Benigna", "VUS": "VUS"}
+    document = Document("Resultado del estudio")
+    document.title_block("GENLAB - RESULTADO SIMULADO")
+    document.cards(
+        Card(
+            "Estudio",
+            (
+                Field("Número", str(study_id)),
+                Field("Variantes registradas", str(len(variants))),
+            ),
+        )
     )
-
-    return output.getvalue()
+    document.notice("Documento ficticio - sin validez clinica", label="Aviso", tone="warn")
+    if not variants:
+        document.paragraph("Sin variantes registradas", size=12, bold=True)
+    else:
+        document.table(
+            ("Gen", "Variante", "Clasificación"),
+            [
+                (item["gene"], item["variant"], classifications[item["classification"]])
+                for item in variants
+            ],
+            (150, 183, 150),
+        )
+    return document.build()
 
 
 def complete_analysis(study_id: int, analyst_id: str) -> dict:
