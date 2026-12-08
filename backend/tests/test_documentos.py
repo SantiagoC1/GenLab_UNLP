@@ -3,7 +3,6 @@ import re
 import pytest
 
 from app.documentos import qr
-from app.documentos.pdf import Line, build_pdf
 
 
 def test_los_bits_de_formato_del_qr_son_los_del_estandar():
@@ -32,20 +31,6 @@ def test_el_qr_tiene_los_tres_cuadros_de_posicion():
 def test_el_svg_del_qr_es_un_svg():
     svg = qr.to_svg(qr.encode("CUP-0001"))
     assert svg.startswith("<svg") and svg.endswith("</svg>")
-
-
-def test_el_pdf_tiene_una_estructura_valida_y_el_texto():
-    pdf = build_pdf(
-        [Line("Orden (de) extracción", 20), Line("Texto \\ largo " * 20, 12)], qr.encode("A")
-    )
-    assert pdf.startswith(b"%PDF-1.4")
-    assert pdf.rstrip().endswith(b"%%EOF")
-    assert b"extracci\xf3n" in pdf  # WinAnsi accent
-    startxref = int(re.search(rb"startxref\n(\d+)", pdf).group(1))
-    assert pdf[startxref : startxref + 4] == b"xref"
-    entries = re.findall(rb"(\d{10}) 00000 n", pdf)
-    for number, offset in enumerate(entries, start=1):
-        assert pdf[int(offset) :].startswith(b"%d 0 obj" % number)
 
 
 # --- the designed documents (Canvas) and the coupon PDF ---------------------------------------
@@ -90,7 +75,7 @@ def test_el_ancho_estimado_del_texto_crece_con_el_largo_y_con_la_negrita():
     from app.documentos.pdf import text_width
 
     assert text_width("CUP-0001", 20) > text_width("CUP", 20)
-    assert text_width("CUP-0001", 20, bold=True) > text_width("CUP-0001", 20)
+    assert text_width("Cupón vigente", 20, bold=True) > text_width("Cupón vigente", 20)
 
 
 def test_el_logo_son_trazos_validos_para_pdf():

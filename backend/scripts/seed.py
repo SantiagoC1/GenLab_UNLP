@@ -1,7 +1,15 @@
 """Demo data for development and for the walkthrough of the oral defense (task T3).
 
-Usage (from the repo root): `make seed`, or `make seed ARGS=--reset`.
-Without Docker, from `backend/`: `python -m scripts.seed [--reset]`.
+Usage (from the repo root): `make seed`, or `make seed ARGS="--reset --retime"`.
+Without Docker, from `backend/`: `python -m scripts.seed [--reset] [--retime] [--without-filler]`.
+
+Besides the walkthrough studies it loads 30 "filler" studies (see `seed_timeline.py`) so the
+management dashboard has months of history to show. They belong to their own doctor and patients
+(accounts `seed.relleno.*`), they never end in a state that a tray of the demo lists, and they have
+no appointment. `--retime` rewrites the dates of the filler studies and of the seed studies that
+are not part of the live walkthrough (the history of states, the budgets, the payments and the
+coverages, never an appointment) from a fixed plan, so the dashboard shows real spread. It can be
+run as many times as needed: the same day it gives the same dates. `--without-filler` skips them.
 
 It writes to Supabase through the real repositories and services, always with the Supabase
 implementations (even if `DEV_AUTH=true`). Every state change goes through `change_study_state`:
@@ -9,7 +17,7 @@ the state is never written directly, so each one leaves its row in `study_state_
 
 It is idempotent: a seed study that already exists is skipped. If a run stops halfway, run it
 again with `--reset`. `--reset` only removes the rows the seed created (the studies requested by
-the seed doctor, their patients, the seed coupons and the seed accounts, whose e-mail starts
+the seed doctor and by the filler doctor, their patients, the seed coupons and the seed accounts, whose e-mail starts
 with `seed.`). It never truncates a table and never touches the reused patient or anything else.
 
 The coupons (Exoma Care) are always used through their SIMULATOR here, never through the real
@@ -77,6 +85,7 @@ from app.modules.turnos import reglas
 from app.modules.turnos.remuestreos import RepositorioRemuestreosSupabase
 from app.modules.turnos.repositorio_supabase import RepositorioTurnosSupabase
 from app.modules.turnos.servicio import TurnosServicio
+from scripts import seed_timeline as timeline
 
 SEED_PREFIX = "seed."
 DOMAIN = "example.com"
@@ -92,6 +101,26 @@ SEED_COUPONS = (COUPON_FOR_JOEL[0], COUPON_USED[0])
 OBRA_SOCIAL = "OSDE"
 OBRA_SOCIAL_RNOS = "4-0080-0"
 # From Listo para retirar on, the states are reached one after the other.
+# Every table with a foreign key to `studies`, in the order the reset deletes their rows (before the
+# studies themselves). Some would go with the study anyway (`on delete cascade` or `set null`), but
+# the ones without it block the delete: payments, appointments, samples, resamplings, raw_data
+# and analyses. `study_genes` goes before `analyses` because it points to them. A test reads
+# `supabase/schema.sql` and fails if a table references `studies` and is not in this list: add it
+# here, in the right place, when a new table does.
+STUDY_DEPENDENTS = (
+    "notifications",
+    "study_genes",
+    "study_pathologies",
+    "study_state_history",
+    "resamplings",
+    "samples",
+    "appointments",
+    "payments",
+    "authorizations",
+    "budgets",
+    "raw_data",
+    "analyses",
+)
 LOGISTICS_CHAIN = [
     E.LISTO_PARA_RETIRAR,
     E.EN_CAMINO_AL_LABORATORIO_CENTRAL,
@@ -218,24 +247,26 @@ def _patient_by_dni(dni: str) -> dict | None:
     return rows[0] if rows else None
 
 
-def seed_studies_of(ctx: Context, patient: dict) -> list[dict]:
-    """The studies of this patient the seed doctor requested, oldest first."""
+def seed_studies_of(ctx: Context, patient: dict, doctor: dict | None = None) -> list[dict]:
+    """The studies of this patient the seed doctor (or the given one) requested, oldest first."""
     return (
         table("studies")
         .select("id, state")
         .eq("patient_id", patient["id"])
-        .eq("requested_by", ctx.doctor["id"])
+        .eq("requested_by", (doctor or ctx.doctor)["id"])
         .order("id")
         .execute()
         .data
     )
 
 
-def create_study(ctx: Context, patient: dict) -> int:
-    genes = [{"gene": gene, "origin": "patologia"} for gene in GENES]
+def create_study(
+    ctx: Context, patient: dict, doctor: dict | None = None, gene_count: int = len(GENES)
+) -> int:
+    genes = [{"gene": gene, "origin": "patologia"} for gene in GENES[:gene_count]]
     row = {
         "patient_id": patient["id"],
-        "requested_by": ctx.doctor["id"],
+        "requested_by": (doctor or ctx.doctor)["id"],
         "secondary_findings": False,
         "pompe_urgent": False,
     }
@@ -440,6 +471,221 @@ PLAN = [
 ]
 
 
+# --- filler studies for the management dashboard --------------------------------------------
+# They go through the same repositories and through `change_study_state`, so their history is real;
+# `retime` then gives them their dates. No service of the external modules is called.
+
+
+def ensure_filler_patient(ctx: Context, filler_doctor: dict, account: dict, index: int) -> dict:
+    first, last = timeline.FILLER_PATIENTS[index]
+    dni = str(timeline.FILLER_DNI_BASE + index + 1)
+    patient = _patient_by_dni(dni)
+    if patient is None:
+        patient = patient_repository.create(
+            {
+                "account_user_id": account["id"],
+                "dni": dni,
+                "first_name": first,
+                "last_name": last,
+                "birth_date": date(1985 + index % 10, 3, 1 + index).isoformat(),
+                "sex": "mujer" if index % 2 == 0 else "hombre",
+                "phone": "1155550000",
+                "clinical_summary": "Paciente de relleno de los datos de demostración.",
+                "suspicion_type": "clinica",
+                "registered_by": filler_doctor["id"],
+            },
+            [ctx.pathology_id],
+            [],
+        )
+    return {**patient, "account_user_id": account["id"]}
+
+
+def finish_the_whole_way(ctx: Context, study_id: int, account_id: str) -> None:
+    """From Pagado or Autorizado to Resultado disponible, with no appointment: the signals of the
+    logistics and of the bioinformatics come from outside, no user changes the state."""
+    ctx.studies.cambiar_estado(study_id, E.TURNO_SACADO, ctx.now, account_id)
+    for state in LOGISTICS_CHAIN:
+        study_service.change_study_state(study_id, state, None)
+
+
+def authorize_directly(ctx: Context, study_id: int, number: int) -> None:
+    """The obra social authorized: the whole budget is recorded as invoiced to it, like the
+    service does. The coverage is stored directly, with no request in any module."""
+    name, percentage = timeline.FILLER_INSURERS[number % len(timeline.FILLER_INSURERS)]
+    ctx.studies.guardar_cobertura(
+        study_id,
+        Cobertura(
+            obra_social=name,
+            porcentaje=percentage,
+            estado="Autorizado",
+            elegida_en=ctx.now,
+            resuelta_en=ctx.now,
+            registrada_por=ctx.admin["id"],
+        ),
+    )
+    study = ctx.studies.cambiar_estado(study_id, E.AUTORIZADO, ctx.now, ctx.admin["id"])
+    ctx.studies.registrar_asiento(
+        study, study.presupuesto_importe_usd, f"obra_social ({name})", ctx.now
+    )
+
+
+def reject_directly(ctx: Context, study_id: int) -> None:
+    ctx.studies.guardar_cobertura(
+        study_id,
+        Cobertura(
+            obra_social=timeline.FILLER_INSURERS[0][0],
+            porcentaje=timeline.FILLER_INSURERS[0][1],
+            estado="Rechazado",
+            motivo_rechazo="La obra social no cubre el estudio.",
+            elegida_en=ctx.now,
+            resuelta_en=ctx.now,
+            registrada_por=ctx.admin["id"],
+        ),
+    )
+    ctx.studies.cambiar_estado(study_id, E.RECHAZADO, ctx.now, ctx.admin["id"])
+
+
+def pay_filler_with_mercadopago(ctx: Context, study_id: int, account_id: str, number: int) -> None:
+    """Like `pay_with_mercadopago`, with a code of the plan that is not a coupon of the module."""
+    code, discount = timeline.FILLER_COUPONS[number % len(timeline.FILLER_COUPONS)]
+    original = ctx.studies.obtener(study_id).presupuesto_importe_usd
+    amount_usd = importe_con_descuento(original, discount)
+    ctx.studies.guardar_cupon_aplicado(study_id, CuponAplicado(code, discount))
+    charged = (Decimal(amount_usd) * Decimal(str(get_settings().mercadopago_usd_rate))).quantize(
+        Decimal("0.01"), ROUND_HALF_UP
+    )
+    installment = (charged / 3).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    ctx.studies.registrar_asiento(
+        ctx.studies.obtener(study_id),
+        amount_usd,
+        "mercadopago_credit_card",
+        ctx.now,
+        code,
+        3,
+        float(installment),
+        f"SEED-MP-F{study_id}",
+    )
+    ctx.studies.cambiar_estado(study_id, E.PAGADO, ctx.now, account_id)
+
+
+def build_filler_study(
+    ctx: Context, patient: dict, filler_doctor: dict, plan: timeline.FillerStudy, number: int
+) -> None:
+    study_id = create_study(ctx, patient, filler_doctor, plan.genes)
+    account_id = patient["account_user_id"]
+    issue_budget(ctx, study_id, patient)
+    kind = plan.kind
+    if kind == timeline.WAITING_PAYMENT:
+        return
+    if kind == timeline.REJECTED:
+        reject_directly(ctx, study_id)
+    elif kind in (timeline.DONE_INSURER, timeline.INSURER_WAITING):
+        authorize_directly(ctx, study_id, number)
+    elif kind == timeline.DONE_MERCADOPAGO:
+        pay_filler_with_mercadopago(ctx, study_id, account_id, number)
+    else:
+        pay_privately(ctx, study_id, patient)
+    if kind in (timeline.DONE_PRIVATE, timeline.DONE_INSURER, timeline.DONE_MERCADOPAGO):
+        finish_the_whole_way(ctx, study_id, account_id)
+
+
+def seed_filler(ctx: Context) -> tuple[dict, list[tuple[int, timeline.FillerStudy]]]:
+    """Loads the filler studies that are missing. Returns their doctor and `(study id, plan)`."""
+    filler_doctor = ensure_account(
+        email_of("relleno.medico"), Rol.MEDICO_TRATANTE, "Relleno", "Médico", ctx.password
+    )
+    account = ensure_account(
+        email_of("relleno.pacientes"), Rol.PACIENTE, "Relleno", "Pacientes", ctx.password
+    )
+    patients: dict[int, dict] = {}
+    seen: dict[int, int] = {}
+    placed = []
+    for number, plan in enumerate(timeline.FILLER_STUDIES):
+        if plan.patient not in patients:
+            patients[plan.patient] = ensure_filler_patient(
+                ctx, filler_doctor, account, plan.patient
+            )
+        patient = patients[plan.patient]
+        order = seen.get(plan.patient, 0)
+        seen[plan.patient] = order + 1
+        existing = seed_studies_of(ctx, patient, filler_doctor)
+        if order < len(existing):
+            placed.append((existing[order]["id"], plan))
+            continue
+        build_filler_study(ctx, patient, filler_doctor, plan, number)
+        placed.append((seed_studies_of(ctx, patient, filler_doctor)[order]["id"], plan))
+    return filler_doctor, placed
+
+
+# --- retime: the dates of the seed studies --------------------------------------------------
+
+
+def retime_study(study_id: int, end_days_ago: int, variation: int, sequence: int, today: date):
+    """Rewrites the dates of one study from the plan: the history, the creation, the budget, the
+    payments and the coverage. Appointments, samples and resamplings are never touched."""
+    history = table("study_state_history").select("id, to_state").eq("study_id", study_id)
+    rows = history.order("id").execute().data
+    if not rows:
+        return
+    when = timeline.moments(len(rows), end_days_ago, today, variation, sequence)
+    for row, moment in zip(rows, when, strict=True):
+        table("study_state_history").update({"changed_at": moment.isoformat()}).eq(
+            "id", row["id"]
+        ).execute()
+    table("studies").update(
+        {"created_at": when[0].isoformat(), "state_changed_at": when[-1].isoformat()}
+    ).eq("id", study_id).execute()
+    issued = (when[0] + timeline.BUDGET_DELAY).isoformat()
+    table("budgets").update({"issued_at": issued}).eq("study_id", study_id).execute()
+    closing = next(
+        (
+            m
+            for row, m in zip(rows, when, strict=True)
+            if row["to_state"] in ("Pagado", "Autorizado")
+        ),
+        None,
+    )
+    if closing is not None:
+        table("payments").update({"paid_at": closing.isoformat()}).eq(
+            "study_id", study_id
+        ).execute()
+    answered = next(
+        (
+            m
+            for row, m in zip(rows, when, strict=True)
+            if row["to_state"] in ("Autorizado", "Rechazado")
+        ),
+        None,
+    )
+    coverage = {"chosen_at": issued}
+    if answered is not None:
+        coverage["resolved_at"] = answered.isoformat()
+    table("authorizations").update(coverage).eq("study_id", study_id).execute()
+
+
+def retime(ctx: Context, placed: list[tuple[int, timeline.FillerStudy]] | None) -> int:
+    """Gives their dates to the filler studies and to the seed studies outside the walkthrough.
+    Returns how many studies it retimed."""
+    today = timeline.today_in_argentina(ctx.now)
+    count = 0
+    for sequence, (study_id, plan) in enumerate(placed or []):
+        retime_study(study_id, plan.end_days_ago, plan.variation, sequence, today)
+        count += 1
+    for (key, order), end_days_ago in timeline.RETIMED_DEMO_STUDIES.items():
+        patient = ctx.patients.get(key)
+        studies = [] if patient is None else seed_studies_of(ctx, patient)
+        if order < len(studies):
+            retime_study(
+                studies[order]["id"],
+                end_days_ago,
+                timeline.RETIMED_DEMO_VARIATION,
+                100 + count,
+                today,
+            )
+            count += 1
+    return count
+
+
 def create_coupons(ctx: Context) -> None:
     """Coupons held by the seed doctor: one Vigente for Joel and one for the study paid with
     Mercado Pago (marked as used when that study is paid). They exist before the studies."""
@@ -468,21 +714,8 @@ def _contact(patient: dict) -> str:
 
 def reset() -> None:
     exigir_simuladores()
-    doctor = users_repository.find_by_email(email_of("medico"))
-    if doctor is not None:
-        studies = table("studies").select("id").eq("requested_by", doctor["id"]).execute().data
-        ids = [s["id"] for s in studies]
-        if ids:
-            for name in ("resamplings", "samples", "appointments", "payments"):
-                table(name).delete().in_("study_id", ids).execute()
-            for name in ("authorizations", "budgets"):
-                table(name).delete().in_("study_id", ids).execute()
-            table("studies").delete().in_("id", ids).execute()
-        patients = table("patients").select("id").eq("registered_by", doctor["id"]).execute().data
-        if patients:
-            patient_ids = [p["id"] for p in patients]
-            table("coupons").update({"patient_id": None}).in_("patient_id", patient_ids).execute()
-            table("patients").delete().in_("id", patient_ids).execute()
+    for doctor_email in (email_of("medico"), email_of("relleno.medico")):
+        _remove_studies_of(doctor_email)
     # A payment that is not part of the seed (a manual test) may reference a seed coupon: it is
     # kept, with its `coupon_code`, and only the link to the coupon is removed.
     coupon_ids = [
@@ -496,6 +729,23 @@ def reset() -> None:
         if user["email"].startswith(SEED_PREFIX) and user["email"].endswith(f"@{DOMAIN}"):
             supabase_admin.auth.admin.delete_user(user["id"])
     print("seed: the rows of the seed were removed.")
+
+
+def _remove_studies_of(doctor_email: str) -> None:
+    """The studies a seed doctor requested, with what hangs from them, and their patients."""
+    doctor = users_repository.find_by_email(doctor_email)
+    if doctor is not None:
+        studies = table("studies").select("id").eq("requested_by", doctor["id"]).execute().data
+        ids = [s["id"] for s in studies]
+        if ids:
+            for name in STUDY_DEPENDENTS:
+                table(name).delete().in_("study_id", ids).execute()
+            table("studies").delete().in_("id", ids).execute()
+        patients = table("patients").select("id").eq("registered_by", doctor["id"]).execute().data
+        if patients:
+            patient_ids = [p["id"] for p in patients]
+            table("coupons").update({"patient_id": None}).in_("patient_id", patient_ids).execute()
+            table("patients").delete().in_("id", patient_ids).execute()
 
 
 # --- main ---------------------------------------------------------------------------------
@@ -615,7 +865,9 @@ def exigir_simuladores() -> None:
         )
 
 
-def run() -> None:
+def run(
+    with_filler: bool = True, with_retime: bool = False
+) -> tuple[Context, list[tuple[int, timeline.FillerStudy]]]:
     exigir_simuladores()
     # Resolved before anything is written, so a failure changes nothing.
     insurer = resolver_obra_social(ObrasSocialesReal()) if obras_sociales_reales() else None
@@ -642,10 +894,15 @@ def run() -> None:
             for stage in stages:
                 stage(ctx, study_id, patient)
     give_coupons(ctx)
-    print_report(ctx, None if password_given else password)
+    placed = [] if not with_filler else seed_filler(ctx)[1]
+    retimed = retime(ctx, placed) if with_retime else None
+    print_report(ctx, None if password_given else password, len(placed), retimed)
+    return ctx, placed
 
 
-def print_report(ctx: Context, generated_password: str | None) -> None:
+def print_report(
+    ctx: Context, generated_password: str | None, filler: int = 0, retimed: int | None = None
+) -> None:
     rows = []
     for patient in ctx.patients.values():
         for study in seed_studies_of(ctx, patient):
@@ -664,6 +921,10 @@ def print_report(ctx: Context, generated_password: str | None) -> None:
     else:
         print("password of the new accounts: the one in SEED_PASSWORD")
     print(f"coupons: {COUPON_FOR_JOEL[0]} ({COUPON_FOR_JOEL[1]}%, Vigente, for Joel)")
+    if filler:
+        print(f"filler studies for the dashboard: {filler} (doctor {email_of('relleno.medico')})")
+    if retimed is not None:
+        print(f"retimed studies: {retimed}")
 
 
 def main() -> None:
@@ -671,12 +932,20 @@ def main() -> None:
     parser.add_argument(
         "--reset", action="store_true", help="remove the seed rows first, then load them again"
     )
+    parser.add_argument(
+        "--retime",
+        action="store_true",
+        help="give the filler studies and the studies outside the walkthrough their dates",
+    )
+    parser.add_argument(
+        "--without-filler", action="store_true", help="do not load the filler studies"
+    )
     args = parser.parse_args()
     if supabase_admin is None:
         sys.exit("seed: SUPABASE_SERVICE_ROLE_KEY is not set.")
     if args.reset:
         reset()
-    run()
+    run(with_filler=not args.without_filler, with_retime=args.retime)
 
 
 if __name__ == "__main__":

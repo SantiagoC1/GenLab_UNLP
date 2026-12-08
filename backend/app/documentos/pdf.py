@@ -1,24 +1,16 @@
 """Minimal PDF writer for the documents the platform generates (coupons, extraction order...).
 
-One A4 page per call, Helvetica text and an optional QR drawn as vector squares. It has no
-dependencies on purpose: adding a PDF library needs the team's approval.
+One A4 page per document, Helvetica text, filled shapes, the GenLab mark and an optional QR drawn
+as vector squares. It has no dependencies on purpose: adding a PDF library needs the team's
+approval. The documents are laid out with `app.documentos.brand`, which builds on this module.
 """
 
-import textwrap
+import unicodedata
 from dataclasses import dataclass, field
 
 from app.documentos import logo
 
 PAGE_WIDTH, PAGE_HEIGHT = 595, 842
-MARGIN = 56
-WRAP_COLUMNS = {10: 95, 12: 80, 20: 48}
-
-
-@dataclass(frozen=True)
-class Line:
-    text: str
-    size: int = 12
-    gap: int = 0  # extra points of space before the line
 
 
 def _escape(text: str) -> bytes:
@@ -45,34 +37,7 @@ def _qr_operations(modules: list[list[bool]], x: float, y_top: float, side: floa
     return b"\n".join(ops)
 
 
-def build_pdf(lines: list[Line], qr: list[list[bool]] | None = None) -> bytes:
-    """Builds a one-page PDF with the lines from the top and the QR (if any) below them."""
-    content: list[bytes] = []
-    y = PAGE_HEIGHT - MARGIN
-    for line in lines:
-        y -= line.gap
-        columns = WRAP_COLUMNS.get(line.size, 80)
-        for part in textwrap.wrap(line.text, columns) or [""]:
-            y -= line.size + 4
-            content.append(
-                b"BT /F1 %d Tf %d %.2f Td (%s) Tj ET" % (line.size, MARGIN, y, _escape(part))
-            )
-    if qr is not None:
-        content.append(_qr_operations(qr, MARGIN, y - 24, 150))
-    stream = b"\n".join(content)
-
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] "
-        b"/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>" % (PAGE_WIDTH, PAGE_HEIGHT),
-        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-    ]
-    return _serialize(objects)
-
-
-def _serialize(objects: list[bytes]) -> bytes:
+def _serialize(objects: list[bytes], info: int | None = None) -> bytes:
     """The file: header, numbered objects, cross-reference table and trailer."""
     out = bytearray(b"%PDF-1.4\n")
     offsets = []
@@ -121,21 +86,83 @@ def _stroke(color: Color) -> bytes:
     return b"%.3f %.3f %.3f RG" % color
 
 
+# Advance widths (1/1000 em) of the standard Helvetica and Helvetica-Bold, for the characters
+# 32..126. The accented letters take the width of their base letter. Anything else not listed in
+# `_EXTRA_WIDTHS` falls back to the width of a lowercase "n".
+_HELVETICA = (
+    "278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 "
+    "556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 "
+    "1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 "
+    "667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 "
+    "333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 "
+    "556 556 333 500 278 556 500 722 500 500 500 334 260 334 584"
+)
+_HELVETICA_BOLD = (
+    "278 333 474 556 556 889 722 238 333 333 389 584 278 333 278 278 "
+    "556 556 556 556 556 556 556 556 556 556 333 333 584 584 584 611 "
+    "975 722 722 722 722 667 611 778 722 278 556 722 611 833 722 778 "
+    "667 778 722 667 611 722 667 944 667 667 611 333 278 333 584 556 "
+    "333 556 611 556 611 556 333 611 611 278 278 556 278 889 611 611 "
+    "611 611 389 556 333 611 556 778 556 556 500 389 280 389 584"
+)
+_WIDTHS = (
+    [int(value) for value in _HELVETICA.split()],
+    [int(value) for value in _HELVETICA_BOLD.split()],
+)
+_EXTRA_WIDTHS = {
+    "¿": (611, 611),
+    "¡": (333, 333),
+    "°": (400, 400),
+    "º": (365, 365),
+    "ª": (370, 370),
+    "·": (278, 278),
+    "•": (350, 350),
+    "…": (1000, 1000),
+    "«": (556, 556),
+    "»": (556, 556),
+    "–": (556, 556),
+}
+
+
+def _char_width(char: str, bold: bool) -> int:
+    index = 1 if bold else 0
+    if char in _EXTRA_WIDTHS:
+        return _EXTRA_WIDTHS[char][index]
+    if 32 <= ord(char) <= 126:
+        return _WIDTHS[index][ord(char) - 32]
+    base = unicodedata.normalize("NFD", char)[0]
+    if 32 <= ord(base) <= 126:
+        return _WIDTHS[index][ord(base) - 32]
+    return _WIDTHS[index][ord("n") - 32]
+
+
 def text_width(text: str, size: float, bold: bool = False) -> float:
-    """Approximate width of the text in Helvetica, enough to size a label around it."""
-    total = 0.0
-    for char in text:
-        if char in "il.,:;'| ":
-            total += 0.28
-        elif char in "ftjrI1()-":
-            total += 0.36
-        elif char in "mwMW%":
-            total += 0.85
-        elif char.isupper() or char.isdigit():
-            total += 0.64
-        else:
-            total += 0.54
-    return total * size * (1.06 if bold else 1.0)
+    """Width in points of the text in Helvetica (or Helvetica-Bold), with the real font metrics."""
+    return sum(_char_width(char, bold) for char in text) * size / 1000
+
+
+def wrap_text(text: str, size: float, max_width: float, bold: bool = False) -> list[str]:
+    """Splits the text into lines that fit `max_width` points. A word wider than the line is cut."""
+    lines: list[str] = []
+    for paragraph in text.split("\n"):
+        current = ""
+        for word in paragraph.split():
+            candidate = f"{current} {word}" if current else word
+            if text_width(candidate, size, bold) <= max_width:
+                current = candidate
+                continue
+            if current:
+                lines.append(current)
+                current = ""
+            while text_width(word, size, bold) > max_width:
+                cut = len(word)
+                while cut > 1 and text_width(word[:cut], size, bold) > max_width:
+                    cut -= 1
+                lines.append(word[:cut])
+                word = word[cut:]
+            current = word
+        lines.append(current)
+    return lines
 
 
 def _path(data: str) -> bytes:
@@ -221,6 +248,12 @@ class Canvas:
             % (_fill(color), b"F2" if bold else b"F1", size, x, self._y(baseline), _escape(text))
         )
 
+    def circle(self, cx: float, top: float, radius: float, color: Color) -> None:
+        """A filled circle centered at (cx, top)."""
+        self.operations.append(
+            b" ".join([b"q", _fill(color), _circle(cx, self._y(top), radius), b"f Q"])
+        )
+
     def mark(self, x: float, top: float, width: float, color: Color, dot: Color) -> None:
         """The GenLab mark, `width` points wide, with its top-left corner at (x, top)."""
         scale = width / logo.WIDTH
@@ -241,8 +274,10 @@ class Canvas:
         self.operations.append(_qr_operations(modules, x, self._y(top), side))
 
 
-def build_document(canvas: Canvas) -> bytes:
-    """A one-page PDF with the drawing of the canvas, in Helvetica and Helvetica-Bold."""
+def build_document(canvas: Canvas, title: str | None = None) -> bytes:
+    """A one-page PDF with the drawing of the canvas, in Helvetica and Helvetica-Bold.
+
+    The title, if given, is the document title that PDF viewers show in their tab."""
     stream = b"\n".join(canvas.operations)
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
@@ -254,4 +289,6 @@ def build_document(canvas: Canvas) -> bytes:
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
     ]
-    return _serialize(objects)
+    if title:
+        objects.append(b"<< /Title (%s) /Producer (GenLab) >>" % _escape(title))
+    return _serialize(objects, info=len(objects) if title else None)

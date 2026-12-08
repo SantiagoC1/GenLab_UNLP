@@ -59,11 +59,14 @@ def test_la_orden_de_extraccion_tiene_fecha_hora_laboratorio_e_indicaciones(clie
     assert r.content.startswith(b"%PDF")
     texto = texto_del_pdf(r.content)
     assert "Orden de extracción" in texto
-    assert "Paciente: Lucía Fernández" in texto
-    assert "Fecha: 03/11/2026" in texto
-    assert "Hora: 09:15" in texto
-    assert "Laboratorio de extracción: Laboratorio de extracción Buenos Aires 1" in texto
+    assert "Nombre Lucía Fernández" in texto
+    assert "Fecha 03/11/2026" in texto
+    assert "Hora 09:15 hs" in texto
+    assert "Laboratorio de extracción Laboratorio de extracción Buenos Aires 1" in texto
+    assert "Dirección Av. San Martín 100, Buenos Aires" in texto
     assert "Indicaciones" in texto and "DNI" in texto
+    assert "Si no podés asistir, cancelá el turno desde la plataforma para liberarlo." in texto
+    assert "Documento generado por GenLab" in texto and "Emitido el" in texto
 
 
 def test_el_consentimiento_informado_se_descarga_para_imprimir(client, entorno):
