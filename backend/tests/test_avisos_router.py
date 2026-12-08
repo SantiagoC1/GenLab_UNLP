@@ -3,18 +3,14 @@ import pytest
 from app.core.enums import Rol
 from app.integrations.avisos import AvisosSimulador
 from app.main import app
-
 from app.modules.avisos.repositorio import Destinatario
-
 from app.modules.avisos.repositorio_memoria import (
     RepositorioAvisosEnMemoria,
 )
-
 from app.modules.avisos.servicio import (
     ServicioAvisos,
     obtener_servicio,
 )
-
 
 USER_ID = "session-user"
 OTHER_USER_ID = "other-user"
@@ -47,9 +43,7 @@ def service(repository):
         integracion=AvisosSimulador(),
     )
 
-    app.dependency_overrides[obtener_servicio] = (
-        lambda: notification_service
-    )
+    app.dependency_overrides[obtener_servicio] = lambda: notification_service
 
     yield notification_service
 
@@ -221,9 +215,7 @@ def test_get_own_notification(
         estudio_id=123,
     )
 
-    response = client.get(
-        f"/avisos/{notification.id}"
-    )
+    response = client.get(f"/avisos/{notification.id}")
 
     assert response.status_code == 200
     assert response.json()["id"] == notification.id
@@ -242,9 +234,7 @@ def test_cannot_get_another_users_notification(
         "Private notification",
     )
 
-    response = client.get(
-        f"/avisos/{notification.id}"
-    )
+    response = client.get(f"/avisos/{notification.id}")
 
     assert response.status_code == 404
 
@@ -273,16 +263,12 @@ def test_get_notification_does_not_mark_as_read(
         "Unread notification",
     )
 
-    response = client.get(
-        f"/avisos/{notification.id}"
-    )
+    response = client.get(f"/avisos/{notification.id}")
 
     assert response.status_code == 200
     assert response.json()["is_read"] is False
 
-    count_response = client.get(
-        "/avisos/pendientes"
-    )
+    count_response = client.get("/avisos/pendientes")
 
     assert count_response.json() == {"count": 1}
 
@@ -299,9 +285,7 @@ def test_notification_without_study(
         "General notification",
     )
 
-    response = client.get(
-        f"/avisos/{notification.id}"
-    )
+    response = client.get(f"/avisos/{notification.id}")
 
     assert response.status_code == 200
     assert response.json()["study_id"] is None
@@ -320,13 +304,9 @@ def test_pagination(
             f"Notification {number}",
         )
 
-    first_response = client.get(
-        "/avisos?limit=2&offset=0"
-    )
+    first_response = client.get("/avisos?limit=2&offset=0")
 
-    second_response = client.get(
-        "/avisos?limit=2&offset=2"
-    )
+    second_response = client.get("/avisos?limit=2&offset=2")
 
     assert first_response.status_code == 200
     assert second_response.status_code == 200
@@ -337,13 +317,9 @@ def test_pagination(
     assert len(first_page) == 2
     assert len(second_page) == 2
 
-    assert {
-        notification["id"]
-        for notification in first_page
-    }.isdisjoint({
-        notification["id"]
-        for notification in second_page
-    })
+    assert {notification["id"] for notification in first_page}.isdisjoint(
+        {notification["id"] for notification in second_page}
+    )
 
 
 @pytest.mark.parametrize(
@@ -363,9 +339,7 @@ def test_invalid_pagination(
 ):
     authenticate(login_as)
 
-    response = client.get(
-        f"/avisos?{query}"
-    )
+    response = client.get(f"/avisos?{query}")
 
     assert response.status_code == 422
 
@@ -382,9 +356,7 @@ def test_invalid_notification_id(
 ):
     authenticate(login_as)
 
-    response = client.get(
-        f"/avisos/{notification_id}"
-    )
+    response = client.get(f"/avisos/{notification_id}")
 
     assert response.status_code == 422
 
@@ -406,9 +378,7 @@ def test_query_parameter_cannot_change_owner(
         "Private notification",
     )
 
-    response = client.get(
-        f"/avisos?user_id={OTHER_USER_ID}"
-    )
+    response = client.get(f"/avisos?user_id={OTHER_USER_ID}")
 
     assert response.status_code == 200
 
@@ -448,8 +418,6 @@ def test_cannot_delete_notifications_through_api(
         "Notification",
     )
 
-    response = client.delete(
-        f"/avisos/{notification.id}"
-    )
+    response = client.delete(f"/avisos/{notification.id}")
 
     assert response.status_code == 405

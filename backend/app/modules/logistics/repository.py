@@ -6,13 +6,10 @@ from postgrest.exceptions import APIError
 
 from app.database import supabase_admin
 from app.modules.logistics.errors import (
-    pickup_persistence_error,
-    translate_pickup_error,
-)
-
-from app.modules.logistics.errors import (
     delivery_persistence_error,
+    pickup_persistence_error,
     translate_delivery_error,
+    translate_pickup_error,
 )
 
 logger = logging.getLogger(__name__)
@@ -63,11 +60,7 @@ def get_active_carriers() -> list[dict]:
         .execute()
     )
 
-    return [
-        carrier
-        for carrier in (response.data or [])
-        if carrier["province"].strip()
-    ]
+    return [carrier for carrier in (response.data or []) if carrier["province"].strip()]
 
 
 def get_pending_samples(
@@ -108,10 +101,7 @@ def get_pending_samples(
 def get_route_samples(route_id: int):
     response = (
         supabase_admin.table("route_stop_samples")
-        .select(
-            "lab_id,sample_id,"
-            "samples(id,study_id,volume_ml,taken_at)"
-        )
+        .select("lab_id,sample_id,samples(id,study_id,volume_ml,taken_at)")
         .eq("route_id", route_id)
         .order("sample_id")
         .execute()
@@ -137,6 +127,7 @@ def create_daily_route(
     ).execute()
 
     return int(response.data)
+
 
 def register_pickup(
     carrier_id: str,
@@ -173,11 +164,13 @@ def register_pickup(
 
     return response.data
 
+
 def _date_to_iso(value: date | str) -> str:
     if isinstance(value, date):
         return value.isoformat()
 
     return value
+
 
 def register_delivery(
     carrier_id: str,
@@ -288,6 +281,7 @@ def get_batch_studies(batch_id: int) -> list[dict]:
 
     return studies
 
+
 def _execute_fedex_rpc(
     function_name: str,
     parameters: dict,
@@ -308,22 +302,16 @@ def _execute_fedex_rpc(
         translated_error = translate_fedex_error(error)
 
         if translated_error.status_code == 500:
-            logger.exception(
-                "Unexpected FedEx database error"
-            )
+            logger.exception("Unexpected FedEx database error")
 
         raise translated_error from error
 
     except httpx.HTTPError as error:
-        logger.exception(
-            "FedEx database request failed"
-        )
+        logger.exception("FedEx database request failed")
         raise fedex_persistence_error() from error
 
     if not isinstance(response.data, dict):
-        logger.error(
-            "Invalid FedEx database response"
-        )
+        logger.error("Invalid FedEx database response")
         raise fedex_persistence_error()
 
     return response.data
@@ -394,6 +382,7 @@ def confirm_fedex_collection(
         },
     )
 
+
 LOGISTICS_DOCUMENTS_BUCKET = "logistics-documents"
 
 
@@ -412,18 +401,14 @@ def get_batch_patients(batch_id: int) -> list[dict]:
     for study in studies:
         response = (
             supabase_admin.table("patients")
-            .select(
-                "dni,first_name,last_name,birth_date"
-            )
+            .select("dni,first_name,last_name,birth_date")
             .eq("id", study["patient_id"])
             .limit(1)
             .execute()
         )
 
         if not response.data:
-            raise RuntimeError(
-                "Patient information not found"
-            )
+            raise RuntimeError("Patient information not found")
 
         patient = response.data[0]
 
@@ -446,9 +431,7 @@ def upload_batch_document(
     content_type: str,
 ) -> None:
     """Upload a private logistics document without overwriting it."""
-    supabase_admin.storage.from_(
-        LOGISTICS_DOCUMENTS_BUCKET
-    ).upload(
+    supabase_admin.storage.from_(LOGISTICS_DOCUMENTS_BUCKET).upload(
         path=path,
         file=content,
         file_options={
@@ -460,9 +443,7 @@ def upload_batch_document(
 
 def download_batch_document(path: str) -> bytes:
     """Download a private logistics document."""
-    return supabase_admin.storage.from_(
-        LOGISTICS_DOCUMENTS_BUCKET
-    ).download(path)
+    return supabase_admin.storage.from_(LOGISTICS_DOCUMENTS_BUCKET).download(path)
 
 
 def authorize_batch(
@@ -483,9 +464,7 @@ def authorize_batch(
     ).execute()
 
     if not isinstance(response.data, dict):
-        raise RuntimeError(
-            "Invalid batch authorization response"
-        )
+        raise RuntimeError("Invalid batch authorization response")
 
     return response.data
 
@@ -505,6 +484,7 @@ def record_authorization_error(
         },
     ).execute()
 
+
 def begin_batch_authorization(
     batch_id: int,
 ) -> dict:
@@ -517,11 +497,10 @@ def begin_batch_authorization(
     ).execute()
 
     if not isinstance(response.data, dict):
-        raise RuntimeError(
-            "Invalid batch authorization reservation"
-        )
+        raise RuntimeError("Invalid batch authorization reservation")
 
     return response.data
+
 
 def remove_batch_documents(
     paths: list[str],
@@ -530,6 +509,4 @@ def remove_batch_documents(
     if not paths:
         return
 
-    supabase_admin.storage.from_(
-        LOGISTICS_DOCUMENTS_BUCKET
-    ).remove(paths)
+    supabase_admin.storage.from_(LOGISTICS_DOCUMENTS_BUCKET).remove(paths)

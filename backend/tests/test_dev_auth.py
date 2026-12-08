@@ -1,5 +1,6 @@
-import pytest
 from uuid import NAMESPACE_DNS, uuid5
+
+import pytest
 from starlette.requests import Request
 
 from app import dev_demo
@@ -9,7 +10,6 @@ from app.core.dev_auth import ROLE_HEADER, USER_HEADER
 from app.main import app
 from app.modules.presupuesto_pago.repositorio import obtener_repositorio
 from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
-
 
 TRAY = "/presupuesto_pago/estudios-pendientes"
 
@@ -95,10 +95,7 @@ def con_rol(rol, usuario=None):
 def pedido(headers: dict[str, str]) -> Request:
     scope = {
         "type": "http",
-        "headers": [
-            (k.lower().encode(), v.encode())
-            for k, v in headers.items()
-        ],
+        "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
     }
 
     return Request(scope)
@@ -175,9 +172,7 @@ def test_authenticated_patient_cannot_impersonate_another_role_when_dev_auth_is_
     assert dev_auth.user_from_request(pedido(headers)) is None
 
 
-def test_apagado_no_se_cargan_datos_de_demostracion(
-    monkeypatch, estudios
-):
+def test_apagado_no_se_cargan_datos_de_demostracion(monkeypatch, estudios):
     monkeypatch.setattr(
         dev_demo,
         "obtener_repositorio",
@@ -189,17 +184,13 @@ def test_apagado_no_se_cargan_datos_de_demostracion(
 
 
 def test_apagado_el_pedido_no_arma_ninguna_sesion():
-    assert dev_auth.user_from_request(
-        pedido(con_rol("paciente"))
-    ) is None
+    assert dev_auth.user_from_request(pedido(con_rol("paciente"))) is None
 
 
 # --- Configuración activada ------------------------------------------------------------------
 
 
-def test_encendido_el_encabezado_arma_la_sesion_con_ese_rol(
-    client, estudios, dev_auth_on
-):
+def test_encendido_el_encabezado_arma_la_sesion_con_ese_rol(client, estudios, dev_auth_on):
     response = client.get(
         TRAY,
         headers=con_rol("administrativo_laboratorio"),
@@ -208,9 +199,7 @@ def test_encendido_el_encabezado_arma_la_sesion_con_ese_rol(
     assert response.status_code == 200
 
 
-def test_encendido_el_rol_se_respeta_y_los_permisos_siguen_valiendo(
-    client, estudios, dev_auth_on
-):
+def test_encendido_el_rol_se_respeta_y_los_permisos_siguen_valiendo(client, estudios, dev_auth_on):
     response = client.get(
         TRAY,
         headers=con_rol("paciente"),
@@ -224,22 +213,19 @@ def test_encendido_sin_encabezado_o_con_un_rol_inventado_sigue_el_401(
 ):
     assert client.get(TRAY).status_code == 401
 
-    assert client.get(
-        TRAY,
-        headers=con_rol("superusuario"),
-    ).status_code == 401
-
-
-def test_encendido_el_paciente_y_el_medico_usan_las_cuentas_de_la_demostracion(
-    dev_auth_on
-):
-    paciente = dev_auth.user_from_request(
-        pedido(con_rol("paciente"))
+    assert (
+        client.get(
+            TRAY,
+            headers=con_rol("superusuario"),
+        ).status_code
+        == 401
     )
 
-    medico = dev_auth.user_from_request(
-        pedido(con_rol("medico_tratante"))
-    )
+
+def test_encendido_el_paciente_y_el_medico_usan_las_cuentas_de_la_demostracion(dev_auth_on):
+    paciente = dev_auth.user_from_request(pedido(con_rol("paciente")))
+
+    medico = dev_auth.user_from_request(pedido(con_rol("medico_tratante")))
 
     assert paciente["email"] == "paciente.demo@example.com"
     assert paciente["role"] == "paciente"
@@ -249,9 +235,7 @@ def test_encendido_el_paciente_y_el_medico_usan_las_cuentas_de_la_demostracion(
 
 
 def test_el_resto_de_los_roles_tiene_una_cuenta_propia(dev_auth_on):
-    usuario = dev_auth.user_from_request(
-        pedido(con_rol("transportista"))
-    )
+    usuario = dev_auth.user_from_request(pedido(con_rol("transportista")))
 
     assert usuario["email"] == "transportista.demo@example.com"
     assert usuario["role"] == "transportista"
@@ -273,9 +257,7 @@ def test_x_dev_user_cambia_la_cuenta_de_la_sesion(dev_auth_on):
     assert usuario["role"] == "paciente"
 
 
-def test_encendido_carga_los_datos_de_demostracion(
-    monkeypatch, estudios, dev_auth_on
-):
+def test_encendido_carga_los_datos_de_demostracion(monkeypatch, estudios, dev_auth_on):
     monkeypatch.setattr(
         get_settings(),
         "dev_seed_demo",
@@ -299,30 +281,32 @@ def test_encendido_carga_los_datos_de_demostracion(
     assert estudios.obtener(1).presupuesto_importe_usd == 500
 
 
-def test_apagar_de_nuevo_vuelve_a_pedir_la_sesion(
-    client, estudios, monkeypatch
-):
+def test_apagar_de_nuevo_vuelve_a_pedir_la_sesion(client, estudios, monkeypatch):
     monkeypatch.setattr(get_settings(), "dev_auth", True)
 
-    assert client.get(
-        TRAY,
-        headers=con_rol("administrativo_laboratorio"),
-    ).status_code == 200
+    assert (
+        client.get(
+            TRAY,
+            headers=con_rol("administrativo_laboratorio"),
+        ).status_code
+        == 200
+    )
 
     monkeypatch.setattr(get_settings(), "dev_auth", False)
 
-    assert client.get(
-        TRAY,
-        headers=con_rol("administrativo_laboratorio"),
-    ).status_code == 401
+    assert (
+        client.get(
+            TRAY,
+            headers=con_rol("administrativo_laboratorio"),
+        ).status_code
+        == 401
+    )
 
 
 # --- Nuevas pruebas de usuarios persistidos --------------------------------------------------
 
 
-def test_usuario_inexistente_es_rechazado(
-    client, estudios, dev_auth_on
-):
+def test_usuario_inexistente_es_rechazado(client, estudios, dev_auth_on):
     response = client.get(
         TRAY,
         headers=con_rol(
@@ -334,9 +318,7 @@ def test_usuario_inexistente_es_rechazado(
     assert response.status_code == 401
 
 
-def test_usuario_de_otro_rol_es_rechazado(
-    client, estudios, dev_auth_on
-):
+def test_usuario_de_otro_rol_es_rechazado(client, estudios, dev_auth_on):
     response = client.get(
         TRAY,
         headers=con_rol(
@@ -354,9 +336,7 @@ def test_usuario_bloqueado_es_rechazado(
     dev_auth_on,
     usuarios_persistidos_simulados,
 ):
-    usuarios_persistidos_simulados[
-        "administrativo.demo@example.com"
-    ]["blocked"] = True
+    usuarios_persistidos_simulados["administrativo.demo@example.com"]["blocked"] = True
 
     response = client.get(
         TRAY,
@@ -370,20 +350,17 @@ def test_acceso_dev_no_modifica_el_usuario_persistido(
     dev_auth_on,
     usuarios_persistidos_simulados,
 ):
-    usuario = dev_auth.user_from_request(
-        pedido(con_rol("transportista"))
-    )
+    usuario = dev_auth.user_from_request(pedido(con_rol("transportista")))
 
     assert usuario["must_change_password"] is False
 
-    assert usuarios_persistidos_simulados[
-        "transportista.demo@example.com"
-    ]["must_change_password"] is True
+    assert (
+        usuarios_persistidos_simulados["transportista.demo@example.com"]["must_change_password"]
+        is True
+    )
 
 
-def test_dev_auth_no_carga_datos_demo_automaticamente(
-    monkeypatch, estudios, dev_auth_on
-):
+def test_dev_auth_no_carga_datos_demo_automaticamente(monkeypatch, estudios, dev_auth_on):
     monkeypatch.setattr(
         dev_demo,
         "obtener_repositorio",
@@ -395,9 +372,7 @@ def test_dev_auth_no_carga_datos_demo_automaticamente(
     assert not estudios.obtener(1).tiene_presupuesto
 
 
-def test_dev_seed_demo_no_funciona_sin_dev_auth(
-    monkeypatch, estudios
-):
+def test_dev_seed_demo_no_funciona_sin_dev_auth(monkeypatch, estudios):
     monkeypatch.setattr(
         get_settings(),
         "dev_seed_demo",

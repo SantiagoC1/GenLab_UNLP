@@ -30,9 +30,7 @@ class AvisosEspia(AvisosSimulador):
         canal: str,
         mensaje: str,
     ) -> bool:
-        self.enviados.append(
-            (destinatario, canal, mensaje)
-        )
+        self.enviados.append((destinatario, canal, mensaje))
 
         return True
 
@@ -65,11 +63,7 @@ class AvisosEspia(AvisosSimulador):
         return result
 
     def para(self, destinatario: str) -> list[str]:
-        return [
-            message
-            for recipient, _, message in self.enviados
-            if recipient == destinatario
-        ]
+        return [message for recipient, _, message in self.enviados if recipient == destinatario]
 
 
 class AvisosCaido(AvisosIntegracion):

@@ -28,6 +28,7 @@ from app.modules.cupones.schemas import (
 INTEGRACION = "cupones"
 VIGENTE = "Vigente"
 
+
 def coupon_event_key(
     event: str,
     codes: list[str],
@@ -38,11 +39,10 @@ def coupon_event_key(
         separators=(",", ":"),
     )
 
-    digest = sha256(
-        payload.encode("utf-8")
-    ).hexdigest()
+    digest = sha256(payload.encode("utf-8")).hexdigest()
 
     return f"coupon-{event}-{digest}"
+
 
 class CuponesServicio:
     def __init__(

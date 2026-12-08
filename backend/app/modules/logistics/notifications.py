@@ -30,8 +30,7 @@ def build_empty_route_message(route_date: date) -> str:
     formatted_date = route_date.strftime("%d/%m/%Y")
 
     return (
-        "No hay muestras pendientes de recolección "
-        f"en su provincia para el día {formatted_date}."
+        f"No hay muestras pendientes de recolección en su provincia para el día {formatted_date}."
     )
 
 
@@ -80,24 +79,15 @@ class LogisticsNotificationService:
 
         active_carriers = repository.get_active_carriers()
 
-        eligible = any(
-            str(carrier["id"]) == carrier_id
-            for carrier in active_carriers
-        )
+        eligible = any(str(carrier["id"]) == carrier_id for carrier in active_carriers)
 
         if not eligible:
-            raise ValueError(
-                "The carrier is not eligible for daily notifications."
-            )
+            raise ValueError("The carrier is not eligible for daily notifications.")
 
-        recipient = self.notifications.obtener_destinatario(
-            carrier_id
-        )
+        recipient = self.notifications.obtener_destinatario(carrier_id)
 
         if recipient.rol != Rol.TRANSPORTISTA:
-            raise ValueError(
-                "The recipient is not a carrier."
-            )
+            raise ValueError("The recipient is not a carrier.")
 
         if recipient.bloqueado:
             return False
@@ -112,13 +102,9 @@ class LogisticsNotificationService:
             )
 
             if route is None:
-                raise LookupError(
-                    "The daily route has not been generated."
-                )
+                raise LookupError("The daily route has not been generated.")
 
-            stops = repository.get_route_stops(
-                route["id"]
-            )
+            stops = repository.get_route_stops(route["id"])
 
             has_stops = bool(stops)
 
@@ -128,9 +114,7 @@ class LogisticsNotificationService:
             has_stops=has_stops,
         )
 
-        event_key = build_daily_event_key(
-            route_date
-        )
+        event_key = build_daily_event_key(route_date)
 
         return self.notifications.notify_user(
             recipient=recipient.email,

@@ -9,7 +9,6 @@ import httpx
 
 from app.core.config import get_settings
 
-
 ARGENTINA_TIMEZONE = timezone(timedelta(hours=-3))
 REQUEST_TIMEOUT = 15.0
 
@@ -65,9 +64,7 @@ class FedexReal(FedexIntegracion):
         self.password = settings.fedex_password
 
         if not self.base_url or not self.username or not self.password:
-            raise FedexIntegrationError(
-                "FedEx integration is not configured"
-            )
+            raise FedexIntegrationError("FedEx integration is not configured")
 
         parsed_url = urlsplit(self.base_url)
 
@@ -79,9 +76,7 @@ class FedexReal(FedexIntegracion):
             or parsed_url.query
             or parsed_url.fragment
         ):
-            raise FedexIntegrationError(
-                "Invalid FedEx base URL"
-            )
+            raise FedexIntegrationError("Invalid FedEx base URL")
 
     def _build_scheduled_date(
         self,
@@ -104,14 +99,10 @@ class FedexReal(FedexIntegracion):
             )
 
         except (TypeError, ValueError) as error:
-            raise FedexIntegrationError(
-                "Invalid FedEx pickup date or time"
-            ) from error
+            raise FedexIntegrationError("Invalid FedEx pickup date or time") from error
 
         if scheduled_at <= datetime.now(ARGENTINA_TIMEZONE):
-            raise FedexIntegrationError(
-                "FedEx pickup must be scheduled in the future"
-            )
+            raise FedexIntegrationError("FedEx pickup must be scheduled in the future")
 
         return scheduled_at.replace(
             tzinfo=None,
@@ -122,17 +113,13 @@ class FedexReal(FedexIntegracion):
         """Accept only tracking URLs belonging to the configured API."""
 
         if not isinstance(url, str) or not url:
-            raise FedexIntegrationError(
-                "Missing FedEx tracking URL"
-            )
+            raise FedexIntegrationError("Missing FedEx tracking URL")
 
         try:
             parsed_url = urlsplit(url)
             parsed_base = urlsplit(self.base_url)
 
-            expected_prefix = (
-                f"{parsed_base.path.rstrip('/')}/retiros/"
-            )
+            expected_prefix = f"{parsed_base.path.rstrip('/')}/retiros/"
 
             if (
                 parsed_url.scheme != parsed_base.scheme
@@ -143,14 +130,12 @@ class FedexReal(FedexIntegracion):
             ):
                 raise ValueError("Unexpected tracking URL")
 
-            pickup_id = parsed_url.path[len(expected_prefix):]
+            pickup_id = parsed_url.path[len(expected_prefix) :]
 
             UUID(pickup_id)
 
         except (TypeError, ValueError) as error:
-            raise FedexIntegrationError(
-                "Invalid FedEx tracking URL"
-            ) from error
+            raise FedexIntegrationError("Invalid FedEx tracking URL") from error
 
         return url
 
@@ -183,17 +168,10 @@ class FedexReal(FedexIntegracion):
             data = response.json()
 
         except (httpx.HTTPError, ValueError) as error:
-            raise FedexIntegrationError(
-                "Unable to retrieve FedEx pickups"
-            ) from error
+            raise FedexIntegrationError("Unable to retrieve FedEx pickups") from error
 
-        if (
-            not isinstance(data, dict)
-            or not isinstance(data.get("retiros"), list)
-        ):
-            raise FedexIntegrationError(
-                "Invalid FedEx pickup list response"
-            )
+        if not isinstance(data, dict) or not isinstance(data.get("retiros"), list):
+            raise FedexIntegrationError("Invalid FedEx pickup list response")
 
         return data
 
@@ -206,9 +184,7 @@ class FedexReal(FedexIntegracion):
         """Schedule a pickup without automatically retrying the POST."""
 
         if not isinstance(lugar, str) or not lugar.strip():
-            raise FedexIntegrationError(
-                "FedEx pickup location is required"
-            )
+            raise FedexIntegrationError("FedEx pickup location is required")
 
         scheduled_date = self._build_scheduled_date(
             dia,
@@ -235,19 +211,13 @@ class FedexReal(FedexIntegracion):
             ) from error
 
         if response.status_code >= 500:
-            raise FedexUncertainPickupError(
-                "FedEx returned an uncertain pickup creation result"
-            )
+            raise FedexUncertainPickupError("FedEx returned an uncertain pickup creation result")
 
         if 400 <= response.status_code < 500:
-            raise FedexIntegrationError(
-                f"FedEx rejected the pickup: HTTP {response.status_code}"
-            )
+            raise FedexIntegrationError(f"FedEx rejected the pickup: HTTP {response.status_code}")
 
         if response.status_code != 201:
-            raise FedexUncertainPickupError(
-                "Unexpected FedEx pickup creation response"
-            )
+            raise FedexUncertainPickupError("Unexpected FedEx pickup creation response")
 
         try:
             data = response.json()
@@ -280,21 +250,15 @@ class FedexReal(FedexIntegracion):
             data = response.json()
 
         except (httpx.HTTPError, ValueError) as error:
-            raise FedexIntegrationError(
-                "Unable to retrieve FedEx pickup status"
-            ) from error
+            raise FedexIntegrationError("Unable to retrieve FedEx pickup status") from error
 
         if not isinstance(data, dict):
-            raise FedexIntegrationError(
-                "Invalid FedEx tracking response"
-            )
+            raise FedexIntegrationError("Invalid FedEx tracking response")
 
         status = data.get("estado")
 
         if status not in ("PROGRAMADO", "RETIRADO"):
-            raise FedexIntegrationError(
-                "Unknown FedEx pickup status"
-            )
+            raise FedexIntegrationError("Unknown FedEx pickup status")
 
         return status
 

@@ -1,18 +1,13 @@
 from datetime import UTC, datetime
+from unittest.mock import Mock
 from urllib.parse import quote
 
 import pytest
 
 from app.core.enums import EstadoEstudio, Rol
-from app.integrations.avisos import obtener_avisos
+from app.integrations.avisos import AvisosSimulador, obtener_avisos
 from app.integrations.obras_sociales import obtener_obras_sociales
 from app.main import app
-from app.modules.presupuesto_pago.repositorio import obtener_repositorio
-from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
-from tests.fakes import AvisosEspia, ObrasSocialesFalsa
-from unittest.mock import Mock
-
-from app.integrations.avisos import AvisosSimulador
 from app.modules.avisos.repositorio import Destinatario
 from app.modules.avisos.repositorio_memoria import (
     RepositorioAvisosEnMemoria,
@@ -21,6 +16,9 @@ from app.modules.avisos.servicio import (
     PersistentStudyNotifications,
     ServicioAvisos,
 )
+from app.modules.presupuesto_pago.repositorio import obtener_repositorio
+from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
+from tests.fakes import AvisosEspia, ObrasSocialesFalsa
 
 LUCIA = "lucia.fernandez@example.com"
 PDF = b"%PDF-1.4 demanda judicial de ejemplo"
@@ -290,13 +288,9 @@ def test_court_decision_does_not_send_external_emails(
 ):
     _, repository, integration = persistent_demand_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
-    integration.enviar_aviso = Mock(
-        wraps=integration.enviar_aviso
-    )
+    integration.enviar_aviso = Mock(wraps=integration.enviar_aviso)
 
     response = enviar(client)
 
@@ -387,9 +381,7 @@ def test_court_decision_is_preserved_without_active_administrative_users(
 ):
     studies, repository, _ = persistent_demand_notifications
 
-    repository.listar_usuarios_por_rol = Mock(
-        return_value=[]
-    )
+    repository.listar_usuarios_por_rol = Mock(return_value=[])
 
     response = enviar(client)
 
@@ -409,9 +401,7 @@ def test_court_decision_survives_notification_failure(
     studies, repository, _ = persistent_demand_notifications
 
     repository.crear_notificacion = Mock(
-        side_effect=ConnectionError(
-            "Notification repository unavailable."
-        )
+        side_effect=ConnectionError("Notification repository unavailable.")
     )
 
     response = enviar(client)
@@ -441,9 +431,7 @@ def test_notification_failure_does_not_prevent_notifying_other_users(
         estudio_id=None,
     ):
         if usuario_id == "admin-1":
-            raise ConnectionError(
-                "Could not persist the first notification."
-            )
+            raise ConnectionError("Could not persist the first notification.")
 
         return original_create(
             usuario_id=usuario_id,
@@ -451,9 +439,7 @@ def test_notification_failure_does_not_prevent_notifying_other_users(
             estudio_id=estudio_id,
         )
 
-    repository.crear_notificacion = Mock(
-        side_effect=create_notification
-    )
+    repository.crear_notificacion = Mock(side_effect=create_notification)
 
     response = enviar(client)
 
@@ -464,9 +450,7 @@ def test_notification_failure_does_not_prevent_notifying_other_users(
 
     assert repository.listar_notificaciones("admin-1") == []
 
-    assert len(
-        repository.listar_notificaciones("admin-2")
-    ) == 1
+    assert len(repository.listar_notificaciones("admin-2")) == 1
 
 
 def test_new_court_decision_after_rejection_creates_new_notifications(
@@ -480,9 +464,7 @@ def test_new_court_decision_after_rejection_creates_new_notifications(
 
     assert first.status_code == 201
 
-    first_demand_date = (
-        studies.obtener(1).cobertura.demanda_en
-    )
+    first_demand_date = studies.obtener(1).cobertura.demanda_en
 
     login_as(Rol.ADMINISTRATIVO_LABORATORIO)
 
@@ -518,7 +500,4 @@ def test_new_court_decision_after_rejection_creates_new_notifications(
 
         assert notifications[0].id != notifications[1].id
 
-        assert all(
-            notification.estudio_id == 1
-            for notification in notifications
-        )
+        assert all(notification.estudio_id == 1 for notification in notifications)

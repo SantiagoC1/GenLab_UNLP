@@ -144,6 +144,7 @@ def apigen_unavailable_error() -> BusinessRuleError:
         code="apigen_unavailable",
     )
 
+
 def reanalysis_not_available_error() -> BusinessRuleError:
     return BusinessRuleError(
         "El estudio no está disponible para solicitar un reanálisis.",

@@ -11,24 +11,27 @@ import httpx
 from app.core.config import get_settings
 from app.core.errors import InvalidIntegration
 
-
 INTEGRACION = "avisos"
 ASUNTO_PREDETERMINADO = "Notificación de GenLab"
 TIMEOUT_SECONDS = 15.0
 
-ESTADOS_AVISO = frozenset({
-    "pendiente",
-    "enviado",
-    "parcial",
-    "fallido",
-})
+ESTADOS_AVISO = frozenset(
+    {
+        "pendiente",
+        "enviado",
+        "parcial",
+        "fallido",
+    }
+)
 
-ESTADOS_ENVIO = frozenset({
-    "pendiente",
-    "procesando",
-    "enviado",
-    "fallido",
-})
+ESTADOS_ENVIO = frozenset(
+    {
+        "pendiente",
+        "procesando",
+        "enviado",
+        "fallido",
+    }
+)
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -96,10 +99,12 @@ def construir_pedido(
         if len(email) > 320 or not EMAIL_PATTERN.fullmatch(email):
             raise ValueError("Dirección de correo electrónico inválida.")
 
-        destinos.append({
-            "canal": canal,
-            "destino": email,
-        })
+        destinos.append(
+            {
+                "canal": canal,
+                "destino": email,
+            }
+        )
 
     pedido = {
         "asunto": asunto,
@@ -138,6 +143,7 @@ class AvisosIntegracion(ABC):
             "email",
             message,
         )
+
     def notify_user(
         self,
         recipient: str,
@@ -149,6 +155,7 @@ class AvisosIntegracion(ABC):
             "email",
             message,
         )
+
     def notify_role(
         self,
         role: str,
@@ -323,10 +330,7 @@ class AvisosReal(AvisosIntegracion):
         if response.status_code not in expected_status:
             raise AvisosError(
                 status_externo=response.status_code,
-                resultado_incierto=(
-                    method == "POST"
-                    and response.status_code >= 500
-                ),
+                resultado_incierto=(method == "POST" and response.status_code >= 500),
             )
 
         try:

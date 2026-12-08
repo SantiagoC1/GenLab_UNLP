@@ -11,7 +11,6 @@ from app.modules.logistics.scheduler import (
 )
 from scripts import logistics_worker
 
-
 ROUTE_DATE = date(2026, 12, 3)
 
 
@@ -54,18 +53,14 @@ def test_default_arguments():
 
 
 def test_single_execution_argument():
-    arguments = logistics_worker.parse_arguments(
-        ["--once"]
-    )
+    arguments = logistics_worker.parse_arguments(["--once"])
 
     assert arguments.once is True
     assert arguments.dry_run is False
 
 
 def test_dry_run_argument():
-    arguments = logistics_worker.parse_arguments(
-        ["--once", "--dry-run"]
-    )
+    arguments = logistics_worker.parse_arguments(["--once", "--dry-run"])
 
     assert arguments.once is True
     assert arguments.dry_run is True
@@ -73,17 +68,13 @@ def test_dry_run_argument():
 
 def test_rejects_continuous_dry_run():
     with pytest.raises(SystemExit) as error:
-        logistics_worker.parse_arguments(
-            ["--dry-run"]
-        )
+        logistics_worker.parse_arguments(["--dry-run"])
 
     assert error.value.code == 2
 
 
 def test_accepts_custom_interval():
-    arguments = logistics_worker.parse_arguments(
-        ["--interval", "120"]
-    )
+    arguments = logistics_worker.parse_arguments(["--interval", "120"])
 
     assert arguments.interval == 120
 
@@ -94,9 +85,7 @@ def test_accepts_custom_interval():
 )
 def test_rejects_invalid_interval(interval):
     with pytest.raises(SystemExit) as error:
-        logistics_worker.parse_arguments(
-            ["--interval", interval]
-        )
+        logistics_worker.parse_arguments(["--interval", interval])
 
     assert error.value.code == 2
 
@@ -105,24 +94,18 @@ def test_successful_cycle_returns_zero():
     scheduler = Mock()
     scheduler.run.return_value = successful_result()
 
-    exit_code = logistics_worker.execute_cycle(
-        scheduler
-    )
+    exit_code = logistics_worker.execute_cycle(scheduler)
 
     assert exit_code == 0
 
-    scheduler.run.assert_called_once_with(
-        dry_run=False
-    )
+    scheduler.run.assert_called_once_with(dry_run=False)
 
 
 def test_failed_carrier_returns_one():
     scheduler = Mock()
     scheduler.run.return_value = failed_result()
 
-    exit_code = logistics_worker.execute_cycle(
-        scheduler
-    )
+    exit_code = logistics_worker.execute_cycle(scheduler)
 
     assert exit_code == 1
 
@@ -130,13 +113,9 @@ def test_failed_carrier_returns_one():
 def test_general_failure_returns_one():
     scheduler = Mock()
 
-    scheduler.run.side_effect = RuntimeError(
-        "Database unavailable"
-    )
+    scheduler.run.side_effect = RuntimeError("Database unavailable")
 
-    exit_code = logistics_worker.execute_cycle(
-        scheduler
-    )
+    exit_code = logistics_worker.execute_cycle(scheduler)
 
     assert exit_code == 1
 
@@ -161,9 +140,7 @@ def test_single_execution_does_not_sleep(monkeypatch):
 
     assert exit_code == 0
 
-    scheduler.run.assert_called_once_with(
-        dry_run=False
-    )
+    scheduler.run.assert_called_once_with(dry_run=False)
 
     sleeper.assert_not_called()
 
@@ -189,9 +166,7 @@ def test_single_dry_run(monkeypatch):
 
     assert exit_code == 0
 
-    scheduler.run.assert_called_once_with(
-        dry_run=True
-    )
+    scheduler.run.assert_called_once_with(dry_run=True)
 
     sleeper.assert_not_called()
 
@@ -282,6 +257,7 @@ def test_worker_rejects_continuous_dry_run():
             dry_run=True,
         )
 
+
 @pytest.fixture
 def main_dependencies(monkeypatch):
     settings = Mock()
@@ -289,14 +265,10 @@ def main_dependencies(monkeypatch):
     settings.logistics_interval_seconds = 60
 
     settings.integracion_optimizacion_recorrido = "real"
-    settings.optimizacion_recorrido_url = (
-        "https://optimizer.example.test"
-    )
+    settings.optimizacion_recorrido_url = "https://optimizer.example.test"
 
     settings.integracion_avisos = "real"
-    settings.avisos_url = (
-        "https://notifications.example.test"
-    )
+    settings.avisos_url = "https://notifications.example.test"
     settings.avisos_api_key = "test-api-key"
 
     scheduler = Mock()
@@ -327,9 +299,7 @@ def main_dependencies(monkeypatch):
 def test_main_uses_configured_interval(main_dependencies):
     _, scheduler, _, runner = main_dependencies
 
-    exit_code = logistics_worker.main(
-        ["--once"]
-    )
+    exit_code = logistics_worker.main(["--once"])
 
     assert exit_code == 0
 
@@ -344,9 +314,7 @@ def test_main_uses_configured_interval(main_dependencies):
 def test_main_uses_interval_override(main_dependencies):
     _, scheduler, _, runner = main_dependencies
 
-    exit_code = logistics_worker.main(
-        ["--once", "--interval", "120"]
-    )
+    exit_code = logistics_worker.main(["--once", "--interval", "120"])
 
     assert exit_code == 0
 
@@ -363,13 +331,9 @@ def test_main_rejects_simulated_integration(
 ):
     settings, _, builder, runner = main_dependencies
 
-    settings.integracion_optimizacion_recorrido = (
-        "simulador"
-    )
+    settings.integracion_optimizacion_recorrido = "simulador"
 
-    exit_code = logistics_worker.main(
-        ["--once"]
-    )
+    exit_code = logistics_worker.main(["--once"])
 
     assert exit_code == 1
 
@@ -384,9 +348,7 @@ def test_main_rejects_missing_optimization_url(
 
     settings.optimizacion_recorrido_url = ""
 
-    exit_code = logistics_worker.main(
-        ["--once"]
-    )
+    exit_code = logistics_worker.main(["--once"])
 
     assert exit_code == 1
 
@@ -399,13 +361,9 @@ def test_main_allows_dry_run_without_real_integration(
 ):
     settings, scheduler, _, runner = main_dependencies
 
-    settings.integracion_optimizacion_recorrido = (
-        "simulador"
-    )
+    settings.integracion_optimizacion_recorrido = "simulador"
 
-    exit_code = logistics_worker.main(
-        ["--once", "--dry-run"]
-    )
+    exit_code = logistics_worker.main(["--once", "--dry-run"])
 
     assert exit_code == 0
 
@@ -422,13 +380,9 @@ def test_main_handles_initialization_failure(
 ):
     _, _, builder, runner = main_dependencies
 
-    builder.side_effect = RuntimeError(
-        "Invalid timezone"
-    )
+    builder.side_effect = RuntimeError("Invalid timezone")
 
-    exit_code = logistics_worker.main(
-        ["--once"]
-    )
+    exit_code = logistics_worker.main(["--once"])
 
     assert exit_code == 1
 
@@ -457,9 +411,7 @@ def test_notification_failure_returns_one():
 
     scheduler.run.return_value = notification_failed_result()
 
-    exit_code = logistics_worker.execute_cycle(
-        scheduler
-    )
+    exit_code = logistics_worker.execute_cycle(scheduler)
 
     assert exit_code == 1
 
@@ -472,9 +424,7 @@ def test_accepted_notification_returns_zero():
 
     scheduler.run.return_value = result
 
-    exit_code = logistics_worker.execute_cycle(
-        scheduler
-    )
+    exit_code = logistics_worker.execute_cycle(scheduler)
 
     assert exit_code == 0
 
@@ -495,9 +445,7 @@ def test_non_business_day_notification_returns_zero():
         ],
     )
 
-    exit_code = logistics_worker.execute_cycle(
-        scheduler
-    )
+    exit_code = logistics_worker.execute_cycle(scheduler)
 
     assert exit_code == 0
 
@@ -544,9 +492,7 @@ def test_main_rejects_simulated_notifications(
 
     settings.integracion_avisos = "simulador"
 
-    exit_code = logistics_worker.main(
-        ["--once"]
-    )
+    exit_code = logistics_worker.main(["--once"])
 
     assert exit_code == 1
 
@@ -561,9 +507,7 @@ def test_main_rejects_missing_notification_url(
 
     settings.avisos_url = ""
 
-    exit_code = logistics_worker.main(
-        ["--once"]
-    )
+    exit_code = logistics_worker.main(["--once"])
 
     assert exit_code == 1
 
@@ -578,9 +522,7 @@ def test_main_rejects_missing_notification_api_key(
 
     settings.avisos_api_key = ""
 
-    exit_code = logistics_worker.main(
-        ["--once"]
-    )
+    exit_code = logistics_worker.main(["--once"])
 
     assert exit_code == 1
 
@@ -597,9 +539,7 @@ def test_main_allows_dry_run_without_real_notifications(
     settings.avisos_url = ""
     settings.avisos_api_key = ""
 
-    exit_code = logistics_worker.main(
-        ["--once", "--dry-run"]
-    )
+    exit_code = logistics_worker.main(["--once", "--dry-run"])
 
     assert exit_code == 0
 
@@ -618,17 +558,13 @@ def test_build_scheduler_includes_notification_service(
 
     settings = Mock()
     settings.logistics_generation_time = time(9, 0)
-    settings.logistics_timezone = (
-        "America/Argentina/Buenos_Aires"
-    )
+    settings.logistics_timezone = "America/Argentina/Buenos_Aires"
 
     optimizer = Mock()
     notification_backend = Mock()
     notification_service = Mock()
 
-    notification_builder = Mock(
-        return_value=notification_service
-    )
+    notification_builder = Mock(return_value=notification_service)
 
     monkeypatch.setattr(
         logistics_worker,
@@ -660,6 +596,4 @@ def test_build_scheduler_includes_notification_service(
     assert scheduler.notification_service is notification_service
     assert scheduler.generation_time == time(9, 0)
 
-    notification_builder.assert_called_once_with(
-        notification_backend
-    )
+    notification_builder.assert_called_once_with(notification_backend)

@@ -10,14 +10,13 @@ import pytest
 
 from app.core.enums import Rol
 from app.integrations import cupones as integracion_cupones
-from app.integrations.avisos import obtener_avisos
+from app.integrations.avisos import AvisosSimulador, obtener_avisos
 from app.integrations.mercadopago import obtener_mercadopago
 from app.main import app
 from app.modules.presupuesto_pago.mercadopago import MercadoPagoConfig
 from app.modules.presupuesto_pago.router import obtener_config_mercadopago
 from tests.fake_supabase import FakeSupabase
 from tests.fakes import AvisosEspia, MercadoPagoFalso
-from app.integrations.avisos import AvisosSimulador
 
 ADMIN_ID = "u-admin"
 PATIENT_ID = "9b1f6a52-0c1d-4e62-8f7a-2f0f4a5d9c11"
@@ -250,9 +249,7 @@ def test_mp_payment_persists_the_notification_and_delivery(
 
     assert delivery["notification_id"] == notification["id"]
     assert delivery["recipient_email"] == PATIENT_MAIL
-    assert delivery["idempotency_key"] == (
-        "genlab-mp-payment-5551234-u-paula"
-    )
+    assert delivery["idempotency_key"] == ("genlab-mp-payment-5551234-u-paula")
     assert delivery["external_notice_id"] is not None
     assert delivery["status"] == "pendiente"
 
@@ -279,11 +276,7 @@ def test_repeated_mp_confirmation_persists_only_one_notification(
     assert len(db.rows("notifications")) == 1
     assert len(db.rows("notification_deliveries")) == 1
 
-    changes = [
-        row
-        for row in db.rows("study_state_history")
-        if row["to_state"] == "Pagado"
-    ]
+    changes = [row for row in db.rows("study_state_history") if row["to_state"] == "Pagado"]
 
     assert len(changes) == 1
 

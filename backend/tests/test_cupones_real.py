@@ -11,6 +11,7 @@ import logging
 import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from uuid import UUID
 
 import httpx
 import pytest
@@ -35,7 +36,6 @@ from app.modules.cupones.repositorio import Cupon
 from app.modules.presupuesto_pago.paciente import CODIGO_EN_EL_PDF
 from tests.fake_supabase import FakeSupabase
 from tests.fakes import AvisosEspia
-from uuid import UUID
 
 URL = "https://modulo.test/functions/v1/cupones-api"
 KEY = "clave-secreta-de-prueba-0123456789"
@@ -94,8 +94,7 @@ class Modulo:
             )
         if path == "/generar_cupones_gerencia":
             expiration_date = (
-                datetime.now(integracion.ARGENTINA_TIMEZONE).date()
-                + timedelta(days=30)
+                datetime.now(integracion.ARGENTINA_TIMEZONE).date() + timedelta(days=30)
             ).isoformat()
 
             nuevos = [
@@ -786,9 +785,7 @@ def test_generation_accepts_the_official_v2_response(cliente, modulo):
         ],
     ],
 )
-def test_generation_rejects_invalid_responses(
-    cliente, modulo, payload
-):
+def test_generation_rejects_invalid_responses(cliente, modulo, payload):
     modulo.respuestas["/generar_cupones_gerencia"] = httpx.Response(
         200,
         json=payload,
@@ -819,12 +816,9 @@ def test_generation_rejects_duplicate_coupon_codes(cliente, modulo):
     "external_state",
     ["disponible", "medico", "paciente"],
 )
-def test_active_coupon_with_past_expiration_is_expired(
-    cliente, modulo, external_state
-):
+def test_active_coupon_with_past_expiration_is_expired(cliente, modulo, external_state):
     yesterday = (
-        datetime.now(integracion.ARGENTINA_TIMEZONE).date()
-        - timedelta(days=1)
+        datetime.now(integracion.ARGENTINA_TIMEZONE).date() - timedelta(days=1)
     ).isoformat()
 
     modulo.agregar(
@@ -839,12 +833,9 @@ def test_active_coupon_with_past_expiration_is_expired(
 
 
 @pytest.mark.parametrize("days_until_expiration", [0, 1, 30])
-def test_coupon_remains_valid_until_its_expiration_date(
-    cliente, modulo, days_until_expiration
-):
+def test_coupon_remains_valid_until_its_expiration_date(cliente, modulo, days_until_expiration):
     expiration = (
-        datetime.now(integracion.ARGENTINA_TIMEZONE).date()
-        + timedelta(days=days_until_expiration)
+        datetime.now(integracion.ARGENTINA_TIMEZONE).date() + timedelta(days=days_until_expiration)
     ).isoformat()
 
     modulo.agregar(
@@ -858,8 +849,7 @@ def test_coupon_remains_valid_until_its_expiration_date(
 
 def test_used_coupon_remains_used_after_expiration(cliente, modulo):
     yesterday = (
-        datetime.now(integracion.ARGENTINA_TIMEZONE).date()
-        - timedelta(days=1)
+        datetime.now(integracion.ARGENTINA_TIMEZONE).date() - timedelta(days=1)
     ).isoformat()
 
     modulo.agregar(
@@ -875,9 +865,7 @@ def test_used_coupon_remains_used_after_expiration(cliente, modulo):
     "expiration",
     ["invalid-date", "2026-13-01", "", 12345],
 )
-def test_invalid_expiration_date_is_an_integration_error(
-    cliente, modulo, expiration
-):
+def test_invalid_expiration_date_is_an_integration_error(cliente, modulo, expiration):
     modulo.agregar(
         "a1b2c3d4",
         estado="disponible",
@@ -888,10 +876,7 @@ def test_invalid_expiration_date_is_an_integration_error(
         cliente.validar_cupon("a1b2c3d4")
 
 
-
-def test_lookup_does_not_assume_a_missing_state_is_available(
-    cliente, modulo
-):
+def test_lookup_does_not_assume_a_missing_state_is_available(cliente, modulo):
     modulo.cupones.append(
         {
             "codigo": "a1b2c3d4",
@@ -903,9 +888,7 @@ def test_lookup_does_not_assume_a_missing_state_is_available(
         cliente.validar_cupon("a1b2c3d4")
 
 
-def test_invalid_generation_response_does_not_store_coupons(
-    client, login_as, db, modulo
-):
+def test_invalid_generation_response_does_not_store_coupons(client, login_as, db, modulo):
     como_gerente(login_as)
 
     modulo.respuestas["/generar_cupones_gerencia"] = httpx.Response(
@@ -939,10 +922,7 @@ def generate_coupons(client, login_as, quantity=1):
 
     assert response.status_code == 201, response.text
 
-    return [
-        coupon["codigo"]
-        for coupon in response.json()
-    ]
+    return [coupon["codigo"] for coupon in response.json()]
 
 
 def assign_coupons_to_doctor(client, codes):
@@ -1000,24 +980,20 @@ def assert_persistent_coupon_notification(
 
     UUID(delivery["external_notice_id"])
 
-    assert delivery["idempotency_key"].startswith(
-        "genlab-coupon-"
-    )
+    assert delivery["idempotency_key"].startswith("genlab-coupon-")
 
     return notification, delivery
 
-def test_generating_coupons_does_not_create_notifications(
-    client, login_as, db, modulo
-):
+
+def test_generating_coupons_does_not_create_notifications(client, login_as, db, modulo):
     generate_coupons(client, login_as, quantity=2)
 
     assert len(db.rows("coupons")) == 2
     assert db.rows("notifications") == []
     assert db.rows("notification_deliveries") == []
 
-def test_assigning_a_coupon_to_a_doctor_creates_a_notification(
-    client, login_as, db, modulo
-):
+
+def test_assigning_a_coupon_to_a_doctor_creates_a_notification(client, login_as, db, modulo):
     codes = generate_coupons(client, login_as)
 
     response = assign_coupons_to_doctor(client, codes)
@@ -1025,12 +1001,10 @@ def test_assigning_a_coupon_to_a_doctor_creates_a_notification(
     assert response.status_code == 200, response.text
     assert response.json()["medico_avisado"] is True
 
-    notification, delivery = (
-        assert_persistent_coupon_notification(
-            db,
-            MEDICO_ID,
-            ANA,
-        )
+    notification, delivery = assert_persistent_coupon_notification(
+        db,
+        MEDICO_ID,
+        ANA,
     )
 
     assert "1 cupón" in notification["message"]
@@ -1043,9 +1017,8 @@ def test_assigning_a_coupon_to_a_doctor_creates_a_notification(
 
     assert len(spy.para(ANA)) == 1
 
-def test_assigning_multiple_coupons_creates_only_one_notification(
-    client, login_as, db, modulo
-):
+
+def test_assigning_multiple_coupons_creates_only_one_notification(client, login_as, db, modulo):
     codes = generate_coupons(
         client,
         login_as,
@@ -1057,12 +1030,10 @@ def test_assigning_multiple_coupons_creates_only_one_notification(
     assert response.status_code == 200, response.text
     assert response.json()["medico_avisado"] is True
 
-    notification, _ = (
-        assert_persistent_coupon_notification(
-            db,
-            MEDICO_ID,
-            ANA,
-        )
+    notification, _ = assert_persistent_coupon_notification(
+        db,
+        MEDICO_ID,
+        ANA,
     )
 
     assert "3 cupones" in notification["message"]
@@ -1070,18 +1041,14 @@ def test_assigning_multiple_coupons_creates_only_one_notification(
     assert len(db.rows("notifications")) == 1
     assert len(db.rows("notification_deliveries")) == 1
 
-    assert all(
-        coupon["doctor_id"] == MEDICO_ID
-        for coupon in db.rows("coupons")
-    )
+    assert all(coupon["doctor_id"] == MEDICO_ID for coupon in db.rows("coupons"))
 
     spy = app.dependency_overrides[obtener_avisos]()
 
     assert len(spy.para(ANA)) == 1
 
-def test_assigning_a_coupon_to_a_patient_creates_a_notification(
-    client, login_as, db, modulo
-):
+
+def test_assigning_a_coupon_to_a_patient_creates_a_notification(client, login_as, db, modulo):
     codes = generate_coupons(client, login_as)
 
     response = assign_coupons_to_doctor(client, codes)
@@ -1098,12 +1065,10 @@ def test_assigning_a_coupon_to_a_patient_creates_a_notification(
     assert response.status_code == 200, response.text
     assert response.json()["paciente_avisado"] is True
 
-    notification, delivery = (
-        assert_persistent_coupon_notification(
-            db,
-            "u-paula",
-            PAULA,
-        )
+    notification, delivery = assert_persistent_coupon_notification(
+        db,
+        "u-paula",
+        PAULA,
     )
 
     assert notification["user_id"] != PACIENTE_ID
@@ -1118,14 +1083,11 @@ def test_assigning_a_coupon_to_a_patient_creates_a_notification(
     assert len(spy.para(ANA)) == 1
     assert len(spy.para(PAULA)) == 1
 
-def test_rejected_doctor_assignment_does_not_create_notifications(
-    client, login_as, db, modulo
-):
+
+def test_rejected_doctor_assignment_does_not_create_notifications(client, login_as, db, modulo):
     codes = generate_coupons(client, login_as)
 
-    modulo.rechazos[
-        ("/asignar_cupon_a_medico", codes[0])
-    ] = responder(404)
+    modulo.rechazos[("/asignar_cupon_a_medico", codes[0])] = responder(404)
 
     response = assign_coupons_to_doctor(client, codes)
 
@@ -1140,18 +1102,15 @@ def test_rejected_doctor_assignment_does_not_create_notifications(
 
     assert spy.enviados == []
 
-def test_rejected_patient_assignment_does_not_create_notifications(
-    client, login_as, db, modulo
-):
+
+def test_rejected_patient_assignment_does_not_create_notifications(client, login_as, db, modulo):
     codes = generate_coupons(client, login_as)
 
     response = assign_coupons_to_doctor(client, codes)
 
     assert response.status_code == 200
 
-    modulo.rechazos[
-        ("/asignar_cupon_a_paciente", codes[0])
-    ] = responder(409)
+    modulo.rechazos[("/asignar_cupon_a_paciente", codes[0])] = responder(409)
 
     como_medico(login_as)
 
@@ -1173,9 +1132,8 @@ def test_rejected_patient_assignment_does_not_create_notifications(
 
     assert spy.para(PAULA) == []
 
-def test_repeated_doctor_assignment_does_not_duplicate_notifications(
-    client, login_as, db, modulo
-):
+
+def test_repeated_doctor_assignment_does_not_duplicate_notifications(client, login_as, db, modulo):
     codes = generate_coupons(client, login_as)
 
     first_response = assign_coupons_to_doctor(
@@ -1199,6 +1157,7 @@ def test_repeated_doctor_assignment_does_not_duplicate_notifications(
 
     assert len(spy.para(ANA)) == 1
 
+
 class FailingCouponNotifications(AvisosEspia):
     """Simulates an uncertain response from the email service."""
 
@@ -1207,16 +1166,14 @@ class FailingCouponNotifications(AvisosEspia):
             status_externo=503,
             resultado_incierto=True,
         )
-def test_email_failure_does_not_undo_doctor_assignment(
-    client, login_as, db, modulo
-):
+
+
+def test_email_failure_does_not_undo_doctor_assignment(client, login_as, db, modulo):
     codes = generate_coupons(client, login_as)
 
     failing_notifications = FailingCouponNotifications()
 
-    app.dependency_overrides[obtener_avisos] = (
-        lambda: failing_notifications
-    )
+    app.dependency_overrides[obtener_avisos] = lambda: failing_notifications
 
     response = assign_coupons_to_doctor(client, codes)
 
@@ -1245,9 +1202,8 @@ def test_email_failure_does_not_undo_doctor_assignment(
     assert delivery["external_notice_id"] is None
     assert delivery["external_status_code"] == 503
 
-def test_email_failure_does_not_undo_patient_assignment(
-    client, login_as, db, modulo
-):
+
+def test_email_failure_does_not_undo_patient_assignment(client, login_as, db, modulo):
     codes = generate_coupons(client, login_as)
 
     response = assign_coupons_to_doctor(client, codes)
@@ -1256,9 +1212,7 @@ def test_email_failure_does_not_undo_patient_assignment(
 
     failing_notifications = FailingCouponNotifications()
 
-    app.dependency_overrides[obtener_avisos] = (
-        lambda: failing_notifications
-    )
+    app.dependency_overrides[obtener_avisos] = lambda: failing_notifications
 
     como_medico(login_as)
 
@@ -1306,9 +1260,8 @@ def test_email_failure_does_not_undo_patient_assignment(
     assert delivery["external_notice_id"] is None
     assert delivery["external_status_code"] == 503
 
-def test_coupon_notifications_are_private_to_each_recipient(
-    client, login_as, db, modulo
-):
+
+def test_coupon_notifications_are_private_to_each_recipient(client, login_as, db, modulo):
     codes = generate_coupons(client, login_as)
 
     response = assign_coupons_to_doctor(client, codes)
@@ -1342,24 +1295,16 @@ def test_coupon_notifications_are_private_to_each_recipient(
     # The doctor can access only their own notification.
     como_medico(login_as)
 
-    assert client.get(
-        f"/avisos/{doctor_id}"
-    ).status_code == 200
+    assert client.get(f"/avisos/{doctor_id}").status_code == 200
 
-    assert client.get(
-        f"/avisos/{patient_id}"
-    ).status_code == 404
+    assert client.get(f"/avisos/{patient_id}").status_code == 404
 
     # The patient can access only their own notification.
     como_paciente(login_as)
 
-    assert client.get(
-        f"/avisos/{patient_id}"
-    ).status_code == 200
+    assert client.get(f"/avisos/{patient_id}").status_code == 200
 
-    assert client.get(
-        f"/avisos/{doctor_id}"
-    ).status_code == 404
+    assert client.get(f"/avisos/{doctor_id}").status_code == 404
 
     # Another patient cannot access either notification.
     como_paciente(
@@ -1368,21 +1313,13 @@ def test_coupon_notifications_are_private_to_each_recipient(
         email="otra@example.com",
     )
 
-    assert client.get(
-        f"/avisos/{doctor_id}"
-    ).status_code == 404
+    assert client.get(f"/avisos/{doctor_id}").status_code == 404
 
-    assert client.get(
-        f"/avisos/{patient_id}"
-    ).status_code == 404
+    assert client.get(f"/avisos/{patient_id}").status_code == 404
 
     # The manager cannot access other users' notifications.
     como_gerente(login_as)
 
-    assert client.get(
-        f"/avisos/{doctor_id}"
-    ).status_code == 404
+    assert client.get(f"/avisos/{doctor_id}").status_code == 404
 
-    assert client.get(
-        f"/avisos/{patient_id}"
-    ).status_code == 404
+    assert client.get(f"/avisos/{patient_id}").status_code == 404

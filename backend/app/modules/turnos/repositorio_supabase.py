@@ -260,9 +260,7 @@ class RepositorioTurnosSupabase(RepositorioTurnos):
             "appointment_id": appointment_id,
         }
 
-        return _muestra(
-            table("samples").insert(row).execute().data[0]
-        )
+        return _muestra(table("samples").insert(row).execute().data[0])
 
     def listar_muestras(self, estudio_id: int) -> list[Muestra]:
         rows = (
@@ -288,7 +286,6 @@ class RepositorioTurnosSupabase(RepositorioTurnos):
         timestamp = _utc(now)
 
         while True:
-
             rows = (
                 table("appointments")
                 .select(APPOINTMENT_COLUMNS)
@@ -303,10 +300,7 @@ class RepositorioTurnosSupabase(RepositorioTurnos):
                 .data
             )
 
-            appointments.extend(
-                _turno(row)
-                for row in rows
-            )
+            appointments.extend(_turno(row) for row in rows)
 
             if len(rows) < page_size:
                 break

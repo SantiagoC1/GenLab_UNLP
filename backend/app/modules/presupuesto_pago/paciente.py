@@ -99,6 +99,8 @@ def avisar(avisos: AvisosIntegracion, destinatario: str, mensaje: str) -> bool:
         return avisos.enviar_aviso(destinatario, CANAL_AVISO, mensaje)
     except Exception:
         return False
+
+
 def notify_study_safely(
     integration: AvisosIntegracion,
     recipient: str,
@@ -116,6 +118,8 @@ def notify_study_safely(
         )
     except Exception:
         return False
+
+
 def notify_role_safely(
     integration: AvisosIntegracion,
     role: str,
@@ -131,6 +135,7 @@ def notify_role_safely(
         )
     except Exception:
         return False
+
 
 class PacienteServicio:
     def __init__(
@@ -256,9 +261,7 @@ class PacienteServicio:
             estudio.id, EstadoEstudio.PAGADO, ahora, usuario_id
         )
 
-        asiento = self.repositorio.registrar_asiento(
-            estudio, importe, metodo, ahora, codigo
-        )
+        asiento = self.repositorio.registrar_asiento(estudio, importe, metodo, ahora, codigo)
 
         avisado = notify_study_safely(
             integration=self.avisos,
@@ -407,19 +410,13 @@ class PacienteServicio:
                 contenido,
             )
 
-            cobertura.url_autorizar = (
-                solicitud.url_autorizar or cobertura.url_autorizar
-            )
+            cobertura.url_autorizar = solicitud.url_autorizar or cobertura.url_autorizar
 
-            cobertura.url_rechazar = (
-                solicitud.url_rechazar or cobertura.url_rechazar
-            )
+            cobertura.url_rechazar = solicitud.url_rechazar or cobertura.url_rechazar
 
         cobertura.demanda = contenido
 
-        cobertura.demanda_nombre = (
-            unquote(nombre or "").strip() or "demanda.pdf"
-        )[:120]
+        cobertura.demanda_nombre = (unquote(nombre or "").strip() or "demanda.pdf")[:120]
 
         cobertura.demanda_en = datetime.now(UTC)
 

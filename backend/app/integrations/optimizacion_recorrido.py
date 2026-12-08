@@ -43,9 +43,7 @@ class OptimizacionRecorridoIntegracion(ABC):
         """Devuelve las coordenadas en el orden del recorrido."""
 
 
-class OptimizacionRecorridoSimulador(
-    OptimizacionRecorridoIntegracion
-):
+class OptimizacionRecorridoSimulador(OptimizacionRecorridoIntegracion):
     """Simulador disponible para desarrollo y pruebas."""
 
     def ordenar_recorrido(
@@ -55,9 +53,7 @@ class OptimizacionRecorridoSimulador(
         return [dict(coordenada) for coordenada in coordenadas]
 
 
-class OptimizacionRecorridoReal(
-    OptimizacionRecorridoIntegracion
-):
+class OptimizacionRecorridoReal(OptimizacionRecorridoIntegracion):
     """Cliente HTTP del servicio real de MA9."""
 
     def __init__(self, client: httpx.Client | None = None):
@@ -77,17 +73,9 @@ class OptimizacionRecorridoReal(
             raise InvalidIntegration("optimizacion_recorrido")
 
         try:
-            claves_originales = [
-                _clave_coordenada(coordenada)
-                for coordenada in coordenadas
-            ]
+            claves_originales = [_clave_coordenada(coordenada) for coordenada in coordenadas]
 
-            body = {
-                "coordenadas": [
-                    {"lat": lat, "lon": lon}
-                    for lat, lon in claves_originales
-                ]
-            }
+            body = {"coordenadas": [{"lat": lat, "lon": lon} for lat, lon in claves_originales]}
 
             if self.client is not None:
                 response = self.client.post(
@@ -114,36 +102,22 @@ class OptimizacionRecorridoReal(
             if not isinstance(recorrido, list):
                 raise ValueError("Respuesta inválida de MA9.")
 
-            claves_recibidas = [
-                _clave_coordenada(coordenada)
-                for coordenada in recorrido
-            ]
+            claves_recibidas = [_clave_coordenada(coordenada) for coordenada in recorrido]
 
             # Verificar que no se hayan agregado, eliminado
             # ni duplicado coordenadas.
-            if Counter(claves_originales) != Counter(
-                claves_recibidas
-            ):
-                raise ValueError(
-                    "MA9 modificó las coordenadas originales."
-                )
+            if Counter(claves_originales) != Counter(claves_recibidas):
+                raise ValueError("MA9 modificó las coordenadas originales.")
 
             # Verificar que se conserve el origen.
             if claves_recibidas[0] != claves_originales[0]:
-                raise ValueError(
-                    "MA9 modificó el punto de partida."
-                )
+                raise ValueError("MA9 modificó el punto de partida.")
 
             # Verificar que se conserve el destino.
             if claves_recibidas[-1] != claves_originales[-1]:
-                raise ValueError(
-                    "MA9 modificó el punto de destino."
-                )
+                raise ValueError("MA9 modificó el punto de destino.")
 
-            return [
-                {"lat": lat, "lon": lon}
-                for lat, lon in claves_recibidas
-            ]
+            return [{"lat": lat, "lon": lon} for lat, lon in claves_recibidas]
 
         except (
             httpx.HTTPError,
@@ -152,18 +126,11 @@ class OptimizacionRecorridoReal(
             TypeError,
             OverflowError,
         ) as exc:
-            raise InvalidIntegration(
-                "optimizacion_recorrido"
-            ) from exc
+            raise InvalidIntegration("optimizacion_recorrido") from exc
 
 
-def obtener_optimizacion_recorrido() -> (
-    OptimizacionRecorridoIntegracion
-):
-    if (
-        get_settings().integracion_optimizacion_recorrido
-        == "real"
-    ):
+def obtener_optimizacion_recorrido() -> OptimizacionRecorridoIntegracion:
+    if get_settings().integracion_optimizacion_recorrido == "real":
         return OptimizacionRecorridoReal()
 
     return OptimizacionRecorridoSimulador()

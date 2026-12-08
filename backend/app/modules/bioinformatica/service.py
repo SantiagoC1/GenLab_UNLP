@@ -1,17 +1,25 @@
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.core.errors import BusinessRuleError
 from app.integrations.apigen import (
-    ApigenIntegrationError,
     ApigenIntegracion,
+    ApigenIntegrationError,
     obtener_apigen,
 )
 from app.modules.bioinformatica import errors
+from app.modules.bioinformatica.notifications import (
+    notify_analysis_result_available,
+    notify_raw_data_available,
+)
+from app.modules.bioinformatica.report import (
+    generate_analysis_report,
+)
 from app.modules.bioinformatica.repository import (
     ANALYSIS_STATE,
     AVAILABLE_STATE,
     IN_TRANSIT_STATE,
+    RESULT_STATE,
     BioinformaticsRepository,
     get_repository,
 )
@@ -22,32 +30,18 @@ from app.modules.bioinformatica.schemas import (
     CatalogVariantResponse,
     CompleteAnalysisRequest,
     RawDataResponse,
-    ResultResponse,
-    VariantCatalogResponse,
-    VariantRequest,
-    VariantResponse,
-)
-from app.modules.bioinformatica.report import (
-    generate_analysis_report,
-)
-from app.modules.turnos.servicio import TurnosServicio
-from app.modules.bioinformatica.schemas import (
-    StudyResultAvailabilityResponse,
-    StudyResultResponse,
-)
-
-from app.modules.bioinformatica.schemas import (
     ReanalysisPathologyResponse,
     ReanalysisPreviewResponse,
     ReanalysisRequest,
     ReanalysisResponse,
+    ResultResponse,
+    StudyResultAvailabilityResponse,
+    StudyResultResponse,
+    VariantCatalogResponse,
+    VariantRequest,
+    VariantResponse,
 )
-
-from app.modules.bioinformatica.repository import RESULT_STATE
-from app.modules.bioinformatica.notifications import (
-    notify_raw_data_available,
-    notify_analysis_result_available,
-)
+from app.modules.turnos.servicio import TurnosServicio
 
 logger = logging.getLogger(__name__)
 
@@ -61,17 +55,13 @@ CLASSIFICATION_MAP = {
 
 
 class BioinformaticsService:
-
     def __init__(
         self,
         repository: BioinformaticsRepository,
         apigen: ApigenIntegracion | None = None,
     ):
         self.repository = repository
-        self.apigen = (
-            apigen if apigen is not None
-            else obtener_apigen()
-        )
+        self.apigen = apigen if apigen is not None else obtener_apigen()
 
     # ========================================================
     # INTERNAL VALIDATIONS
@@ -91,9 +81,7 @@ class BioinformaticsService:
         user_id: str,
         require_open: bool = False,
     ) -> dict:
-        analysis = self.repository.get_analysis(
-            analysis_id
-        )
+        analysis = self.repository.get_analysis(analysis_id)
 
         if analysis is None:
             raise errors.analysis_not_found_error()
@@ -105,9 +93,7 @@ class BioinformaticsService:
             if analysis["finished_at"] is not None:
                 raise errors.analysis_finished_error()
 
-            study = self._get_study(
-                analysis["study_id"]
-            )
+            study = self._get_study(analysis["study_id"])
 
             if study["state"] != ANALYSIS_STATE:
                 raise errors.study_not_available_error()
@@ -115,38 +101,25 @@ class BioinformaticsService:
         return analysis
 
     def _parse_datetime(self, value: str) -> datetime:
-        return datetime.fromisoformat(
-            value.replace("Z", "+00:00")
-        )
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
     def _get_current_raw_data(
         self,
         study_id: int,
     ) -> dict:
-        raw_data = self.repository.get_latest_raw_data(
-            study_id
-        )
+        raw_data = self.repository.get_latest_raw_data(study_id)
 
         if raw_data is None:
             raise errors.raw_data_required_error()
 
-        resampling = self.repository.get_latest_resampling(
-            study_id
-        )
+        resampling = self.repository.get_latest_resampling(study_id)
 
         if resampling is not None:
-            raw_data_created_at = self._parse_datetime(
-                raw_data["created_at"]
-            )
+            raw_data_created_at = self._parse_datetime(raw_data["created_at"])
 
-            resampling_created_at = self._parse_datetime(
-                resampling["created_at"]
-            )
+            resampling_created_at = self._parse_datetime(resampling["created_at"])
 
-            if (
-                raw_data_created_at
-                <= resampling_created_at
-            ):
+            if raw_data_created_at <= resampling_created_at:
                 raise errors.raw_data_required_error()
 
             if resampling["resolved_at"] is None:
@@ -158,9 +131,7 @@ class BioinformaticsService:
         self,
         study: dict,
     ) -> AvailableStudyResponse:
-        genes = self.repository.get_study_genes(
-            study["id"]
-        )
+        genes = self.repository.get_study_genes(study["id"])
 
         return AvailableStudyResponse(
             **study,
@@ -196,10 +167,7 @@ class BioinformaticsService:
     ) -> list[AvailableStudyResponse]:
         studies = self.repository.list_studies_in_transit()
 
-        return [
-            self._build_study_response(study)
-            for study in studies
-        ]
+        return [self._build_study_response(study) for study in studies]
 
     def list_available_studies(
         self,
@@ -210,16 +178,12 @@ class BioinformaticsService:
 
         for study in studies:
             try:
-                self._get_current_raw_data(
-                    study["id"]
-                )
+                self._get_current_raw_data(study["id"])
 
             except BusinessRuleError:
                 continue
 
-            available_studies.append(
-                self._build_study_response(study)
-            )
+            available_studies.append(self._build_study_response(study))
 
         return available_studies
 
@@ -264,8 +228,7 @@ class BioinformaticsService:
 
         except Exception as exc:
             logger.error(
-                "Raw data attachment could not be confirmed "
-                "for study %s",
+                "Raw data attachment could not be confirmed for study %s",
                 study_id,
             )
 
@@ -273,9 +236,7 @@ class BioinformaticsService:
             # transaction outcome cannot be confirmed.
             raise errors.persistence_error() from exc
 
-        response = RawDataResponse(
-            **result["raw_data"]
-        )
+        response = RawDataResponse(**result["raw_data"])
 
         try:
             notified = notify_raw_data_available(
@@ -293,8 +254,7 @@ class BioinformaticsService:
 
         except Exception:
             logger.exception(
-                "Unexpected notification failure "
-                "after attaching raw data %s",
+                "Unexpected notification failure after attaching raw data %s",
                 response.id,
             )
 
@@ -311,14 +271,10 @@ class BioinformaticsService:
             require_open=True,
         )
 
-        raw_data = self._get_current_raw_data(
-            analysis["study_id"]
-        )
+        raw_data = self._get_current_raw_data(analysis["study_id"])
 
         try:
-            return self.repository.download_raw_data(
-                raw_data["file_path"]
-            )
+            return self.repository.download_raw_data(raw_data["file_path"])
 
         except Exception as exc:
             raise errors.storage_error() from exc
@@ -339,9 +295,7 @@ class BioinformaticsService:
 
         self._get_current_raw_data(study_id)
 
-        existing_analysis = (
-            self.repository.get_open_analysis(study_id)
-        )
+        existing_analysis = self.repository.get_open_analysis(study_id)
 
         if existing_analysis is not None:
             raise errors.analysis_already_assigned_error()
@@ -352,32 +306,21 @@ class BioinformaticsService:
             user_id,
         )
 
-        return AnalysisResponse(
-            **result["analysis"]
-        )
+        return AnalysisResponse(**result["analysis"])
 
     def list_assigned_analyses(
         self,
         user_id: str,
     ) -> list[AnalysisResponse]:
-        analyses = self.repository.list_assigned_analyses(
-            user_id
-        )
+        analyses = self.repository.list_assigned_analyses(user_id)
 
         active_analyses = []
 
         for analysis in analyses:
-            study = self.repository.get_study(
-                analysis["study_id"]
-            )
+            study = self.repository.get_study(analysis["study_id"])
 
-            if (
-                study is not None
-                and study["state"] == ANALYSIS_STATE
-            ):
-                active_analyses.append(
-                    AnalysisResponse(**analysis)
-                )
+            if study is not None and study["state"] == ANALYSIS_STATE:
+                active_analyses.append(AnalysisResponse(**analysis))
 
         return active_analyses
 
@@ -393,13 +336,9 @@ class BioinformaticsService:
 
         study_id = analysis["study_id"]
 
-        genes = self.repository.get_study_genes(
-            study_id
-        )
+        genes = self.repository.get_study_genes(study_id)
 
-        variants = self.repository.list_variants(
-            analysis_id
-        )
+        variants = self.repository.list_variants(analysis_id)
 
         has_raw_data = True
 
@@ -414,9 +353,7 @@ class BioinformaticsService:
             genes=genes,
             variants=variants,
             has_raw_data=has_raw_data,
-            has_result=bool(
-                analysis.get("result_pdf_path")
-            ),
+            has_result=bool(analysis.get("result_pdf_path")),
         )
 
     # ========================================================
@@ -441,7 +378,6 @@ class BioinformaticsService:
             code="invalid_apigen_classification",
         )
 
-
     def _search_apigen_variants(
         self,
         gene: str,
@@ -460,12 +396,9 @@ class BioinformaticsService:
         except ApigenIntegrationError as exc:
             raise BusinessRuleError(
                 "No se pudo consultar el catálogo de APIGen.",
-                status_code=(
-                    400 if exc.status_code == 400 else 503
-                ),
+                status_code=(400 if exc.status_code == 400 else 503),
                 code="apigen_catalog_error",
             ) from exc
-
 
     def _validate_analysis_gene(
         self,
@@ -474,20 +407,14 @@ class BioinformaticsService:
     ) -> str:
         normalized_gene = gene.strip().upper()
 
-        genes = self.repository.get_study_genes(
-            analysis["study_id"]
-        )
+        genes = self.repository.get_study_genes(analysis["study_id"])
 
-        allowed_genes = {
-            item["gene"]
-            for item in genes
-        }
+        allowed_genes = {item["gene"] for item in genes}
 
         if normalized_gene not in allowed_genes:
             raise errors.gene_not_allowed_error()
 
         return normalized_gene
-
 
     def get_variant_catalog(
         self,
@@ -528,11 +455,7 @@ class BioinformaticsService:
                         row["variante"].split(":", 1)[-1],
                     ),
                     protein=row.get("proteina"),
-                    classification=(
-                        self._normalize_classification(
-                            row["clasificacion"]
-                        )
-                    ),
+                    classification=(self._normalize_classification(row["clasificacion"])),
                 )
             )
 
@@ -542,7 +465,6 @@ class BioinformaticsService:
             limit=page["limit"],
             offset=page["offset"],
         )
-
 
     def _find_catalog_variant(
         self,
@@ -584,6 +506,7 @@ class BioinformaticsService:
             status_code=422,
             code="variant_not_in_catalog",
         )
+
     def register_variant(
         self,
         analysis_id: int,
@@ -610,15 +533,9 @@ class BioinformaticsService:
                 code="invalid_variant",
             )
 
-        existing_variants = (
-            self.repository.list_variants(analysis_id)
-        )
+        existing_variants = self.repository.list_variants(analysis_id)
 
-        if any(
-            item["gene"] == gene
-            and item["variant"] == variant
-            for item in existing_variants
-        ):
+        if any(item["gene"] == gene and item["variant"] == variant for item in existing_variants):
             raise errors.duplicate_variant_error()
 
         catalog_variant = self._find_catalog_variant(
@@ -626,14 +543,9 @@ class BioinformaticsService:
             variant,
         )
 
-        classification = self._normalize_classification(
-            catalog_variant["clasificacion"]
-        )
+        classification = self._normalize_classification(catalog_variant["clasificacion"])
 
-        if (
-            request.classification is not None
-            and request.classification != classification
-        ):
+        if request.classification is not None and request.classification != classification:
             raise BusinessRuleError(
                 "La clasificación no coincide con APIGen.",
                 status_code=422,
@@ -664,14 +576,9 @@ class BioinformaticsService:
             require_open=True,
         )
 
-        variants = self.repository.list_variants(
-            analysis_id
-        )
+        variants = self.repository.list_variants(analysis_id)
 
-        if not any(
-            item["id"] == variant_id
-            for item in variants
-        ):
+        if not any(item["id"] == variant_id for item in variants):
             raise errors.variant_not_found_error()
 
         self._execute_operation(
@@ -680,6 +587,7 @@ class BioinformaticsService:
             variant_id,
             user_id,
         )
+
     def _build_variant_snapshot(
         self,
         variants: list[dict],
@@ -697,6 +605,7 @@ class BioinformaticsService:
                 key=lambda item: item["id"],
             )
         ]
+
     def _build_apigen_variant_ids(
         self,
         variants: list[dict],
@@ -708,17 +617,15 @@ class BioinformaticsService:
 
             if copies not in (1, 2):
                 raise BusinessRuleError(
-                    "La cantidad de copias de la variante "
-                    "no es válida.",
+                    "La cantidad de copias de la variante no es válida.",
                     status_code=422,
                     code="invalid_variant_copies",
                 )
 
-            variant_ids.extend(
-                [item["variant"]] * copies
-            )
+            variant_ids.extend([item["variant"]] * copies)
 
         return variant_ids
+
     def _evaluate_diagnoses(
         self,
         pathologies: list[dict],
@@ -735,8 +642,7 @@ class BioinformaticsService:
 
             except ApigenIntegrationError as exc:
                 raise BusinessRuleError(
-                    "No se pudo obtener el resultado "
-                    "diagnóstico desde APIGen.",
+                    "No se pudo obtener el resultado diagnóstico desde APIGen.",
                     status_code=503,
                     code="apigen_diagnosis_error",
                 ) from exc
@@ -747,8 +653,7 @@ class BioinformaticsService:
                 "negativo",
             ):
                 raise BusinessRuleError(
-                    "APIGen devolvió un resultado "
-                    "diagnóstico desconocido.",
+                    "APIGen devolvió un resultado diagnóstico desconocido.",
                     status_code=502,
                     code="invalid_apigen_diagnosis",
                 )
@@ -762,6 +667,7 @@ class BioinformaticsService:
             )
 
         return diagnoses
+
     def _evaluate_secondary_findings(
         self,
         study: dict,
@@ -774,10 +680,7 @@ class BioinformaticsService:
         if not variant_ids:
             return []
 
-        excluded_pathologies = [
-            item["code"]
-            for item in pathologies
-        ]
+        excluded_pathologies = [item["code"] for item in pathologies]
 
         try:
             return self.apigen.hallazgos_secundarios(
@@ -787,18 +690,16 @@ class BioinformaticsService:
 
         except ApigenIntegrationError as exc:
             raise BusinessRuleError(
-                "No se pudieron consultar los hallazgos "
-                "secundarios mediante APIGen.",
+                "No se pudieron consultar los hallazgos secundarios mediante APIGen.",
                 status_code=503,
                 code="apigen_secondary_findings_error",
             ) from exc
+
     def _get_analysis_pathologies(
         self,
         study_id: int,
     ) -> list[dict]:
-        rows = self.repository.get_study_pathologies(
-            study_id
-        )
+        rows = self.repository.get_study_pathologies(study_id)
 
         pathologies = []
 
@@ -807,8 +708,7 @@ class BioinformaticsService:
 
             if not isinstance(pathology, dict):
                 raise BusinessRuleError(
-                    "No se pudo recuperar una patología "
-                    "asociada al estudio.",
+                    "No se pudo recuperar una patología asociada al estudio.",
                     status_code=409,
                     code="invalid_study_pathology",
                 )
@@ -818,16 +718,14 @@ class BioinformaticsService:
 
             if not code or not code.strip():
                 raise BusinessRuleError(
-                    "Una patología del estudio no tiene "
-                    "un código válido para APIGen.",
+                    "Una patología del estudio no tiene un código válido para APIGen.",
                     status_code=409,
                     code="missing_pathology_code",
                 )
 
             if not name or not name.strip():
                 raise BusinessRuleError(
-                    "Una patología del estudio no tiene "
-                    "un nombre válido.",
+                    "Una patología del estudio no tiene un nombre válido.",
                     status_code=409,
                     code="missing_pathology_name",
                 )
@@ -850,17 +748,11 @@ class BioinformaticsService:
         study: dict,
         analysis: dict,
     ) -> tuple[dict, dict, dict]:
-        patient = self.repository.get_patient(
-            study["patient_id"]
-        )
+        patient = self.repository.get_patient(study["patient_id"])
 
-        physician = self.repository.get_user(
-            study["requested_by"]
-        )
+        physician = self.repository.get_user(study["requested_by"])
 
-        bioinformatician = self.repository.get_user(
-            analysis["bioinformatician_id"]
-        )
+        bioinformatician = self.repository.get_user(analysis["bioinformatician_id"])
 
         if not patient:
             raise BusinessRuleError(
@@ -878,8 +770,7 @@ class BioinformaticsService:
 
         if not bioinformatician:
             raise BusinessRuleError(
-                "No se encontraron los datos "
-                "del bioinformático.",
+                "No se encontraron los datos del bioinformático.",
                 status_code=409,
                 code="report_bioinformatician_not_found",
             )
@@ -917,7 +808,7 @@ class BioinformaticsService:
                 diagnoses=diagnoses,
                 secondary_findings=secondary_findings,
                 outcome=outcome,
-                generated_at=datetime.now(timezone.utc),
+                generated_at=datetime.now(UTC),
             )
 
         except Exception as exc:
@@ -954,19 +845,14 @@ class BioinformaticsService:
             require_open=True,
         )
 
-        study = self._get_study(
-            analysis["study_id"]
-        )
+        study = self._get_study(analysis["study_id"])
 
-        self._get_current_raw_data(
-            study["id"]
-        )
+        self._get_current_raw_data(study["id"])
 
         if request.outcome == "ADNInsuficiente":
             if appointments_service is None:
                 raise BusinessRuleError(
-                    "El servicio de remuestreo "
-                    "no está disponible.",
+                    "El servicio de remuestreo no está disponible.",
                     status_code=503,
                     code="resampling_service_unavailable",
                 )
@@ -977,51 +863,34 @@ class BioinformaticsService:
                 appointments_service=appointments_service,
             )
 
-        variants = self.repository.list_variants(
-            analysis_id
-        )
+        variants = self.repository.list_variants(analysis_id)
 
-        outcome = (
-            "ConVariantes"
-            if variants
-            else "Negativo"
-        )
+        outcome = "ConVariantes" if variants else "Negativo"
 
         if request.outcome != outcome:
             raise BusinessRuleError(
-                "El resultado seleccionado no coincide "
-                "con las variantes registradas.",
+                "El resultado seleccionado no coincide con las variantes registradas.",
                 status_code=422,
                 code="analysis_outcome_mismatch",
             )
 
-        expected_variants = self._build_variant_snapshot(
-            variants
-        )
+        expected_variants = self._build_variant_snapshot(variants)
 
-        genes = self.repository.get_study_genes(
-            study["id"]
-        )
+        genes = self.repository.get_study_genes(study["id"])
 
-        pathologies = self._get_analysis_pathologies(
-            study["id"]
-        )
+        pathologies = self._get_analysis_pathologies(study["id"])
 
-        variant_ids = self._build_apigen_variant_ids(
-            variants
-        )
+        variant_ids = self._build_apigen_variant_ids(variants)
 
         diagnoses = self._evaluate_diagnoses(
             pathologies,
             variant_ids,
         )
 
-        secondary_findings = (
-            self._evaluate_secondary_findings(
-                study,
-                pathologies,
-                variant_ids,
-            )
+        secondary_findings = self._evaluate_secondary_findings(
+            study,
+            pathologies,
+            variant_ids,
         )
 
         pdf_content = self._generate_result_pdf(
@@ -1064,11 +933,7 @@ class BioinformaticsService:
             )
 
             try:
-                persisted_analysis = (
-                    self.repository.get_analysis(
-                        analysis_id
-                    )
-                )
+                persisted_analysis = self.repository.get_analysis(analysis_id)
 
             except Exception:
                 logger.exception(
@@ -1087,8 +952,7 @@ class BioinformaticsService:
             if (
                 persisted_analysis
                 and persisted_analysis.get("finished_at")
-                and persisted_analysis.get("result_pdf_path")
-                == pdf_path
+                and persisted_analysis.get("result_pdf_path") == pdf_path
             ):
                 result = {
                     "analysis": persisted_analysis,
@@ -1096,8 +960,7 @@ class BioinformaticsService:
 
             else:
                 logger.warning(
-                    "Preserving uploaded report %s after "
-                    "an unconfirmed completion attempt",
+                    "Preserving uploaded report %s after an unconfirmed completion attempt",
                     pdf_path,
                 )
 
@@ -1116,9 +979,7 @@ class BioinformaticsService:
             study_id=completed_analysis["study_id"],
             outcome=completed_analysis["outcome"],
             finished_at=completed_analysis["finished_at"],
-            has_result=bool(
-                completed_analysis["result_pdf_path"]
-            ),
+            has_result=bool(completed_analysis["result_pdf_path"]),
         )
 
         if response.has_result:
@@ -1139,8 +1000,7 @@ class BioinformaticsService:
 
             except Exception:
                 logger.exception(
-                    "Unexpected notification failure "
-                    "after completing analysis %s",
+                    "Unexpected notification failure after completing analysis %s",
                     response.analysis_id,
                 )
 
@@ -1165,21 +1025,14 @@ class BioinformaticsService:
     ) -> dict:
         study = self._get_study(study_id)
 
-        patient = self.repository.get_patient(
-            study["patient_id"]
-        )
+        patient = self.repository.get_patient(study["patient_id"])
 
         if not patient:
             raise errors.study_not_found_error()
 
-        account_user_id = patient.get(
-            "account_user_id"
-        )
+        account_user_id = patient.get("account_user_id")
 
-        if (
-            account_user_id is None
-            or str(account_user_id) != str(user_id)
-        ):
+        if account_user_id is None or str(account_user_id) != str(user_id):
             raise errors.study_not_found_error()
 
         return study
@@ -1188,9 +1041,7 @@ class BioinformaticsService:
         self,
         study_id: int,
     ) -> dict:
-        analysis = self.repository.get_latest_result(
-            study_id
-        )
+        analysis = self.repository.get_latest_result(study_id)
 
         if not analysis:
             raise errors.result_not_available_error()
@@ -1219,23 +1070,16 @@ class BioinformaticsService:
             user_id,
         )
 
-        analysis = self._get_available_result(
-            study_id
-        )
+        analysis = self._get_available_result(study_id)
 
-        variants = self.repository.list_variants(
-            analysis["id"]
-        )
+        variants = self.repository.list_variants(analysis["id"])
 
         return StudyResultResponse(
             study_id=study_id,
             analysis_id=analysis["id"],
             outcome=analysis["outcome"],
             finished_at=analysis["finished_at"],
-            variants=[
-                VariantResponse(**variant)
-                for variant in variants
-            ],
+            variants=[VariantResponse(**variant) for variant in variants],
             has_result=True,
         )
 
@@ -1250,9 +1094,7 @@ class BioinformaticsService:
         )
 
         try:
-            self._get_available_result(
-                study_id
-            )
+            self._get_available_result(study_id)
 
         except BusinessRuleError as exc:
             if exc.code != "result_not_available":
@@ -1272,20 +1114,13 @@ class BioinformaticsService:
         self,
         study_id: int,
     ) -> bytes:
-        analysis = self._get_available_result(
-            study_id
-        )
+        analysis = self._get_available_result(study_id)
 
         result_path = analysis["result_pdf_path"]
 
-        expected_prefix = (
-            f"studies/{study_id}/"
-            f"analyses/{analysis['id']}/"
-        )
+        expected_prefix = f"studies/{study_id}/analyses/{analysis['id']}/"
 
-        if not result_path.startswith(
-            expected_prefix
-        ):
+        if not result_path.startswith(expected_prefix):
             logger.error(
                 "Invalid result path for analysis %s",
                 analysis["id"],
@@ -1294,9 +1129,7 @@ class BioinformaticsService:
             raise errors.result_not_available_error()
 
         try:
-            content = self.repository.download_result(
-                result_path
-            )
+            content = self.repository.download_result(result_path)
 
         except Exception as exc:
             logger.exception(
@@ -1321,9 +1154,7 @@ class BioinformaticsService:
             user_id,
         )
 
-        return self._download_result_pdf(
-            study_id
-        )
+        return self._download_result_pdf(study_id)
 
     def download_patient_result(
         self,
@@ -1335,9 +1166,7 @@ class BioinformaticsService:
             user_id,
         )
 
-        return self._download_result_pdf(
-            study_id
-        )
+        return self._download_result_pdf(study_id)
 
     def _complete_insufficient_dna(
         self,
@@ -1361,17 +1190,12 @@ class BioinformaticsService:
 
         except Exception as exc:
             logger.exception(
-                "Could not confirm insufficient DNA completion "
-                "for analysis %s",
+                "Could not confirm insufficient DNA completion for analysis %s",
                 analysis_id,
             )
 
             try:
-                persisted_analysis = (
-                    self.repository.get_analysis(
-                        analysis_id
-                    )
-                )
+                persisted_analysis = self.repository.get_analysis(analysis_id)
 
             except Exception:
                 logger.exception(
@@ -1390,8 +1214,7 @@ class BioinformaticsService:
             if (
                 not persisted_analysis
                 or not persisted_analysis.get("finished_at")
-                or persisted_analysis.get("outcome")
-                != "ADNInsuficiente"
+                or persisted_analysis.get("outcome") != "ADNInsuficiente"
             ):
                 raise BusinessRuleError(
                     "No se pudo confirmar la solicitud "
@@ -1409,14 +1232,11 @@ class BioinformaticsService:
         if (
             not completed_analysis
             or not completed_analysis.get("finished_at")
-            or completed_analysis.get("outcome")
-            != "ADNInsuficiente"
-            or completed_analysis.get("result_pdf_path")
-            is not None
+            or completed_analysis.get("outcome") != "ADNInsuficiente"
+            or completed_analysis.get("result_pdf_path") is not None
         ):
             raise BusinessRuleError(
-                "No se pudo verificar el cierre "
-                "del análisis por ADN insuficiente.",
+                "No se pudo verificar el cierre del análisis por ADN insuficiente.",
                 status_code=503,
                 code="resampling_completion_uncertain",
             )
@@ -1436,9 +1256,7 @@ class BioinformaticsService:
             pathologies = self.apigen.listar_patologias()
 
         except Exception as exc:
-            logger.exception(
-                "Could not retrieve APIGen pathologies"
-            )
+            logger.exception("Could not retrieve APIGen pathologies")
 
             raise errors.apigen_unavailable_error() from exc
 
@@ -1464,11 +1282,9 @@ class BioinformaticsService:
 
             code = code.strip().upper()
 
-            normalized_pathologies[code] = (
-                ReanalysisPathologyResponse(
-                    code=code,
-                    name=name.strip(),
-                )
+            normalized_pathologies[code] = ReanalysisPathologyResponse(
+                code=code,
+                name=name.strip(),
             )
 
         return sorted(
@@ -1511,19 +1327,10 @@ class BioinformaticsService:
         if not isinstance(genes, list):
             raise errors.apigen_unavailable_error()
 
-        if any(
-            not isinstance(gene, str)
-            or not gene.strip()
-            for gene in genes
-        ):
+        if any(not isinstance(gene, str) or not gene.strip() for gene in genes):
             raise errors.apigen_unavailable_error()
 
-        return sorted(
-            {
-                gene.strip().upper()
-                for gene in genes
-            }
-        )
+        return sorted({gene.strip().upper() for gene in genes})
 
     def _validate_reanalysis_study(
         self,
@@ -1538,17 +1345,11 @@ class BioinformaticsService:
         if study["state"] != RESULT_STATE:
             raise errors.reanalysis_not_available_error()
 
-        self._get_available_result(
-            study_id
-        )
+        self._get_available_result(study_id)
 
-        self._get_current_raw_data(
-            study_id
-        )
+        self._get_current_raw_data(study_id)
 
-        open_analysis = self.repository.get_open_analysis(
-            study_id
-        )
+        open_analysis = self.repository.get_open_analysis(study_id)
 
         if open_analysis is not None:
             raise errors.reanalysis_not_available_error()
@@ -1566,60 +1367,29 @@ class BioinformaticsService:
             user_id,
         )
 
-        pathology = self._get_reanalysis_pathology(
-            pathology_code
-        )
+        pathology = self._get_reanalysis_pathology(pathology_code)
 
-        associated_pathologies = (
-            self._get_analysis_pathologies(
-                study_id
-            )
-        )
+        associated_pathologies = self._get_analysis_pathologies(study_id)
 
-        associated_codes = {
-            item["code"]
-            for item in associated_pathologies
-        }
+        associated_codes = {item["code"] for item in associated_pathologies}
 
         if pathology.code in associated_codes:
-            raise (
-                errors.reanalysis_pathology_already_associated_error()
-            )
+            raise (errors.reanalysis_pathology_already_associated_error())
 
-        candidate_genes = set(
-            self._get_reanalysis_candidate_genes(
-                pathology.code
-            )
-        )
+        candidate_genes = set(self._get_reanalysis_candidate_genes(pathology.code))
 
-        analyzed_genes = set(
-            self.repository.get_analyzed_genes(
-                study_id
-            )
-        )
+        analyzed_genes = set(self.repository.get_analyzed_genes(study_id))
 
         if not analyzed_genes:
-            raise (
-                errors.analyzed_gene_history_not_found_error()
-            )
+            raise (errors.analyzed_gene_history_not_found_error())
 
-        pending_genes = sorted(
-            candidate_genes - analyzed_genes
-        )
+        pending_genes = sorted(candidate_genes - analyzed_genes)
 
-        excluded_genes = sorted(
-            candidate_genes & analyzed_genes
-        )
+        excluded_genes = sorted(candidate_genes & analyzed_genes)
 
-        existing_request = (
-            self.repository.get_pending_reanalysis(
-                study_id
-            )
-        )
+        existing_request = self.repository.get_pending_reanalysis(study_id)
 
-        has_pending_request = (
-            existing_request is not None
-        )
+        has_pending_request = existing_request is not None
 
         return ReanalysisPreviewResponse(
             study_id=study_id,
@@ -1629,12 +1399,10 @@ class BioinformaticsService:
             analyzed_genes=sorted(analyzed_genes),
             pending_genes=pending_genes,
             excluded_genes=excluded_genes,
-            can_request=(
-                bool(pending_genes)
-                and not has_pending_request
-            ),
+            can_request=(bool(pending_genes) and not has_pending_request),
             has_pending_request=has_pending_request,
         )
+
     def request_reanalysis(
         self,
         study_id: int,
@@ -1669,35 +1437,16 @@ class BioinformaticsService:
             error_message = str(exc).lower()
 
             error_mapping = {
-                "study not found":
-                    errors.study_not_found_error,
-
-                "study result is not available":
-                    errors.reanalysis_not_available_error,
-
-                "completed analysis not found":
-                    errors.reanalysis_not_available_error,
-
-                "study has an open analysis":
-                    errors.reanalysis_not_available_error,
-
-                "current raw data not found":
-                    errors.raw_data_required_error,
-
-                "pathology already associated with study":
-                    errors.reanalysis_pathology_already_associated_error,
-
-                "study already has a pending reanalysis":
-                    errors.reanalysis_already_requested_error,
-
-                "analyzed gene history not found":
-                    errors.analyzed_gene_history_not_found_error,
-
-                "no new genes to analyze":
-                    errors.reanalysis_no_new_genes_error,
-
-                "pathology does not have associated genes":
-                    errors.reanalysis_no_new_genes_error,
+                "study not found": errors.study_not_found_error,
+                "study result is not available": errors.reanalysis_not_available_error,
+                "completed analysis not found": errors.reanalysis_not_available_error,
+                "study has an open analysis": errors.reanalysis_not_available_error,
+                "current raw data not found": errors.raw_data_required_error,
+                "pathology already associated with study": errors.reanalysis_pathology_already_associated_error,
+                "study already has a pending reanalysis": errors.reanalysis_already_requested_error,
+                "analyzed gene history not found": errors.analyzed_gene_history_not_found_error,
+                "no new genes to analyze": errors.reanalysis_no_new_genes_error,
+                "pathology does not have associated genes": errors.reanalysis_no_new_genes_error,
             }
 
             for message, error_factory in error_mapping.items():
@@ -1705,8 +1454,7 @@ class BioinformaticsService:
                     raise error_factory() from exc
 
             logger.exception(
-                "Could not confirm reanalysis request "
-                "for study %s",
+                "Could not confirm reanalysis request for study %s",
                 study_id,
             )
 
@@ -1718,9 +1466,7 @@ class BioinformaticsService:
                 code="reanalysis_request_uncertain",
             ) from exc
 
-        return ReanalysisResponse(
-            **result
-        )
+        return ReanalysisResponse(**result)
 
     def get_reanalysis_request(
         self,
@@ -1732,20 +1478,13 @@ class BioinformaticsService:
             user_id,
         )
 
-        request = self.repository.get_pending_reanalysis(
-            study_id
-        )
+        request = self.repository.get_pending_reanalysis(study_id)
 
         if request is None:
             return None
 
-        return ReanalysisResponse(
-            **request
-        )
-
+        return ReanalysisResponse(**request)
 
 
 def get_service() -> BioinformaticsService:
-    return BioinformaticsService(
-        get_repository()
-    )
+    return BioinformaticsService(get_repository())

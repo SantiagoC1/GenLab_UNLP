@@ -48,7 +48,6 @@ class Destinatario:
 
 
 class RepositorioAvisos(ABC):
-
     @abstractmethod
     def register_notification_delivery_atomic(
         self,
@@ -160,9 +159,7 @@ def verificar_idempotencia(
         or envio.asunto != asunto
         or envio.notificacion_id != notificacion_id
     ):
-        raise ConflictoIdempotencia(
-            "La clave de idempotencia ya pertenece a otro envío."
-        )
+        raise ConflictoIdempotencia("La clave de idempotencia ya pertenece a otro envío.")
 
 
 def obtener_repositorio() -> RepositorioAvisos:

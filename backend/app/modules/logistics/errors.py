@@ -4,7 +4,6 @@ from postgrest.exceptions import APIError
 
 from app.core.errors import BusinessRuleError
 
-
 PICKUP_ERRORS = {
     "Invalid pickup parameters": (
         422,
@@ -123,10 +122,7 @@ def translate_pickup_error(error: APIError) -> BusinessRuleError:
     message = error.message or ""
 
     for database_message, error_definition in PICKUP_ERRORS.items():
-        if (
-            message == database_message
-            or message.startswith(f"{database_message}: ")
-        ):
+        if message == database_message or message.startswith(f"{database_message}: "):
             status_code, code, user_message = error_definition
 
             return BusinessRuleError(
@@ -136,6 +132,7 @@ def translate_pickup_error(error: APIError) -> BusinessRuleError:
             )
 
     return pickup_persistence_error()
+
 
 _DELIVERY_ERRORS: dict[str, tuple[int, str, str]] = {
     "Invalid delivery parameters": (
@@ -262,6 +259,7 @@ def batch_not_found_error() -> BusinessRuleError:
         code="batch_not_found",
     )
 
+
 _FEDEX_ERRORS: dict[str, tuple[int, str, str]] = {
     "Invalid batch ID": (
         422,
@@ -371,19 +369,14 @@ def translate_fedex_error(
             code=code,
         )
 
-    if (
-        message.startswith("Study ")
-        and message.endswith(" is not ready for shipment")
-    ):
+    if message.startswith("Study ") and message.endswith(" is not ready for shipment"):
         return BusinessRuleError(
             "Uno de los estudios no está listo para su envío.",
             status_code=409,
             code="study_not_ready_for_shipment",
         )
 
-    if message.startswith(
-        "Concurrent state change for study "
-    ):
+    if message.startswith("Concurrent state change for study "):
         return BusinessRuleError(
             "El estado de un estudio cambió durante la operación.",
             status_code=409,

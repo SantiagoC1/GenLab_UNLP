@@ -7,12 +7,14 @@ from fastapi.responses import Response
 from app.core.enums import Rol
 from app.core.security import require_role
 from app.integrations.avisos import AvisosIntegracion, obtener_avisos
+from app.modules.avisos.servicio import build_study_notifications
 from app.modules.presupuesto_pago.repositorio import RepositorioEstudios
 from app.modules.presupuesto_pago.repositorio import obtener_repositorio as obtener_estudios
 from app.modules.turnos import reglas
 from app.modules.turnos.remuestreos import RepositorioRemuestreos
 from app.modules.turnos.remuestreos import obtener_repositorio as obtener_remuestreos
 from app.modules.turnos.repositorio import RepositorioTurnos, obtener_repositorio
+from app.modules.turnos.repositorio_supabase import RepositorioTurnosSupabase
 from app.modules.turnos.schemas import (
     AgendaSalida,
     CancelacionSalida,
@@ -30,8 +32,6 @@ from app.modules.turnos.schemas import (
     TurnosLibresSalida,
 )
 from app.modules.turnos.servicio import TurnosServicio
-from app.modules.avisos.servicio import build_study_notifications
-from app.modules.turnos.repositorio_supabase import RepositorioTurnosSupabase
 
 # Turnos y documentos: el paciente, sobre sus propios estudios.
 exigir_paciente = require_role(Rol.PACIENTE)

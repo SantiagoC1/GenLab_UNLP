@@ -1,14 +1,10 @@
+from unittest.mock import Mock
+
 import pytest
 
 from app.core.enums import Rol
-from app.integrations.avisos import AvisosIntegracion, obtener_avisos
+from app.integrations.avisos import AvisosIntegracion, AvisosSimulador, obtener_avisos
 from app.main import app
-from app.modules.presupuesto_pago import router as router_presupuesto
-from app.modules.presupuesto_pago.repositorio import obtener_repositorio
-from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
-from unittest.mock import Mock
-
-from app.integrations.avisos import AvisosSimulador
 from app.modules.avisos.repositorio import Destinatario
 from app.modules.avisos.repositorio_memoria import (
     RepositorioAvisosEnMemoria,
@@ -17,10 +13,14 @@ from app.modules.avisos.servicio import (
     PersistentStudyNotifications,
     ServicioAvisos,
 )
+from app.modules.presupuesto_pago import router as router_presupuesto
+from app.modules.presupuesto_pago.repositorio import obtener_repositorio
+from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
 from app.modules.presupuesto_pago.repositorio_supabase import (
     RepositorioEstudiosSupabase,
 )
 from app.modules.presupuesto_pago.servicio import PresupuestoServicio
+
 
 class AvisosEspia(AvisosIntegracion):
     def __init__(self):
@@ -90,6 +90,7 @@ def test_los_endpoints_exigen_el_rol_administrativo(client, login_as):
     login_as(Rol.ADMINISTRATIVO_LABORATORIO)
     assert client.get("/presupuesto_pago/estudios-pendientes").status_code == 200
 
+
 @pytest.fixture
 def persistent_notifications():
     recipient = Destinatario(
@@ -129,9 +130,7 @@ def test_budget_emission_creates_an_internal_notification(
 
     result = service.emitir(1, "admin-1")
 
-    notifications = notification_repository.listar_notificaciones(
-        "patient-1"
-    )
+    notifications = notification_repository.listar_notificaciones("patient-1")
 
     assert result.paciente_avisado is True
     assert len(notifications) == 1
@@ -153,13 +152,9 @@ def test_budget_emission_registers_the_external_delivery(
 
     service.emitir(1, "admin-1")
 
-    delivery = notification_repository.obtener_envio_por_clave(
-        "genlab-budget-1-patient-1"
-    )
+    delivery = notification_repository.obtener_envio_por_clave("genlab-budget-1-patient-1")
 
-    notifications = notification_repository.listar_notificaciones(
-        "patient-1"
-    )
+    notifications = notification_repository.listar_notificaciones("patient-1")
 
     assert delivery is not None
     assert delivery.notificacion_id == notifications[0].id
@@ -174,9 +169,7 @@ def test_budget_remains_published_when_notification_fails():
     integration = AvisosEspia()
 
     integration.notify_study = Mock(
-        side_effect=ConnectionError(
-            "Notification service unavailable."
-        )
+        side_effect=ConnectionError("Notification service unavailable.")
     )
 
     service = PresupuestoServicio(

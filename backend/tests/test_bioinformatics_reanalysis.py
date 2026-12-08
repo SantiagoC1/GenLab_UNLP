@@ -7,8 +7,8 @@ from app.core.enums import Rol
 from app.core.errors import BusinessRuleError
 from app.main import app
 from app.modules.bioinformatica.repository import (
-    BioinformaticsRepository,
     RESULT_STATE,
+    BioinformaticsRepository,
 )
 from app.modules.bioinformatica.schemas import (
     ReanalysisRequest,
@@ -18,7 +18,6 @@ from app.modules.bioinformatica.service import (
     get_service,
 )
 
-
 STUDY_ID = 100
 ANALYSIS_ID = 200
 PHYSICIAN_ID = "11111111-1111-4111-8111-111111111111"
@@ -26,9 +25,7 @@ OTHER_PHYSICIAN_ID = "22222222-2222-4222-8222-222222222222"
 TIMESTAMP = "2026-12-01T12:00:00+00:00"
 
 BASE_PATH = "/bioinformatica/physician"
-REANALYSIS_PATH = (
-    f"{BASE_PATH}/studies/{STUDY_ID}/reanalysis"
-)
+REANALYSIS_PATH = f"{BASE_PATH}/studies/{STUDY_ID}/reanalysis"
 
 
 @pytest.fixture
@@ -46,10 +43,7 @@ def repository():
         "study_id": STUDY_ID,
         "outcome": "ConVariantes",
         "finished_at": TIMESTAMP,
-        "result_pdf_path": (
-            f"studies/{STUDY_ID}/analyses/"
-            f"{ANALYSIS_ID}/result.pdf"
-        ),
+        "result_pdf_path": (f"studies/{STUDY_ID}/analyses/{ANALYSIS_ID}/result.pdf"),
     }
 
     repository.get_latest_raw_data.return_value = {
@@ -137,20 +131,14 @@ def stored_request():
 
 @pytest.fixture
 def api_service(service):
-    previous_overrides = dict(
-        app.dependency_overrides
-    )
+    previous_overrides = dict(app.dependency_overrides)
 
-    app.dependency_overrides[get_service] = (
-        lambda: service
-    )
+    app.dependency_overrides[get_service] = lambda: service
 
     yield service
 
     app.dependency_overrides.clear()
-    app.dependency_overrides.update(
-        previous_overrides
-    )
+    app.dependency_overrides.update(previous_overrides)
 
 
 def assert_business_error(
@@ -216,9 +204,7 @@ def test_rejects_invalid_pathology_catalog(
     apigen,
     invalid_response,
 ):
-    apigen.listar_patologias.return_value = (
-        invalid_response
-    )
+    apigen.listar_patologias.return_value = invalid_response
 
     with pytest.raises(BusinessRuleError) as exception:
         service.list_reanalysis_pathologies()
@@ -234,9 +220,7 @@ def test_handles_pathology_catalog_failure(
     service,
     apigen,
 ):
-    apigen.listar_patologias.side_effect = (
-        RuntimeError("Integration unavailable")
-    )
+    apigen.listar_patologias.side_effect = RuntimeError("Integration unavailable")
 
     with pytest.raises(BusinessRuleError) as exception:
         service.list_reanalysis_pathologies()
@@ -348,9 +332,7 @@ def test_preview_with_pending_request(
     repository,
     stored_request,
 ):
-    repository.get_pending_reanalysis.return_value = (
-        stored_request
-    )
+    repository.get_pending_reanalysis.return_value = stored_request
 
     result = service.preview_reanalysis(
         STUDY_ID,
@@ -422,9 +404,7 @@ def test_preview_requires_available_result_state(
     repository,
     study_state,
 ):
-    repository.get_study.return_value["state"] = (
-        study_state
-    )
+    repository.get_study.return_value["state"] = study_state
 
     with pytest.raises(BusinessRuleError) as exception:
         service.preview_reanalysis(
@@ -473,9 +453,7 @@ def test_preview_rejects_invalid_original_result(
     repository,
     invalid_result,
 ):
-    repository.get_latest_result.return_value.update(
-        invalid_result
-    )
+    repository.get_latest_result.return_value.update(invalid_result)
 
     with pytest.raises(BusinessRuleError) as exception:
         service.preview_reanalysis(
@@ -652,9 +630,7 @@ def test_preview_rejects_invalid_gene_catalog(
     apigen,
     invalid_genes,
 ):
-    apigen.genes_por_patologia.return_value = (
-        invalid_genes
-    )
+    apigen.genes_por_patologia.return_value = invalid_genes
 
     with pytest.raises(BusinessRuleError) as exception:
         service.preview_reanalysis(
@@ -674,9 +650,7 @@ def test_preview_handles_gene_integration_failure(
     service,
     apigen,
 ):
-    apigen.genes_por_patologia.side_effect = (
-        RuntimeError("Integration unavailable")
-    )
+    apigen.genes_por_patologia.side_effect = RuntimeError("Integration unavailable")
 
     with pytest.raises(BusinessRuleError) as exception:
         service.preview_reanalysis(
@@ -702,17 +676,11 @@ def test_creates_pending_reanalysis_request(
     repository,
     stored_request,
 ):
-    repository.request_reanalysis.return_value = (
-        stored_request
-    )
+    repository.request_reanalysis.return_value = stored_request
 
-    original_study = deepcopy(
-        repository.get_study.return_value
-    )
+    original_study = deepcopy(repository.get_study.return_value)
 
-    original_analysis = deepcopy(
-        repository.get_latest_result.return_value
-    )
+    original_analysis = deepcopy(repository.get_latest_result.return_value)
 
     result = service.request_reanalysis(
         STUDY_ID,
@@ -746,15 +714,9 @@ def test_creates_pending_reanalysis_request(
         ],
     )
 
-    assert (
-        repository.get_study.return_value
-        == original_study
-    )
+    assert repository.get_study.return_value == original_study
 
-    assert (
-        repository.get_latest_result.return_value
-        == original_analysis
-    )
+    assert repository.get_latest_result.return_value == original_analysis
 
 
 def test_rejects_duplicate_reanalysis_request(
@@ -762,9 +724,7 @@ def test_rejects_duplicate_reanalysis_request(
     repository,
     stored_request,
 ):
-    repository.get_pending_reanalysis.return_value = (
-        stored_request
-    )
+    repository.get_pending_reanalysis.return_value = stored_request
 
     with pytest.raises(BusinessRuleError) as exception:
         service.request_reanalysis(
@@ -796,9 +756,7 @@ def test_rejects_request_without_new_genes(
     apigen,
     candidate_genes,
 ):
-    apigen.genes_por_patologia.return_value = (
-        candidate_genes
-    )
+    apigen.genes_por_patologia.return_value = candidate_genes
 
     with pytest.raises(BusinessRuleError) as exception:
         service.request_reanalysis(
@@ -912,9 +870,7 @@ def test_maps_database_business_errors(
     expected_code,
     expected_status,
 ):
-    repository.request_reanalysis.side_effect = (
-        RuntimeError(database_message)
-    )
+    repository.request_reanalysis.side_effect = RuntimeError(database_message)
 
     with pytest.raises(BusinessRuleError) as exception:
         service.request_reanalysis(
@@ -934,9 +890,7 @@ def test_handles_uncertain_request_response(
     service,
     repository,
 ):
-    repository.request_reanalysis.side_effect = (
-        TimeoutError("Database response lost")
-    )
+    repository.request_reanalysis.side_effect = TimeoutError("Database response lost")
 
     with pytest.raises(BusinessRuleError) as exception:
         service.request_reanalysis(
@@ -960,15 +914,11 @@ def test_recovers_existing_request_after_uncertain_response(
     stored_request,
 ):
     def persist_then_fail(**kwargs):
-        repository.get_pending_reanalysis.return_value = (
-            stored_request
-        )
+        repository.get_pending_reanalysis.return_value = stored_request
 
         raise TimeoutError("Database response lost")
 
-    repository.request_reanalysis.side_effect = (
-        persist_then_fail
-    )
+    repository.request_reanalysis.side_effect = persist_then_fail
 
     with pytest.raises(BusinessRuleError) as exception:
         service.request_reanalysis(
@@ -1005,9 +955,7 @@ def test_returns_existing_reanalysis_request(
     repository,
     stored_request,
 ):
-    repository.get_pending_reanalysis.return_value = (
-        stored_request
-    )
+    repository.get_pending_reanalysis.return_value = stored_request
 
     result = service.get_reanalysis_request(
         STUDY_ID,
@@ -1057,13 +1005,9 @@ def test_repository_sends_expected_rpc_parameters(
 ):
     database = Mock()
 
-    database.rpc.return_value.execute.return_value.data = (
-        stored_request
-    )
+    database.rpc.return_value.execute.return_value.data = stored_request
 
-    repository = BioinformaticsRepository(
-        client=database
-    )
+    repository = BioinformaticsRepository(client=database)
 
     result = repository.request_reanalysis(
         study_id=STUDY_ID,
@@ -1109,13 +1053,9 @@ def test_repository_rejects_invalid_rpc_response(
 ):
     database = Mock()
 
-    database.rpc.return_value.execute.return_value.data = (
-        invalid_response
-    )
+    database.rpc.return_value.execute.return_value.data = invalid_response
 
-    repository = BioinformaticsRepository(
-        client=database
-    )
+    repository = BioinformaticsRepository(client=database)
 
     with pytest.raises(RuntimeError):
         repository.request_reanalysis(
@@ -1142,9 +1082,7 @@ def test_physician_can_list_pathologies(
         id=PHYSICIAN_ID,
     )
 
-    response = client.get(
-        f"{BASE_PATH}/reanalysis/pathologies"
-    )
+    response = client.get(f"{BASE_PATH}/reanalysis/pathologies")
 
     assert response.status_code == 200
     assert len(response.json()) == 2
@@ -1190,9 +1128,7 @@ def test_physician_can_request_reanalysis(
         id=PHYSICIAN_ID,
     )
 
-    repository.request_reanalysis.return_value = (
-        stored_request
-    )
+    repository.request_reanalysis.return_value = stored_request
 
     response = client.post(
         REANALYSIS_PATH,
@@ -1220,9 +1156,7 @@ def test_physician_can_consult_pending_request(
         id=PHYSICIAN_ID,
     )
 
-    repository.get_pending_reanalysis.return_value = (
-        stored_request
-    )
+    repository.get_pending_reanalysis.return_value = stored_request
 
     response = client.get(REANALYSIS_PATH)
 
@@ -1248,11 +1182,7 @@ def test_consultation_without_pending_request(
 
 @pytest.mark.parametrize(
     "role",
-    [
-        role
-        for role in Rol
-        if role != Rol.MEDICO_TRATANTE
-    ],
+    [role for role in Rol if role != Rol.MEDICO_TRATANTE],
 )
 @pytest.mark.parametrize(
     "method,path",

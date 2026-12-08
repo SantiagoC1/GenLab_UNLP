@@ -10,7 +10,6 @@ from app.core.errors import BusinessRuleError
 from app.modules.logistics import repository
 from app.modules.logistics.errors import PICKUP_ERRORS
 
-
 CARRIER_ID = "test-carrier"
 ROUTE_DATE = date(2026, 12, 3)
 LABORATORY_ID = 2
@@ -44,9 +43,7 @@ def register_pickup():
 
 
 def test_pickup_calls_atomic_rpc(database):
-    database.rpc.return_value.execute.return_value = (
-        SimpleNamespace(data=PICKUP_RESULT)
-    )
+    database.rpc.return_value.execute.return_value = SimpleNamespace(data=PICKUP_RESULT)
 
     result = register_pickup()
 
@@ -65,9 +62,7 @@ def test_pickup_calls_atomic_rpc(database):
 
 
 def test_pickup_does_not_update_tables_directly(database):
-    database.rpc.return_value.execute.return_value = (
-        SimpleNamespace(data=PICKUP_RESULT)
-    )
+    database.rpc.return_value.execute.return_value = SimpleNamespace(data=PICKUP_RESULT)
 
     register_pickup()
 
@@ -232,9 +227,7 @@ def test_invalid_database_response_is_rejected(
     database,
     invalid_response,
 ):
-    database.rpc.return_value.execute.return_value = (
-        SimpleNamespace(data=invalid_response)
-    )
+    database.rpc.return_value.execute.return_value = SimpleNamespace(data=invalid_response)
 
     with pytest.raises(BusinessRuleError) as captured:
         register_pickup()

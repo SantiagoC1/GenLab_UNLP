@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
-
 EVALUATION_SECONDS = 5
 
 
@@ -19,10 +18,7 @@ def _sanitize_csv_value(value: object) -> str:
 
     text = str(value)
 
-    if (
-        text.startswith(("\t", "\r", "\n"))
-        or text.lstrip().startswith(("=", "+", "-", "@"))
-    ):
+    if text.startswith(("\t", "\r", "\n")) or text.lstrip().startswith(("=", "+", "-", "@")):
         return "'" + text
 
     return text
@@ -71,9 +67,7 @@ def generate_permit_pdf(
 
     width, height = A4
 
-    document.setTitle(
-        f"Permiso simulado - Lote {batch_id}"
-    )
+    document.setTitle(f"Permiso simulado - Lote {batch_id}")
 
     document.setFont("Helvetica-Bold", 19)
     document.drawCentredString(
@@ -111,21 +105,15 @@ def generate_permit_pdf(
     text.setFont("Helvetica", 11)
     text.setLeading(22)
 
-    issued_at = datetime.now(UTC).strftime(
-        "%d/%m/%Y %H:%M UTC"
-    )
+    issued_at = datetime.now(UTC).strftime("%d/%m/%Y %H:%M UTC")
 
     text.textLine(f"Número de lote: {batch_id}")
     text.textLine(f"Fecha de emisión: {issued_at}")
     text.textLine("Estado: AUTORIZADO")
     text.textLine(f"Cantidad de estudios: {len(study_ids)}")
     text.textLine("")
-    text.textLine(
-        "Se autoriza, dentro de la simulación del sistema GenLab,"
-    )
-    text.textLine(
-        "el traslado de las muestras correspondientes al lote indicado."
-    )
+    text.textLine("Se autoriza, dentro de la simulación del sistema GenLab,")
+    text.textLine("el traslado de las muestras correspondientes al lote indicado.")
     text.textLine("")
     text.textLine("Estudios comprendidos en la autorización:")
 
@@ -152,16 +140,9 @@ def request_authorization(
     csv_content: bytes,
 ) -> bytes:
     """Simulate Ministry evaluation and always return a permit."""
-    reader = csv.DictReader(
-        io.StringIO(
-            csv_content.decode("utf-8-sig")
-        )
-    )
+    reader = csv.DictReader(io.StringIO(csv_content.decode("utf-8-sig")))
 
-    study_ids = [
-        int(row["study_id"])
-        for row in reader
-    ]
+    study_ids = [int(row["study_id"]) for row in reader]
 
     time.sleep(EVALUATION_SECONDS)
 

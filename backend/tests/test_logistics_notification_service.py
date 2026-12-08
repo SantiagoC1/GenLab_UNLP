@@ -16,7 +16,6 @@ from app.modules.logistics.notifications import (
     build_route_available_message,
 )
 
-
 CARRIER_ID = "carrier-1"
 CARRIER_EMAIL = "carrier@example.com"
 BUSINESS_DAY = date(2026, 12, 3)
@@ -27,13 +26,11 @@ ROUTE_ID = 2
 def context(monkeypatch):
     notification_service = Mock()
 
-    notification_service.obtener_destinatario.return_value = (
-        SimpleNamespace(
-            id=CARRIER_ID,
-            email=CARRIER_EMAIL,
-            rol=Rol.TRANSPORTISTA,
-            bloqueado=False,
-        )
+    notification_service.obtener_destinatario.return_value = SimpleNamespace(
+        id=CARRIER_ID,
+        email=CARRIER_EMAIL,
+        rol=Rol.TRANSPORTISTA,
+        bloqueado=False,
     )
 
     notification_service.notify_user.return_value = True
@@ -82,9 +79,7 @@ def context(monkeypatch):
     )
 
     return SimpleNamespace(
-        service=LogisticsNotificationService(
-            notification_service
-        ),
+        service=LogisticsNotificationService(notification_service),
         notifications=notification_service,
         active_carriers=active_carriers,
         daily_route=daily_route,
@@ -105,18 +100,12 @@ def test_notifies_carrier_with_available_route(context):
         BUSINESS_DAY,
     )
 
-    context.route_stops.assert_called_once_with(
-        ROUTE_ID
-    )
+    context.route_stops.assert_called_once_with(ROUTE_ID)
 
     context.notifications.notify_user.assert_called_once_with(
         recipient=CARRIER_EMAIL,
-        message=build_route_available_message(
-            BUSINESS_DAY
-        ),
-        event_key=build_daily_event_key(
-            BUSINESS_DAY
-        ),
+        message=build_route_available_message(BUSINESS_DAY),
+        event_key=build_daily_event_key(BUSINESS_DAY),
     )
 
 
@@ -132,12 +121,8 @@ def test_notifies_carrier_with_empty_route(context):
 
     context.notifications.notify_user.assert_called_once_with(
         recipient=CARRIER_EMAIL,
-        message=build_empty_route_message(
-            BUSINESS_DAY
-        ),
-        event_key=build_daily_event_key(
-            BUSINESS_DAY
-        ),
+        message=build_empty_route_message(BUSINESS_DAY),
+        event_key=build_daily_event_key(BUSINESS_DAY),
     )
 
 
@@ -183,12 +168,8 @@ def test_notifies_non_business_day(
 
     context.notifications.notify_user.assert_called_once_with(
         recipient=CARRIER_EMAIL,
-        message=build_non_business_day_message(
-            non_business_day
-        ),
-        event_key=build_daily_event_key(
-            non_business_day
-        ),
+        message=build_non_business_day_message(non_business_day),
+        event_key=build_daily_event_key(non_business_day),
     )
 
 
@@ -210,10 +191,7 @@ def test_rejects_ineligible_carrier(context):
 
 
 def test_rejects_recipient_with_another_role(context):
-    recipient = (
-        context.notifications.obtener_destinatario
-        .return_value
-    )
+    recipient = context.notifications.obtener_destinatario.return_value
 
     recipient.rol = Rol.PACIENTE
 
@@ -231,10 +209,7 @@ def test_rejects_recipient_with_another_role(context):
 
 
 def test_does_not_notify_blocked_recipient(context):
-    recipient = (
-        context.notifications.obtener_destinatario
-        .return_value
-    )
+    recipient = context.notifications.obtener_destinatario.return_value
 
     recipient.bloqueado = True
 
@@ -261,8 +236,8 @@ def test_propagates_unsuccessful_delivery(context):
 
 
 def test_propagates_notification_exception(context):
-    context.notifications.notify_user.side_effect = (
-        RuntimeError("Notification integration unavailable")
+    context.notifications.notify_user.side_effect = RuntimeError(
+        "Notification integration unavailable"
     )
 
     with pytest.raises(
@@ -293,10 +268,7 @@ def test_repeated_calls_use_same_event_key(context):
 
 
 def test_resolves_current_recipient_email(context):
-    recipient = (
-        context.notifications.obtener_destinatario
-        .return_value
-    )
+    recipient = context.notifications.obtener_destinatario.return_value
 
     recipient.email = "updated-carrier@example.com"
 
@@ -307,19 +279,13 @@ def test_resolves_current_recipient_email(context):
 
     context.notifications.notify_user.assert_called_once_with(
         recipient="updated-carrier@example.com",
-        message=build_route_available_message(
-            BUSINESS_DAY
-        ),
-        event_key=build_daily_event_key(
-            BUSINESS_DAY
-        ),
+        message=build_route_available_message(BUSINESS_DAY),
+        event_key=build_daily_event_key(BUSINESS_DAY),
     )
 
 
 def test_route_lookup_failure_prevents_notification(context):
-    context.daily_route.side_effect = RuntimeError(
-        "Database unavailable"
-    )
+    context.daily_route.side_effect = RuntimeError("Database unavailable")
 
     with pytest.raises(
         RuntimeError,
@@ -334,9 +300,7 @@ def test_route_lookup_failure_prevents_notification(context):
 
 
 def test_stop_lookup_failure_prevents_notification(context):
-    context.route_stops.side_effect = RuntimeError(
-        "Database unavailable"
-    )
+    context.route_stops.side_effect = RuntimeError("Database unavailable")
 
     with pytest.raises(
         RuntimeError,

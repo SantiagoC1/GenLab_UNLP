@@ -16,15 +16,12 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-
 PRIMARY_COLOR = colors.HexColor("#173B57")
 SECONDARY_COLOR = colors.HexColor("#EAF1F6")
 BORDER_COLOR = colors.HexColor("#D5DFE7")
 TEXT_COLOR = colors.HexColor("#263238")
 
-ARGENTINA_TIMEZONE = ZoneInfo(
-    "America/Argentina/Buenos_Aires"
-)
+ARGENTINA_TIMEZONE = ZoneInfo("America/Argentina/Buenos_Aires")
 
 
 def _format_value(value) -> str:
@@ -231,28 +228,17 @@ def generate_analysis_report(
 
     available_width = A4[0] - 36 * mm
 
-    local_datetime = generated_at.astimezone(
-        ARGENTINA_TIMEZONE
-    )
+    local_datetime = generated_at.astimezone(ARGENTINA_TIMEZONE)
 
-    patient_name = (
-        f"{patient.get('first_name', '')} "
-        f"{patient.get('last_name', '')}"
-    ).strip()
+    patient_name = (f"{patient.get('first_name', '')} {patient.get('last_name', '')}").strip()
 
-    physician_name = (
-        f"{physician.get('first_name', '')} "
-        f"{physician.get('last_name', '')}"
-    ).strip()
+    physician_name = (f"{physician.get('first_name', '')} {physician.get('last_name', '')}").strip()
 
     bioinformatician_name = (
-        f"{bioinformatician.get('first_name', '')} "
-        f"{bioinformatician.get('last_name', '')}"
+        f"{bioinformatician.get('first_name', '')} {bioinformatician.get('last_name', '')}"
     ).strip()
 
-    elements.append(
-        Paragraph("GenLab", styles["title"])
-    )
+    elements.append(Paragraph("GenLab", styles["title"]))
 
     elements.append(
         Paragraph(
@@ -328,9 +314,7 @@ def generate_analysis_report(
         )
     )
 
-    gene_names = sorted(
-        {item["gene"] for item in genes}
-    )
+    gene_names = sorted({item["gene"] for item in genes})
 
     elements.append(
         Paragraph(
@@ -430,8 +414,7 @@ def generate_analysis_report(
     if not study.get("secondary_findings", False):
         elements.append(
             Paragraph(
-                "El estudio no incluye la búsqueda de "
-                "hallazgos secundarios.",
+                "El estudio no incluye la búsqueda de hallazgos secundarios.",
                 styles["body"],
             )
         )
@@ -480,7 +463,8 @@ def generate_analysis_report(
     reevaluation_variants = [
         item
         for item in variants
-        if item["classification"] in (
+        if item["classification"]
+        in (
             "VUS",
             "Probablemente patogénica",
         )

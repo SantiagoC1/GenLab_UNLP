@@ -20,22 +20,21 @@ def crear(
     return simulador.crear_aviso(
         asunto="Notificación de GenLab",
         mensaje=mensaje,
-        destinatarios=[
-            DestinatarioAviso(
-                destino="paciente@example.com"
-            )
-        ],
+        destinatarios=[DestinatarioAviso(destino="paciente@example.com")],
         clave_idempotencia=clave,
         referencia="ESTUDIO-123",
     )
 
 
 def test_compatibilidad_con_consumidores_existentes(simulador):
-    assert simulador.enviar_aviso(
-        "paciente@example.com",
-        "mail",
-        "Mensaje de prueba",
-    ) is True
+    assert (
+        simulador.enviar_aviso(
+            "paciente@example.com",
+            "mail",
+            "Mensaje de prueba",
+        )
+        is True
+    )
 
 
 def test_crear_aviso(simulador):
@@ -55,10 +54,7 @@ def test_consultar_aviso(simulador):
     assert aviso["estado"] == "pendiente"
     assert len(aviso["envios"]) == 1
 
-    assert (
-        aviso["envios"][0]["destino"]
-        == "paciente@example.com"
-    )
+    assert aviso["envios"][0]["destino"] == "paciente@example.com"
 
 
 def test_idempotencia(simulador):
@@ -117,11 +113,7 @@ def test_campos_invalidos(
         simulador.crear_aviso(
             asunto=asunto,
             mensaje=mensaje,
-            destinatarios=[
-                DestinatarioAviso(
-                    destino="paciente@example.com"
-                )
-            ],
+            destinatarios=[DestinatarioAviso(destino="paciente@example.com")],
             clave_idempotencia=clave,
         )
 
@@ -137,12 +129,7 @@ def test_sin_destinatarios(simulador):
 
 
 def test_demasiados_destinatarios(simulador):
-    destinatarios = [
-        DestinatarioAviso(
-            destino=f"usuario{i}@example.com"
-        )
-        for i in range(51)
-    ]
+    destinatarios = [DestinatarioAviso(destino=f"usuario{i}@example.com") for i in range(51)]
 
     with pytest.raises(ValueError):
         simulador.crear_aviso(

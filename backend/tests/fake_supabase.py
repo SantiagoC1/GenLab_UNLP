@@ -104,12 +104,14 @@ class FakeQuery:
         self.conflict_columns: list[str] = []
         self.ignore_duplicates = False
         self.row_range: tuple[int, int] | None = None
+
     def range(self, start: int, end: int) -> "FakeQuery":
         if start < 0 or end < start:
             raise ValueError("Invalid query range.")
 
         self.row_range = (start, end)
         return self
+
     def select(self, columns: str = "*"):
         self.mode = "select"
         self.columns = [c.strip() for c in columns.split(",")]
@@ -119,6 +121,7 @@ class FakeQuery:
     def insert(self, payload):
         self.mode, self.payload = "insert", payload
         return self
+
     def upsert(
         self,
         payload,
@@ -128,9 +131,7 @@ class FakeQuery:
         self.mode = "upsert"
         self.payload = payload
         self.conflict_columns = [
-            column.strip()
-            for column in on_conflict.split(",")
-            if column.strip()
+            column.strip() for column in on_conflict.split(",") if column.strip()
         ]
         self.ignore_duplicates = ignore_duplicates
 
@@ -153,39 +154,19 @@ class FakeQuery:
         return self
 
     def gte(self, column, value):
-        self.filters.append(
-            lambda row: (
-                row.get(column) is not None
-                and row[column] >= value
-            )
-        )
+        self.filters.append(lambda row: row.get(column) is not None and row[column] >= value)
         return self
 
     def lte(self, column, value):
-        self.filters.append(
-            lambda row: (
-                row.get(column) is not None
-                and row[column] <= value
-            )
-        )
+        self.filters.append(lambda row: row.get(column) is not None and row[column] <= value)
         return self
 
     def gt(self, column, value):
-        self.filters.append(
-            lambda row: (
-                row.get(column) is not None
-                and row[column] > value
-            )
-        )
+        self.filters.append(lambda row: row.get(column) is not None and row[column] > value)
         return self
 
     def lt(self, column, value):
-        self.filters.append(
-            lambda row: (
-                row.get(column) is not None
-                and row[column] < value
-            )
-        )
+        self.filters.append(lambda row: row.get(column) is not None and row[column] < value)
         return self
 
     def ilike(self, column, pattern):
@@ -213,11 +194,7 @@ class FakeQuery:
         rows = self.db.tables.setdefault(self.name, [])
 
         if self.mode in {"insert", "upsert"}:
-            items = (
-                self.payload
-                if isinstance(self.payload, list)
-                else [self.payload]
-            )
+            items = self.payload if isinstance(self.payload, list) else [self.payload]
 
             created = []
 
@@ -253,18 +230,9 @@ class FakeQuery:
                 rows.append(row)
                 created.append(row)
 
-            return SimpleNamespace(
-                data=[dict(row) for row in created]
-            )
+            return SimpleNamespace(data=[dict(row) for row in created])
 
-        matching = [
-            row
-            for row in rows
-            if all(
-                condition(row)
-                for condition in self.filters
-            )
-        ]
+        matching = [row for row in rows if all(condition(row) for condition in self.filters)]
 
         if self.mode == "update":
             for row in matching:
@@ -273,27 +241,18 @@ class FakeQuery:
                 if self.name == "notification_deliveries":
                     row["updated_at"] = self.db.now()
 
-            return SimpleNamespace(
-                data=[dict(row) for row in matching]
-            )
+            return SimpleNamespace(data=[dict(row) for row in matching])
 
         if self.mode == "delete":
             for row in matching:
                 rows.remove(row)
 
                 if self.name == "notifications":
-                    for delivery in self.db.rows(
-                        "notification_deliveries"
-                    ):
-                        if (
-                            delivery["notification_id"]
-                            == row["id"]
-                        ):
+                    for delivery in self.db.rows("notification_deliveries"):
+                        if delivery["notification_id"] == row["id"]:
                             delivery["notification_id"] = None
 
-            return SimpleNamespace(
-                data=[dict(row) for row in matching]
-            )
+            return SimpleNamespace(data=[dict(row) for row in matching])
 
         for column, desc in reversed(self.orders):
             matching.sort(
@@ -306,25 +265,18 @@ class FakeQuery:
 
         if self.row_range is not None:
             start, end = self.row_range
-            matching = matching[start:end + 1]
+            matching = matching[start : end + 1]
 
         if self.max_rows is not None:
-            matching = matching[:self.max_rows]
+            matching = matching[: self.max_rows]
 
         if self.columns == ["*"]:
-            return SimpleNamespace(
-                data=[dict(row) for row in matching]
-            )
+            return SimpleNamespace(data=[dict(row) for row in matching])
 
         return SimpleNamespace(
-            data=[
-                {
-                    column: row.get(column)
-                    for column in self.columns
-                }
-                for row in matching
-            ]
+            data=[{column: row.get(column) for column in self.columns} for row in matching]
         )
+
 
 class FakeRPC:
     """In-memory implementation of supported database RPC operations."""
@@ -349,10 +301,7 @@ class FakeRPC:
         if self.name == "register_notification_delivery_atomic":
             return self._register_notification_delivery_atomic()
 
-        raise NotImplementedError(
-            f"Unsupported RPC: {self.name}"
-        )
-
+        raise NotImplementedError(f"Unsupported RPC: {self.name}")
 
     def _register_notification_delivery_atomic(self):
         """Simulate the atomic notification registration RPC."""
@@ -388,81 +337,56 @@ class FakeRPC:
             or not subject.strip()
             or len(subject) > 200
         ):
-            raise rpc_error(
-                "Invalid notification parameters"
-            )
+            raise rpc_error("Invalid notification parameters")
 
         with self.db._notification_atomic_lock:
-
             existing_delivery = next(
                 (
                     row
-                    for row in self.db.rows(
-                        "notification_deliveries"
-                    )
+                    for row in self.db.rows("notification_deliveries")
                     if row["idempotency_key"] == idempotency_key
                 ),
                 None,
             )
 
             if existing_delivery is not None:
-
                 if (
-                    existing_delivery["recipient_email"]
-                    != recipient_email
+                    existing_delivery["recipient_email"] != recipient_email
                     or existing_delivery["subject"] != subject
                 ):
-                    raise rpc_error(
-                        "Notification idempotency conflict"
-                    )
+                    raise rpc_error("Notification idempotency conflict")
 
-                notification_id = existing_delivery[
-                    "notification_id"
-                ]
+                notification_id = existing_delivery["notification_id"]
 
                 if notification_id is None:
                     return SimpleNamespace(
                         data={
                             "created": False,
                             "notification": None,
-                            "delivery": deepcopy(
-                                existing_delivery
-                            ),
+                            "delivery": deepcopy(existing_delivery),
                         }
                     )
 
                 notification = next(
-                    (
-                        row
-                        for row in self.db.rows(
-                            "notifications"
-                        )
-                        if row["id"] == notification_id
-                    ),
+                    (row for row in self.db.rows("notifications") if row["id"] == notification_id),
                     None,
                 )
 
                 if notification is None:
-                    raise rpc_error(
-                        "Associated notification not found"
-                    )
+                    raise rpc_error("Associated notification not found")
 
                 if (
                     notification["user_id"] != user_id
                     or notification["study_id"] != study_id
                     or notification["message"] != message
                 ):
-                    raise rpc_error(
-                        "Notification idempotency conflict"
-                    )
+                    raise rpc_error("Notification idempotency conflict")
 
                 return SimpleNamespace(
                     data={
                         "created": False,
                         "notification": deepcopy(notification),
-                        "delivery": deepcopy(
-                            existing_delivery
-                        ),
+                        "delivery": deepcopy(existing_delivery),
                     }
                 )
 
@@ -539,9 +463,7 @@ class FakeRPC:
             current_state = EstadoEstudio(from_state)
             target_state = EstadoEstudio(to_state)
 
-            valid_transition = (
-                target_state in TRANSITIONS[current_state]
-            )
+            valid_transition = target_state in TRANSITIONS[current_state]
 
         except (ValueError, KeyError):
             valid_transition = False
@@ -549,10 +471,7 @@ class FakeRPC:
         if not valid_transition:
             raise APIError(
                 {
-                    "message": (
-                        "Invalid study state transition: "
-                        f"{from_state} -> {to_state}"
-                    ),
+                    "message": (f"Invalid study state transition: {from_state} -> {to_state}"),
                     "code": "P0001",
                     "details": None,
                     "hint": None,
@@ -563,8 +482,7 @@ class FakeRPC:
             (
                 study
                 for study in self.db.rows("studies")
-                if study["id"] == study_id
-                and study["state"] == from_state
+                if study["id"] == study_id and study["state"] == from_state
             ),
             None,
         )
@@ -572,13 +490,9 @@ class FakeRPC:
         if matching_study is None:
             return SimpleNamespace(data=None)
 
-        original_studies = deepcopy(
-            self.db.rows("studies")
-        )
+        original_studies = deepcopy(self.db.rows("studies"))
 
-        original_history = deepcopy(
-            self.db.rows("study_state_history")
-        )
+        original_history = deepcopy(self.db.rows("study_state_history"))
 
         changed_at = self.db.now()
 
@@ -614,16 +528,12 @@ class FakeRPC:
                 .execute()
             )
 
-            return SimpleNamespace(
-                data=updated_rows[0]
-            )
+            return SimpleNamespace(data=updated_rows[0])
 
         except Exception:
             self.db.rows("studies")[:] = original_studies
 
-            self.db.rows("study_state_history")[:] = (
-                original_history
-            )
+            self.db.rows("study_state_history")[:] = original_history
 
             raise
 
@@ -642,9 +552,7 @@ class FakeRPC:
         reason = self.params["p_reason"]
         detail = self.params["p_detail"]
         requested_by = self.params["p_requested_by"]
-        expected_analysis_id = self.params.get(
-            "p_expected_analysis_id"
-        )
+        expected_analysis_id = self.params.get("p_expected_analysis_id")
 
         if study_id is None or study_id <= 0:
             self._raise_rpc_error("Invalid study ID")
@@ -655,18 +563,11 @@ class FakeRPC:
         ):
             self._raise_rpc_error("Invalid resampling reason")
 
-        if (
-            expected_analysis_id is not None
-            and expected_analysis_id <= 0
-        ):
+        if expected_analysis_id is not None and expected_analysis_id <= 0:
             self._raise_rpc_error("Invalid expected analysis ID")
 
         study = next(
-            (
-                row
-                for row in self.db.rows("studies")
-                if row["id"] == study_id
-            ),
+            (row for row in self.db.rows("studies") if row["id"] == study_id),
             None,
         )
 
@@ -680,27 +581,21 @@ class FakeRPC:
             "EnElAreaDeBioinformatica",
             "EnAnalisisPorUnBioinformatico",
         ):
-            self._raise_rpc_error(
-                "Study is not eligible for resampling"
-            )
+            self._raise_rpc_error("Study is not eligible for resampling")
 
         pending_resampling = any(
-            row["study_id"] == study_id
-            and row.get("resolved_at") is None
+            row["study_id"] == study_id and row.get("resolved_at") is None
             for row in self.db.rows("resamplings")
         )
 
         if pending_resampling:
-            self._raise_rpc_error(
-                "Study already has a pending resampling"
-            )
+            self._raise_rpc_error("Study already has a pending resampling")
 
         open_analysis = next(
             (
                 row
                 for row in self.db.rows("analyses")
-                if row["study_id"] == study_id
-                and row.get("finished_at") is None
+                if row["study_id"] == study_id and row.get("finished_at") is None
             ),
             None,
         )
@@ -709,88 +604,63 @@ class FakeRPC:
 
         if previous_state == "EnAnalisisPorUnBioinformatico":
             if reason != "adn_desnaturalizado":
-                self._raise_rpc_error(
-                    "Invalid resampling reason during analysis"
-                )
+                self._raise_rpc_error("Invalid resampling reason during analysis")
 
             if expected_analysis_id is None:
-                self._raise_rpc_error(
-                    "Expected analysis ID is required"
-                )
+                self._raise_rpc_error("Expected analysis ID is required")
 
-            if (
-                open_analysis is None
-                or open_analysis["id"] != expected_analysis_id
-            ):
-                self._raise_rpc_error(
-                    "Expected analysis is no longer open"
-                )
+            if open_analysis is None or open_analysis["id"] != expected_analysis_id:
+                self._raise_rpc_error("Expected analysis is no longer open")
 
-            if (
-                requested_by is None
-                or open_analysis.get("bioinformatician_id")
-                != requested_by
-            ):
-                self._raise_rpc_error(
-                    "Analysis does not belong to this bioinformatician"
-                )
+            if requested_by is None or open_analysis.get("bioinformatician_id") != requested_by:
+                self._raise_rpc_error("Analysis does not belong to this bioinformatician")
 
             analysis_id = open_analysis["id"]
 
         else:
             if expected_analysis_id is not None:
-                self._raise_rpc_error(
-                    "Study is no longer in the expected analysis"
-                )
+                self._raise_rpc_error("Study is no longer in the expected analysis")
 
             if open_analysis is not None:
-                self._raise_rpc_error(
-                    "Study has an inconsistent open analysis"
-                )
+                self._raise_rpc_error("Study has an inconsistent open analysis")
 
         previous_batch_id = study.get("batch_id")
         previous_batch_state = None
 
         if previous_batch_id is not None:
             batch = next(
-                (
-                    row
-                    for row in self.db.rows("batches")
-                    if row["id"] == previous_batch_id
-                ),
+                (row for row in self.db.rows("batches") if row["id"] == previous_batch_id),
                 None,
             )
 
             if batch is None:
-                self._raise_rpc_error(
-                    "Associated batch not found"
-                )
+                self._raise_rpc_error("Associated batch not found")
 
             previous_batch_state = batch["state"]
 
             if previous_batch_state != "EnViajeACorea":
-                self._raise_rpc_error(
-                    "Study and batch states are inconsistent"
-                )
+                self._raise_rpc_error("Study and batch states are inconsistent")
 
         original_tables = deepcopy(self.db.tables)
 
         try:
-            changed_study = FakeRPC(
-                self.db,
-                "change_study_state_atomic",
-                {
-                    "p_study_id": study_id,
-                    "p_from_state": previous_state,
-                    "p_to_state": "TurnoSacado",
-                    "p_changed_by": requested_by,
-                },
-            ).execute().data
+            changed_study = (
+                FakeRPC(
+                    self.db,
+                    "change_study_state_atomic",
+                    {
+                        "p_study_id": study_id,
+                        "p_from_state": previous_state,
+                        "p_to_state": "TurnoSacado",
+                        "p_changed_by": requested_by,
+                    },
+                )
+                .execute()
+                .data
+            )
 
             if changed_study is None:
-                self._raise_rpc_error(
-                    "Concurrent study state change"
-                )
+                self._raise_rpc_error("Concurrent study state change")
 
             created_at = changed_study["state_changed_at"]
 
@@ -811,17 +681,10 @@ class FakeRPC:
                 )
 
                 if not updated_analyses:
-                    self._raise_rpc_error(
-                        "Concurrent analysis completion"
-                    )
+                    self._raise_rpc_error("Concurrent analysis completion")
 
             if previous_batch_id is not None:
-                (
-                    self.db.table("studies")
-                    .update({"batch_id": None})
-                    .eq("id", study_id)
-                    .execute()
-                )
+                (self.db.table("studies").update({"batch_id": None}).eq("id", study_id).execute())
 
             resampling = (
                 self.db.table("resamplings")
@@ -850,16 +713,12 @@ class FakeRPC:
                             "changed_by": requested_by,
                             "changed_at": created_at,
                             "details": {
-                                "operation": (
-                                    "study_detached_for_resampling"
-                                ),
+                                "operation": ("study_detached_for_resampling"),
                                 "study_id": study_id,
                                 "resampling_id": resampling["id"],
                                 "previous_batch_id": previous_batch_id,
                                 "new_batch_id": None,
-                                "previous_batch_state": (
-                                    previous_batch_state
-                                ),
+                                "previous_batch_state": (previous_batch_state),
                                 "new_batch_state": previous_batch_state,
                                 "reason": reason,
                             },
@@ -874,6 +733,7 @@ class FakeRPC:
             self.db.tables.clear()
             self.db.tables.update(original_tables)
             raise
+
 
 class FakeSupabase:
     def __init__(self, **tables: list[dict]):
@@ -901,16 +761,16 @@ class FakeSupabase:
         """Apply the database-generated identifiers and default values."""
 
         if name in SERIAL_TABLES and "id" not in row:
-            existing = [
-                record["id"]
-                for record in self.tables.get(name, [])
-            ]
+            existing = [record["id"] for record in self.tables.get(name, [])]
 
-            self._serial[name] = max(
-                self._serial.get(name, 0),
-                *existing,
-                0,
-            ) + 1
+            self._serial[name] = (
+                max(
+                    self._serial.get(name, 0),
+                    *existing,
+                    0,
+                )
+                + 1
+            )
 
             row["id"] = self._serial[name]
 

@@ -467,7 +467,11 @@ def test_admin_signup_is_undone_if_the_mail_does_not_go_out(monkeypatch):
     admin, users = FakeAdminAuth(), RecordingUserModel()
     monkeypatch.setattr(service, "supabase_admin", admin)
     use_fake(monkeypatch, users, "create", "delete")
-    monkeypatch.setattr(service,"send_account_credentials",lambda **kwargs: False,)
+    monkeypatch.setattr(
+        service,
+        "send_account_credentials",
+        lambda **kwargs: False,
+    )
     creator = {"first_name": "Ana", "last_name": "Gómez"}
 
     with pytest.raises(InvalidIntegration):

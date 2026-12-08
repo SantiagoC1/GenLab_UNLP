@@ -2,34 +2,46 @@
 
 import logging
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime, time
 from typing import Protocol
+from urllib.parse import urlsplit
+from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
-from app.modules.logistics.errors import pickup_persistence_error
+from app.core.errors import BusinessRuleError
+from app.integrations.fedex import (
+    FedexIntegrationError,
+    FedexReal,
+    FedexUncertainPickupError,
+    obtener_fedex,
+)
+from app.modules.logistics.errors import (
+    batch_not_found_error,
+    delivery_persistence_error,
+    fedex_persistence_error,
+    fedex_rejected_error,
+    fedex_tracking_error,
+    fedex_uncertain_error,
+    pickup_persistence_error,
+)
 from app.modules.logistics.schemas import (
+    BatchResponse,
+    BatchStudyResponse,
     DailyRouteResponse,
+    DeliveryResponse,
+    DeliveryStatusResponse,
+    FedexShipmentResponse,
     PickupResponse,
     RouteSampleResponse,
     RouteStopResponse,
 )
-
-from datetime import datetime
-from zoneinfo import ZoneInfo
-
-from app.modules.logistics.errors import (
-    batch_not_found_error,
-    delivery_persistence_error,
+from app.modules.turnos.reglas import (
+    ARG,
+    FERIADOS,
+    motivo_sin_turnos,
 )
-
-from app.modules.logistics.schemas import (
-    BatchResponse,
-    BatchStudyResponse,
-    DeliveryResponse,
-    DeliveryStatusResponse,
-)
-
 
 logger = logging.getLogger(__name__)
 
@@ -86,9 +98,7 @@ def get_daily_route(
 
     samples_by_lab = defaultdict(list)
 
-    for record in repository.get_route_samples(
-        route["id"]
-    ):
+    for record in repository.get_route_samples(route["id"]):
         sample = record["samples"]
 
         samples_by_lab[record["lab_id"]].append(
@@ -102,9 +112,7 @@ def get_daily_route(
 
     stops: list[RouteStopResponse] = []
 
-    for record in repository.get_route_stops(
-        route["id"]
-    ):
+    for record in repository.get_route_stops(route["id"]):
         laboratory = record.get("extraction_labs")
 
         if not laboratory:
@@ -169,6 +177,7 @@ def register_pickup(
 
     return pickup
 
+
 class DeliveryRepository(DailyRouteRepository, Protocol):
     def register_delivery(
         self,
@@ -189,6 +198,7 @@ class BatchRepository(Protocol):
         self,
         batch_id: int,
     ) -> list[dict]: ...
+
 
 def get_delivery_status(
     carrier_id: str,
@@ -215,22 +225,13 @@ def get_delivery_status(
 
     total_stops = len(route.stops)
 
-    completed_stops = sum(
-        stop.picked_up_at is not None
-        for stop in route.stops
-    )
+    completed_stops = sum(stop.picked_up_at is not None for stop in route.stops)
 
-    study_ids = [
-        sample.study_id
-        for stop in route.stops
-        for sample in stop.samples
-    ]
+    study_ids = [sample.study_id for stop in route.stops for sample in stop.samples]
 
     unique_study_ids = set(study_ids)
 
-    operational_date = datetime.now(
-        ZoneInfo("America/Argentina/Buenos_Aires")
-    ).date()
+    operational_date = datetime.now(ZoneInfo("America/Argentina/Buenos_Aires")).date()
 
     can_deliver = (
         route.arrived_at is None
@@ -291,6 +292,7 @@ def register_delivery(
 
     return delivery
 
+
 def get_batches(
     repository: BatchRepository | None = None,
 ) -> list[BatchResponse]:
@@ -305,44 +307,27 @@ def get_batches(
     batches: list[BatchResponse] = []
 
     for batch in repository.get_batches():
-        studies = repository.get_batch_studies(
-            batch["id"]
+        studies = repository.get_batch_studies(batch["id"])
+
+        has_permit = bool(batch.get("permit_pdf_path"))
+
+        request_status = batch.get("fedex_request_status")
+
+        is_urgent = batch.get("closure_reason") == "pompe_urgent" or any(
+            study["pompe_urgent"] for study in studies
         )
 
-        has_permit = bool(
-            batch.get("permit_pdf_path")
-        )
+        started_at = batch.get("authorization_started_at")
 
-        request_status = batch.get(
-            "fedex_request_status"
-        )
-
-        is_urgent = (
-            batch.get("closure_reason") == "pompe_urgent"
-            or any(
-                study["pompe_urgent"]
-                for study in studies
-            )
-        )
-
-        started_at = batch.get(
-            "authorization_started_at"
-        )
-
-        authorization_pending = (
-            batch["state"] == "Cerrado"
-            and _is_authorization_pending(started_at)
+        authorization_pending = batch["state"] == "Cerrado" and _is_authorization_pending(
+            started_at
         )
 
         authorization_expired = (
-            batch["state"] == "Cerrado"
-            and started_at is not None
-            and not authorization_pending
+            batch["state"] == "Cerrado" and started_at is not None and not authorization_pending
         )
 
-        authorization_error = batch.get(
-            "authorization_error"
-        )
+        authorization_error = batch.get("authorization_error")
 
         if authorization_expired:
             authorization_error = (
@@ -374,37 +359,21 @@ def get_batches(
                 state=batch["state"],
                 study_count=len(studies),
                 is_urgent=is_urgent,
-                closure_reason=batch.get(
-                    "closure_reason"
-                ),
+                closure_reason=batch.get("closure_reason"),
                 created_at=batch["created_at"],
                 closed_at=batch.get("closed_at"),
-                authorized_at=batch.get(
-                    "authorized_at"
-                ),
-                authorization_started_at=(
-                    started_at
-                    if authorization_pending
-                    else None
-                ),
-                has_csv=bool(
-                    batch.get("csv_path")
-                ),
+                authorized_at=batch.get("authorized_at"),
+                authorization_started_at=(started_at if authorization_pending else None),
+                has_csv=bool(batch.get("csv_path")),
                 has_permit=has_permit,
                 authorization_error=authorization_error,
                 can_authorize=can_authorize,
                 can_schedule_pickup=can_schedule_pickup,
-                scheduled_pickup_at=batch.get(
-                    "pickup_at"
-                ),
-                collected_at=batch.get(
-                    "collected_at"
-                ),
+                scheduled_pickup_at=batch.get("pickup_at"),
+                collected_at=batch.get("collected_at"),
                 fedex_url=batch.get("fedex_url"),
                 fedex_request_status=request_status,
-                fedex_request_error=batch.get(
-                    "fedex_request_error"
-                ),
+                fedex_request_error=batch.get("fedex_request_error"),
             )
         )
 
@@ -429,35 +398,8 @@ def get_batch_studies(
         raise batch_not_found_error()
 
     return [
-        BatchStudyResponse.model_validate(study)
-        for study in repository.get_batch_studies(batch_id)
+        BatchStudyResponse.model_validate(study) for study in repository.get_batch_studies(batch_id)
     ]
-
-from datetime import time
-from urllib.parse import urlsplit
-from uuid import UUID
-
-from app.core.errors import BusinessRuleError
-from app.integrations.fedex import (
-    FedexIntegrationError,
-    FedexUncertainPickupError,
-    FedexReal,
-    obtener_fedex,
-)
-from app.modules.logistics.errors import (
-    fedex_persistence_error,
-    fedex_rejected_error,
-    fedex_tracking_error,
-    fedex_uncertain_error,
-)
-from app.modules.logistics.schemas import (
-    FedexShipmentResponse,
-)
-from app.modules.turnos.reglas import (
-    ARG,
-    FERIADOS,
-    motivo_sin_turnos,
-)
 
 
 CENTRAL_LABORATORY_ADDRESS = "Calle 62 N.º 555, La Plata, Buenos Aires"
@@ -501,10 +443,7 @@ class FedexRepository(Protocol):
 
 def get_fedex_holidays() -> list[str]:
     """Return the configured national holidays."""
-    return [
-        holiday.isoformat()
-        for holiday in sorted(FERIADOS)
-    ]
+    return [holiday.isoformat() for holiday in sorted(FERIADOS)]
 
 
 def validate_fedex_pickup_date(
@@ -512,10 +451,7 @@ def validate_fedex_pickup_date(
     current_time: datetime | None = None,
 ) -> datetime:
     """Validate the pickup date using Argentine local time."""
-    if (
-        scheduled_at.tzinfo is None
-        or scheduled_at.utcoffset() is None
-    ):
+    if scheduled_at.tzinfo is None or scheduled_at.utcoffset() is None:
         raise BusinessRuleError(
             "La fecha debe incluir una zona horaria.",
             status_code=422,
@@ -524,11 +460,7 @@ def validate_fedex_pickup_date(
 
     local_pickup = scheduled_at.astimezone(ARG)
 
-    now = (
-        current_time.astimezone(ARG)
-        if current_time is not None
-        else datetime.now(ARG)
-    )
+    now = current_time.astimezone(ARG) if current_time is not None else datetime.now(ARG)
 
     if local_pickup <= now:
         raise BusinessRuleError(
@@ -544,11 +476,7 @@ def validate_fedex_pickup_date(
             code="invalid_pickup_business_day",
         )
 
-    if not (
-        time(9, 0)
-        <= local_pickup.time()
-        <= time(18, 0)
-    ):
+    if not (time(9, 0) <= local_pickup.time() <= time(18, 0)):
         raise BusinessRuleError(
             "El horario debe estar entre las 9:00 y las 18:00.",
             status_code=422,
@@ -579,11 +507,7 @@ def _build_fedex_shipment(
         batch_id=batch["id"],
         scheduled_pickup_at=batch["pickup_at"],
         collected_at=batch.get("collected_at"),
-        status=(
-            "Retirado"
-            if batch["state"] == "EnViajeACorea"
-            else "Programado"
-        ),
+        status=("Retirado" if batch["state"] == "EnViajeACorea" else "Programado"),
         tracking_url=batch["fedex_url"],
     )
 
@@ -605,9 +529,7 @@ def _record_fedex_failure(
         )
 
     except Exception as error:
-        logger.exception(
-            "Unable to persist FedEx request failure"
-        )
+        logger.exception("Unable to persist FedEx request failure")
         raise fedex_uncertain_error() from error
 
 
@@ -618,9 +540,7 @@ def schedule_fedex_pickup(
     integration: FedexReal | None = None,
 ) -> FedexShipmentResponse:
     """Schedule a real FedEx pickup after reserving its request."""
-    local_pickup = validate_fedex_pickup_date(
-        scheduled_at
-    )
+    local_pickup = validate_fedex_pickup_date(scheduled_at)
 
     if repository is None:
         from app.modules.logistics import (
@@ -648,9 +568,7 @@ def schedule_fedex_pickup(
         pickup_at=local_pickup.isoformat(),
     )
 
-    request_started_at = reservation[
-        "fedex_request_started_at"
-    ]
+    request_started_at = reservation["fedex_request_started_at"]
 
     try:
         tracking_url = integration.programar_retiro(
@@ -682,42 +600,29 @@ def schedule_fedex_pickup(
         raise fedex_rejected_error() from error
 
     try:
-        pickup_id = str(
-            UUID(
-                urlsplit(tracking_url)
-                .path.rsplit("/", 1)[-1]
-            )
-        )
+        pickup_id = str(UUID(urlsplit(tracking_url).path.rsplit("/", 1)[-1]))
 
-        completed_batch = (
-            repository.complete_fedex_pickup_request(
-                batch_id=batch_id,
-                request_started_at=request_started_at,
-                pickup_id=pickup_id,
-                tracking_url=tracking_url,
-            )
+        completed_batch = repository.complete_fedex_pickup_request(
+            batch_id=batch_id,
+            request_started_at=request_started_at,
+            pickup_id=pickup_id,
+            tracking_url=tracking_url,
         )
 
     except Exception as error:
-        logger.exception(
-            "FedEx pickup was created but could not be persisted"
-        )
+        logger.exception("FedEx pickup was created but could not be persisted")
 
         _record_fedex_failure(
             repository=repository,
             batch_id=batch_id,
             request_started_at=request_started_at,
             request_status="uncertain",
-            error_message=(
-                "External pickup creation could not be persisted"
-            ),
+            error_message=("External pickup creation could not be persisted"),
         )
 
         raise fedex_uncertain_error() from error
 
-    return _build_fedex_shipment(
-        completed_batch
-    )
+    return _build_fedex_shipment(completed_batch)
 
 
 def refresh_fedex_pickup(
@@ -758,13 +663,9 @@ def refresh_fedex_pickup(
             integration = obtener_fedex()
 
         if not isinstance(integration, FedexReal):
-            raise FedexIntegrationError(
-                "Real FedEx integration is required"
-            )
+            raise FedexIntegrationError("Real FedEx integration is required")
 
-        external_status = integration.consultar_estado(
-            batch["fedex_url"]
-        )
+        external_status = integration.consultar_estado(batch["fedex_url"])
 
     except FedexIntegrationError as error:
         raise fedex_tracking_error() from error
@@ -775,17 +676,14 @@ def refresh_fedex_pickup(
     if external_status != "RETIRADO":
         raise fedex_tracking_error()
 
-    collected_batch = (
-        repository.confirm_fedex_collection(
-            batch_id=batch_id,
-            pickup_id=batch["fedex_pickup_id"],
-            changed_by=None,
-        )
+    collected_batch = repository.confirm_fedex_collection(
+        batch_id=batch_id,
+        pickup_id=batch["fedex_pickup_id"],
+        changed_by=None,
     )
 
-    return _build_fedex_shipment(
-        collected_batch
-    )
+    return _build_fedex_shipment(collected_batch)
+
 
 AUTHORIZATION_TIMEOUT_SECONDS = 120
 
@@ -799,17 +697,10 @@ def _parse_authorization_timestamp(
     if isinstance(value, datetime):
         timestamp = value
     else:
-        timestamp = datetime.fromisoformat(
-            value.replace("Z", "+00:00")
-        )
+        timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
 
-    if (
-        timestamp.tzinfo is None
-        or timestamp.utcoffset() is None
-    ):
-        raise ValueError(
-            "Authorization timestamp requires a timezone"
-        )
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        raise ValueError("Authorization timestamp requires a timezone")
 
     return timestamp.astimezone(UTC)
 
@@ -824,9 +715,7 @@ def _is_authorization_pending(
     if started_at is None:
         return False
 
-    timestamp = _parse_authorization_timestamp(
-        started_at
-    )
+    timestamp = _parse_authorization_timestamp(started_at)
 
     now = (
         _parse_authorization_timestamp(current_time)
@@ -834,12 +723,7 @@ def _is_authorization_pending(
         else datetime.now(UTC)
     )
 
-    return now < (
-        timestamp
-        + timedelta(
-            seconds=AUTHORIZATION_TIMEOUT_SECONDS
-        )
-    )
+    return now < (timestamp + timedelta(seconds=AUTHORIZATION_TIMEOUT_SECONDS))
 
 
 def _build_authorization_document_paths(
@@ -847,17 +731,11 @@ def _build_authorization_document_paths(
     started_at: str | datetime,
 ) -> tuple[str, str]:
     """Build isolated document paths for an authorization attempt."""
-    timestamp = _parse_authorization_timestamp(
-        started_at
-    )
+    timestamp = _parse_authorization_timestamp(started_at)
 
-    attempt_id = timestamp.strftime(
-        "%Y%m%dT%H%M%S%fZ"
-    )
+    attempt_id = timestamp.strftime("%Y%m%dT%H%M%S%fZ")
 
-    prefix = (
-        f"batches/{batch_id}/attempts/{attempt_id}"
-    )
+    prefix = f"batches/{batch_id}/attempts/{attempt_id}"
 
     return (
         f"{prefix}/patients.csv",
@@ -870,7 +748,8 @@ def _build_batch_authorization_response(
 ) -> dict:
     """Build a response from a confirmed batch authorization."""
     if (
-        batch["state"] not in (
+        batch["state"]
+        not in (
             "Autorizado",
             "RetiroProgramado",
             "EnViajeACorea",
@@ -913,6 +792,7 @@ def _is_valid_batch_document_path(
 
     return re.fullmatch(pattern, path) is not None
 
+
 def authorize_closed_batch(batch_id: int) -> dict:
     """Request and persist a simulated Ministry authorization."""
     from app.modules.logistics import repository
@@ -939,14 +819,8 @@ def authorize_closed_batch(batch_id: int) -> dict:
     if batch is None:
         raise batch_not_found_error()
 
-    if (
-        batch.get("authorized_at")
-        and batch.get("csv_path")
-        and batch.get("permit_pdf_path")
-    ):
-        return _build_batch_authorization_response(
-            batch
-        )
+    if batch.get("authorized_at") and batch.get("csv_path") and batch.get("permit_pdf_path"):
+        return _build_batch_authorization_response(batch)
 
     if batch["state"] != "Cerrado":
         raise BusinessRuleError(
@@ -956,9 +830,7 @@ def authorize_closed_batch(batch_id: int) -> dict:
         )
 
     try:
-        reservation = repository.begin_batch_authorization(
-            batch_id
-        )
+        reservation = repository.begin_batch_authorization(batch_id)
 
     except Exception as error:
         database_message = str(error)
@@ -978,9 +850,7 @@ def authorize_closed_batch(batch_id: int) -> dict:
             ) from error
 
         try:
-            current_batch = repository.get_batch(
-                batch_id
-            )
+            current_batch = repository.get_batch(batch_id)
 
         except Exception:
             current_batch = None
@@ -991,9 +861,7 @@ def authorize_closed_batch(batch_id: int) -> dict:
             and current_batch.get("csv_path")
             and current_batch.get("permit_pdf_path")
         ):
-            return _build_batch_authorization_response(
-                current_batch
-            )
+            return _build_batch_authorization_response(current_batch)
 
         logger.error(
             "Unable to reserve authorization for batch %s",
@@ -1009,28 +877,20 @@ def authorize_closed_batch(batch_id: int) -> dict:
 
     started_at = reservation["authorization_started_at"]
 
-    csv_path, permit_path = (
-        _build_authorization_document_paths(
-            batch_id=batch_id,
-            started_at=started_at,
-        )
+    csv_path, permit_path = _build_authorization_document_paths(
+        batch_id=batch_id,
+        started_at=started_at,
     )
 
     attempted_paths: list[str] = []
 
     try:
-        patients = repository.get_batch_patients(
-            batch_id
-        )
+        patients = repository.get_batch_patients(batch_id)
 
         if not patients:
-            raise RuntimeError(
-                "Batch has no patients"
-            )
+            raise RuntimeError("Batch has no patients")
 
-        csv_content = generate_patient_csv(
-            patients
-        )
+        csv_content = generate_patient_csv(patients)
 
         attempted_paths.append(csv_path)
 
@@ -1046,9 +906,7 @@ def authorize_closed_batch(batch_id: int) -> dict:
         )
 
         if not permit_content.startswith(b"%PDF-"):
-            raise RuntimeError(
-                "Invalid permit PDF"
-            )
+            raise RuntimeError("Invalid permit PDF")
 
         attempted_paths.append(permit_path)
 
@@ -1072,9 +930,7 @@ def authorize_closed_batch(batch_id: int) -> dict:
         )
 
         try:
-            current_batch = repository.get_batch(
-                batch_id
-            )
+            current_batch = repository.get_batch(batch_id)
 
         except Exception as verification_error:
             logger.error(
@@ -1083,8 +939,7 @@ def authorize_closed_batch(batch_id: int) -> dict:
             )
 
             raise BusinessRuleError(
-                "No se pudo confirmar el resultado de la "
-                "autorización. Actualizá la información.",
+                "No se pudo confirmar el resultado de la autorización. Actualizá la información.",
                 status_code=503,
                 code="batch_authorization_uncertain",
             ) from verification_error
@@ -1095,18 +950,13 @@ def authorize_closed_batch(batch_id: int) -> dict:
             and current_batch.get("csv_path") == csv_path
             and current_batch.get("permit_pdf_path") == permit_path
         ):
-            return _build_batch_authorization_response(
-                current_batch
-            )
+            return _build_batch_authorization_response(current_batch)
 
         try:
             repository.record_authorization_error(
                 batch_id=batch_id,
                 started_at=started_at,
-                message=(
-                    "Ocurrió un error técnico durante "
-                    "la autorización ministerial."
-                ),
+                message=("Ocurrió un error técnico durante la autorización ministerial."),
             )
 
         except Exception as recovery_error:
@@ -1116,9 +966,7 @@ def authorize_closed_batch(batch_id: int) -> dict:
             )
 
             try:
-                current_batch = repository.get_batch(
-                    batch_id
-                )
+                current_batch = repository.get_batch(batch_id)
 
             except Exception:
                 current_batch = None
@@ -1129,9 +977,7 @@ def authorize_closed_batch(batch_id: int) -> dict:
                 and current_batch.get("csv_path")
                 and current_batch.get("permit_pdf_path")
             ):
-                return _build_batch_authorization_response(
-                    current_batch
-                )
+                return _build_batch_authorization_response(current_batch)
 
             raise BusinessRuleError(
                 "No se pudo confirmar la recuperación de la "
@@ -1141,27 +987,21 @@ def authorize_closed_batch(batch_id: int) -> dict:
             ) from recovery_error
 
         try:
-            repository.remove_batch_documents(
-                attempted_paths
-            )
+            repository.remove_batch_documents(attempted_paths)
 
         except Exception:
             logger.warning(
-                "Unable to remove failed authorization "
-                "documents for batch %s",
+                "Unable to remove failed authorization documents for batch %s",
                 batch_id,
             )
 
         raise BusinessRuleError(
-            "Ocurrió un error técnico durante la "
-            "autorización. Volvé a intentarlo.",
+            "Ocurrió un error técnico durante la autorización. Volvé a intentarlo.",
             status_code=503,
             code="batch_authorization_failed",
         ) from error
 
-    return _build_batch_authorization_response(
-        authorized_batch
-    )
+    return _build_batch_authorization_response(authorized_batch)
 
 
 def get_authorized_batch_document(
@@ -1211,14 +1051,13 @@ def get_authorized_batch_document(
     if batch is None:
         raise batch_not_found_error()
 
-    field, stored_filename, media_type, filename = (
-        document_types[document_type]
-    )
+    field, stored_filename, media_type, filename = document_types[document_type]
 
     path = batch.get(field)
 
     if (
-        batch["state"] not in (
+        batch["state"]
+        not in (
             "Autorizado",
             "RetiroProgramado",
             "EnViajeACorea",
@@ -1244,22 +1083,13 @@ def get_authorized_batch_document(
         )
 
     try:
-        content = repository.download_batch_document(
-            path
-        )
+        content = repository.download_batch_document(path)
 
         if not content:
-            raise RuntimeError(
-                "Empty batch document"
-            )
+            raise RuntimeError("Empty batch document")
 
-        if (
-            document_type == "permit"
-            and not content.startswith(b"%PDF-")
-        ):
-            raise RuntimeError(
-                "Invalid permit PDF"
-            )
+        if document_type == "permit" and not content.startswith(b"%PDF-"):
+            raise RuntimeError("Invalid permit PDF")
 
     except Exception as error:
         logger.error(

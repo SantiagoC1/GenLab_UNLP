@@ -58,9 +58,7 @@ def test_samples_are_grouped_by_laboratory():
         make_sample(102, 2, -34.92, -57.95),
     ]
 
-    laboratories = generation.group_samples_by_lab(
-        samples
-    )
+    laboratories = generation.group_samples_by_lab(samples)
 
     assert len(laboratories) == 2
 
@@ -86,12 +84,8 @@ def test_small_routes_do_not_call_ma9(count):
 
     optimizer.ordenar_recorrido.assert_not_called()
 
-    assert [
-        stop["lab_id"]
-        for stop in stops
-    ] == [
-        laboratory["lab_id"]
-        for laboratory in laboratories
+    assert [stop["lab_id"] for stop in stops] == [
+        laboratory["lab_id"] for laboratory in laboratories
     ]
 
 
@@ -100,14 +94,12 @@ def test_ma9_receives_coordinates_and_orders_stops():
 
     optimizer = Mock()
 
-    optimizer.ordenar_recorrido.side_effect = (
-        lambda points: [
-            points[0],
-            points[2],
-            points[1],
-            points[3],
-        ]
-    )
+    optimizer.ordenar_recorrido.side_effect = lambda points: [
+        points[0],
+        points[2],
+        points[1],
+        points[3],
+    ]
 
     stops = generation.order_stops(
         laboratories,
@@ -134,34 +126,22 @@ def test_ma9_receives_coordinates_and_orders_stops():
 def test_duplicate_coordinates_preserve_all_laboratories():
     laboratories = make_laboratories()
 
-    laboratories[2]["latitude"] = (
-        laboratories[1]["latitude"]
-    )
+    laboratories[2]["latitude"] = laboratories[1]["latitude"]
 
-    laboratories[2]["longitude"] = (
-        laboratories[1]["longitude"]
-    )
+    laboratories[2]["longitude"] = laboratories[1]["longitude"]
 
     optimizer = Mock()
 
-    optimizer.ordenar_recorrido.side_effect = (
-        lambda points: points
-    )
+    optimizer.ordenar_recorrido.side_effect = lambda points: points
 
     stops = generation.order_stops(
         laboratories,
         optimizer,
     )
 
-    assert [
-        stop["lab_id"]
-        for stop in stops
-    ] == [1, 2, 3, 4]
+    assert [stop["lab_id"] for stop in stops] == [1, 2, 3, 4]
 
-    assert [
-        stop["sample_ids"]
-        for stop in stops
-    ] == [[10], [20], [30], [40]]
+    assert [stop["sample_ids"] for stop in stops] == [[10], [20], [30], [40]]
 
 
 @pytest.mark.parametrize(
@@ -211,12 +191,7 @@ def test_invalid_optimizer_responses_are_rejected(
 ):
     optimizer = Mock()
 
-    optimizer.ordenar_recorrido.side_effect = (
-        lambda points: [
-            points[index]
-            for index in order
-        ]
-    )
+    optimizer.ordenar_recorrido.side_effect = lambda points: [points[index] for index in order]
 
     with pytest.raises(InvalidIntegration):
         generation.order_stops(
@@ -228,9 +203,7 @@ def test_invalid_optimizer_responses_are_rejected(
 def test_existing_route_is_not_regenerated(
     monkeypatch,
 ):
-    get_daily_route = Mock(
-        return_value={"id": 50}
-    )
+    get_daily_route = Mock(return_value={"id": 50})
 
     get_pending_samples = Mock()
     create_daily_route = Mock()
@@ -328,14 +301,12 @@ def test_generated_route_is_persisted_in_optimized_order(
 
     optimizer = Mock()
 
-    optimizer.ordenar_recorrido.side_effect = (
-        lambda points: [
-            points[0],
-            points[2],
-            points[1],
-            points[3],
-        ]
-    )
+    optimizer.ordenar_recorrido.side_effect = lambda points: [
+        points[0],
+        points[2],
+        points[1],
+        points[3],
+    ]
 
     result = generation.generate_daily_route(
         carrier_id="carrier-1",
@@ -390,9 +361,7 @@ def test_optimizer_failure_does_not_persist_route(
 
     optimizer = Mock()
 
-    optimizer.ordenar_recorrido.side_effect = (
-        InvalidIntegration("optimizacion_recorrido")
-    )
+    optimizer.ordenar_recorrido.side_effect = InvalidIntegration("optimizacion_recorrido")
 
     with pytest.raises(InvalidIntegration):
         generation.generate_daily_route(
@@ -530,11 +499,7 @@ def test_sample_query_failure_does_not_create_route(
     monkeypatch.setattr(
         generation.repository,
         "get_pending_samples",
-        Mock(
-            side_effect=RuntimeError(
-                "Database unavailable"
-            )
-        ),
+        Mock(side_effect=RuntimeError("Database unavailable")),
     )
 
     create_daily_route = Mock()

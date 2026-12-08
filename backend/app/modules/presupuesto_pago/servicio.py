@@ -14,7 +14,6 @@ from app.modules.presupuesto_pago.schemas import (
 )
 from app.modules.presupuesto_pago.tarifa import calcular_importe
 
-
 CANAL_AVISO = "email"
 
 logger = logging.getLogger(__name__)
@@ -59,9 +58,7 @@ class PresupuestoServicio:
         estudio = self._estudio(estudio_id)
 
         if estudio.tiene_presupuesto:
-            raise BusinessRuleError(
-                "El estudio ya tiene el presupuesto emitido."
-            )
+            raise BusinessRuleError("El estudio ya tiene el presupuesto emitido.")
 
         importe = calcular_importe(len(estudio.genes))
         emitido_en = datetime.now(UTC)

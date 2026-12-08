@@ -5,7 +5,6 @@ from unittest.mock import Mock, call
 
 from app.modules.logistics import repository
 
-
 ROUTE_DATE = date(2026, 12, 3)
 PROVINCE = "Buenos Aires"
 
@@ -22,9 +21,7 @@ def test_pending_samples_rpc_receives_province_and_date(
     client = Mock()
     query = client.rpc.return_value
 
-    query.range.return_value.execute.return_value.data = [
-        sample
-    ]
+    query.range.return_value.execute.return_value.data = [sample]
 
     monkeypatch.setattr(
         repository,
@@ -95,10 +92,7 @@ def test_pending_samples_supports_null_response(
 def test_pending_samples_retrieves_all_pages(
     monkeypatch,
 ):
-    first_page = [
-        {"id": sample_id}
-        for sample_id in range(1, 501)
-    ]
+    first_page = [{"id": sample_id} for sample_id in range(1, 501)]
 
     second_page = [
         {"id": 501},
@@ -138,10 +132,7 @@ def test_pending_samples_retrieves_all_pages(
 def test_pending_samples_handles_exact_page_size(
     monkeypatch,
 ):
-    samples = [
-        {"id": sample_id}
-        for sample_id in range(1, 501)
-    ]
+    samples = [{"id": sample_id} for sample_id in range(1, 501)]
 
     client = Mock()
     query = client.rpc.return_value
@@ -246,9 +237,7 @@ def test_active_carriers_requires_approved_unblocked_users(
 
     client.table.assert_called_once_with("users")
 
-    query.select.assert_called_once_with(
-        "id,province"
-    )
+    query.select.assert_called_once_with("id,province")
 
     assert query.eq.call_args_list == [
         call("role", "transportista"),

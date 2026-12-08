@@ -3,17 +3,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app.core.security import get_current_user
-
 from app.modules.avisos.schemas import (
     NotificationResponse,
     PendingNotificationsResponse,
 )
-
 from app.modules.avisos.servicio import (
     ServicioAvisos,
     obtener_servicio,
 )
-
 
 router = APIRouter(
     prefix="/avisos",
@@ -56,10 +53,7 @@ def list_notifications(
         desplazamiento=offset,
     )
 
-    return [
-        NotificationResponse.from_notification(notification)
-        for notification in notifications
-    ]
+    return [NotificationResponse.from_notification(notification) for notification in notifications]
 
 
 @router.get(

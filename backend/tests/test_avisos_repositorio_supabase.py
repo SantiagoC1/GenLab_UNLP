@@ -7,7 +7,6 @@ from app.core.enums import Rol
 from app.modules.avisos import repositorio_supabase as repository
 from app.modules.avisos.repositorio import ConflictoIdempotencia
 
-
 USER_ID = "11111111-1111-4111-8111-111111111111"
 DELIVERY_ID = "22222222-2222-4222-8222-222222222222"
 EXTERNAL_ID = "33333333-3333-4333-8333-333333333333"
@@ -88,9 +87,7 @@ def test_create_notification(
 ):
     builder, table_mock = query
 
-    builder.execute.return_value = SimpleNamespace(
-        data=[notification_row]
-    )
+    builder.execute.return_value = SimpleNamespace(data=[notification_row])
 
     notification = repo.crear_notificacion(
         usuario_id=USER_ID,
@@ -100,11 +97,13 @@ def test_create_notification(
 
     table_mock.assert_called_once_with("notifications")
 
-    builder.insert.assert_called_once_with({
-        "user_id": USER_ID,
-        "study_id": 123,
-        "message": "Test notification",
-    })
+    builder.insert.assert_called_once_with(
+        {
+            "user_id": USER_ID,
+            "study_id": 123,
+            "message": "Test notification",
+        }
+    )
 
     assert notification.id == 1
     assert notification.usuario_id == USER_ID
@@ -119,9 +118,7 @@ def test_list_notifications_filters_by_user(
 ):
     builder, table_mock = query
 
-    builder.execute.return_value = SimpleNamespace(
-        data=[notification_row]
-    )
+    builder.execute.return_value = SimpleNamespace(data=[notification_row])
 
     notifications = repo.listar_notificaciones(
         USER_ID,
@@ -162,9 +159,7 @@ def test_get_notification_checks_ownership(
 ):
     builder, _ = query
 
-    builder.execute.return_value = SimpleNamespace(
-        data=[notification_row]
-    )
+    builder.execute.return_value = SimpleNamespace(data=[notification_row])
 
     notification = repo.obtener_notificacion(
         notificacion_id=1,
@@ -185,10 +180,13 @@ def test_missing_notification_returns_none(
     repo,
     query,
 ):
-    assert repo.obtener_notificacion(
-        notificacion_id=999,
-        usuario_id=USER_ID,
-    ) is None
+    assert (
+        repo.obtener_notificacion(
+            notificacion_id=999,
+            usuario_id=USER_ID,
+        )
+        is None
+    )
 
 
 def test_count_pending_notifications(repo, query):
@@ -238,9 +236,7 @@ def test_register_delivery_uses_unique_key(
         notificacion_id=1,
     )
 
-    table_mock.assert_any_call(
-        "notification_deliveries"
-    )
+    table_mock.assert_any_call("notification_deliveries")
 
     builder.upsert.assert_called_once_with(
         {
@@ -285,13 +281,9 @@ def test_get_delivery_by_key(
 ):
     builder, _ = query
 
-    builder.execute.return_value = SimpleNamespace(
-        data=[delivery_row]
-    )
+    builder.execute.return_value = SimpleNamespace(data=[delivery_row])
 
-    delivery = repo.obtener_envio_por_clave(
-        "study-result-123"
-    )
+    delivery = repo.obtener_envio_por_clave("study-result-123")
 
     builder.eq.assert_called_once_with(
         "idempotency_key",
@@ -308,9 +300,7 @@ def test_get_delivery_by_id(
 ):
     builder, _ = query
 
-    builder.execute.return_value = SimpleNamespace(
-        data=[delivery_row]
-    )
+    builder.execute.return_value = SimpleNamespace(data=[delivery_row])
 
     delivery = repo.obtener_envio(DELIVERY_ID)
 
@@ -335,9 +325,7 @@ def test_update_delivery(
         "external_notice_id": EXTERNAL_ID,
     }
 
-    builder.execute.return_value = SimpleNamespace(
-        data=[updated_row]
-    )
+    builder.execute.return_value = SimpleNamespace(data=[updated_row])
 
     delivery = repo.actualizar_envio(
         envio_id=DELIVERY_ID,
@@ -345,11 +333,13 @@ def test_update_delivery(
         aviso_externo_id=EXTERNAL_ID,
     )
 
-    builder.update.assert_called_once_with({
-        "status": "pendiente",
-        "external_status_code": None,
-        "external_notice_id": EXTERNAL_ID,
-    })
+    builder.update.assert_called_once_with(
+        {
+            "status": "pendiente",
+            "external_status_code": None,
+            "external_notice_id": EXTERNAL_ID,
+        }
+    )
 
     builder.eq.assert_called_once_with(
         "id",
@@ -375,13 +365,9 @@ def test_list_pending_deliveries(
 ):
     builder, _ = query
 
-    builder.execute.return_value = SimpleNamespace(
-        data=[delivery_row]
-    )
+    builder.execute.return_value = SimpleNamespace(data=[delivery_row])
 
-    deliveries = repo.listar_envios_pendientes(
-        limite=25
-    )
+    deliveries = repo.listar_envios_pendientes(limite=25)
 
     builder.in_.assert_called_once_with(
         "status",
@@ -397,17 +383,17 @@ def test_get_user_by_email(repo, query):
     builder, table_mock = query
 
     builder.execute.return_value = SimpleNamespace(
-        data=[{
-            "id": USER_ID,
-            "email": "patient@example.com",
-            "role": "paciente",
-            "blocked": False,
-        }]
+        data=[
+            {
+                "id": USER_ID,
+                "email": "patient@example.com",
+                "role": "paciente",
+                "blocked": False,
+            }
+        ]
     )
 
-    user = repo.obtener_usuario_por_email(
-        " PATIENT@example.com "
-    )
+    user = repo.obtener_usuario_por_email(" PATIENT@example.com ")
 
     table_mock.assert_called_once_with("users")
 
@@ -424,12 +410,14 @@ def test_get_user_by_id(repo, query):
     builder, _ = query
 
     builder.execute.return_value = SimpleNamespace(
-        data=[{
-            "id": USER_ID,
-            "email": "patient@example.com",
-            "role": "paciente",
-            "blocked": False,
-        }]
+        data=[
+            {
+                "id": USER_ID,
+                "email": "patient@example.com",
+                "role": "paciente",
+                "blocked": False,
+            }
+        ]
     )
 
     user = repo.obtener_usuario(USER_ID)
@@ -449,17 +437,17 @@ def test_list_users_by_role_excludes_blocked(
     builder, _ = query
 
     builder.execute.return_value = SimpleNamespace(
-        data=[{
-            "id": USER_ID,
-            "email": "admin@example.com",
-            "role": "administrativo_laboratorio",
-            "blocked": False,
-        }]
+        data=[
+            {
+                "id": USER_ID,
+                "email": "admin@example.com",
+                "role": "administrativo_laboratorio",
+                "blocked": False,
+            }
+        ]
     )
 
-    users = repo.listar_usuarios_por_rol(
-        Rol.ADMINISTRATIVO_LABORATORIO
-    )
+    users = repo.listar_usuarios_por_rol(Rol.ADMINISTRATIVO_LABORATORIO)
 
     builder.eq.assert_any_call(
         "role",

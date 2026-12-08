@@ -93,9 +93,7 @@ def test_a_study_created_in_the_database_shows_up_and_leaves_after_issuing_the_b
         }
     ]
 
-    response = client.post(
-        "/presupuesto_pago/estudios/4/presupuesto"
-    )
+    response = client.post("/presupuesto_pago/estudios/4/presupuesto")
 
     assert response.status_code == 201, response.text
     assert response.json()["paciente_avisado"] is True
@@ -146,9 +144,7 @@ def test_the_detail_and_a_second_budget_also_go_through_the_database(
     assert len(db.rows("notification_deliveries")) == 1
 
 
-def test_with_dev_auth_the_tray_still_uses_the_database(
-    client, login_as, monkeypatch, db
-):
+def test_with_dev_auth_the_tray_still_uses_the_database(client, login_as, monkeypatch, db):
     monkeypatch.setattr(
         "app.core.dev_auth.is_enabled",
         lambda: True,

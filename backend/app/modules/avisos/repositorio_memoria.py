@@ -6,7 +6,6 @@ from threading import RLock
 from uuid import uuid4
 
 from app.core.enums import Rol
-
 from app.modules.avisos.repositorio import (
     AtomicNotificationResult,
     ConflictoIdempotencia,
@@ -19,7 +18,6 @@ from app.modules.avisos.repositorio import (
 
 
 class RepositorioAvisosEnMemoria(RepositorioAvisos):
-
     def __init__(
         self,
         usuarios: list[Destinatario] | None = None,
@@ -28,10 +26,7 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
         self.envios: dict[str, Envio] = {}
         self.claves: dict[str, str] = {}
 
-        self.usuarios = {
-            usuario.id: usuario
-            for usuario in (usuarios or [])
-        }
+        self.usuarios = {usuario.id: usuario for usuario in (usuarios or [])}
 
         self._siguiente_id = 1
         self._atomic_lock = RLock()
@@ -60,25 +55,17 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
             or not subject.strip()
             or len(subject) > 200
         ):
-            raise ValueError(
-                "Invalid notification parameters."
-            )
+            raise ValueError("Invalid notification parameters.")
 
         with self._atomic_lock:
-
-            existing_delivery = self.obtener_envio_por_clave(
-                idempotency_key
-            )
+            existing_delivery = self.obtener_envio_por_clave(idempotency_key)
 
             if existing_delivery is not None:
-
                 if (
                     existing_delivery.destinatario != recipient_email
                     or existing_delivery.asunto != subject
                 ):
-                    raise ConflictoIdempotencia(
-                        "Notification idempotency conflict."
-                    )
+                    raise ConflictoIdempotencia("Notification idempotency conflict.")
 
                 if existing_delivery.notificacion_id is None:
                     return AtomicNotificationResult(
@@ -87,23 +74,17 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
                         delivery=existing_delivery,
                     )
 
-                notification = self.notificaciones.get(
-                    existing_delivery.notificacion_id
-                )
+                notification = self.notificaciones.get(existing_delivery.notificacion_id)
 
                 if notification is None:
-                    raise LookupError(
-                        "Associated notification not found."
-                    )
+                    raise LookupError("Associated notification not found.")
 
                 if (
                     notification.usuario_id != user_id
                     or notification.estudio_id != study_id
                     or notification.mensaje != message
                 ):
-                    raise ConflictoIdempotencia(
-                        "Notification idempotency conflict."
-                    )
+                    raise ConflictoIdempotencia("Notification idempotency conflict.")
 
                 return AtomicNotificationResult(
                     created=False,
@@ -138,19 +119,13 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
 
             except Exception:
                 self.notificaciones.clear()
-                self.notificaciones.update(
-                    original_notifications
-                )
+                self.notificaciones.update(original_notifications)
 
                 self.envios.clear()
-                self.envios.update(
-                    original_deliveries
-                )
+                self.envios.update(original_deliveries)
 
                 self.claves.clear()
-                self.claves.update(
-                    original_keys
-                )
+                self.claves.update(original_keys)
 
                 self._siguiente_id = original_next_id
 
@@ -175,9 +150,7 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
             creada_en=datetime.now(UTC),
         )
 
-        self.notificaciones[
-            notificacion.id
-        ] = notificacion
+        self.notificaciones[notificacion.id] = notificacion
 
         self._siguiente_id += 1
 
@@ -194,18 +167,12 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
             raise ValueError("Paginación inválida.")
 
         notificaciones = sorted(
-            (
-                n
-                for n in self.notificaciones.values()
-                if n.usuario_id == usuario_id
-            ),
+            (n for n in self.notificaciones.values() if n.usuario_id == usuario_id),
             key=lambda n: (n.creada_en, n.id),
             reverse=True,
         )
 
-        return notificaciones[
-            desplazamiento:desplazamiento + limite
-        ]
+        return notificaciones[desplazamiento : desplazamiento + limite]
 
     def obtener_notificacion(
         self,
@@ -213,14 +180,9 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
         usuario_id: str,
     ) -> Notificacion | None:
 
-        notificacion = self.notificaciones.get(
-            notificacion_id
-        )
+        notificacion = self.notificaciones.get(notificacion_id)
 
-        if (
-            notificacion is None
-            or notificacion.usuario_id != usuario_id
-        ):
+        if notificacion is None or notificacion.usuario_id != usuario_id:
             return None
 
         return notificacion
@@ -231,10 +193,7 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
     ) -> int:
 
         return sum(
-            1
-            for n in self.notificaciones.values()
-            if n.usuario_id == usuario_id
-            and not n.leida
+            1 for n in self.notificaciones.values() if n.usuario_id == usuario_id and not n.leida
         )
 
     def registrar_envio(
@@ -245,9 +204,7 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
         notificacion_id: int | None = None,
     ) -> Envio:
 
-        existente = self.obtener_envio_por_clave(
-            clave_idempotencia
-        )
+        existente = self.obtener_envio_por_clave(clave_idempotencia)
 
         if existente is not None:
             verificar_idempotencia(
@@ -259,14 +216,8 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
 
             return existente
 
-        if (
-            notificacion_id is not None
-            and notificacion_id
-            not in self.notificaciones
-        ):
-            raise LookupError(
-                "La notificación asociada no existe."
-            )
+        if notificacion_id is not None and notificacion_id not in self.notificaciones:
+            raise LookupError("La notificación asociada no existe.")
 
         ahora = datetime.now(UTC)
 
@@ -286,9 +237,7 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
 
         self.envios[envio.id] = envio
 
-        self.claves[
-            clave_idempotencia
-        ] = envio.id
+        self.claves[clave_idempotencia] = envio.id
 
         return envio
 
@@ -297,9 +246,7 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
         clave_idempotencia: str,
     ) -> Envio | None:
 
-        envio_id = self.claves.get(
-            clave_idempotencia
-        )
+        envio_id = self.claves.get(clave_idempotencia)
 
         if envio_id is None:
             return None
@@ -325,25 +272,17 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
         envio = self.obtener_envio(envio_id)
 
         if envio is None:
-            raise LookupError(
-                "El envío indicado no existe."
-            )
+            raise LookupError("El envío indicado no existe.")
 
         actualizado = replace(
             envio,
             estado=estado,
             aviso_externo_id=(
-                aviso_externo_id
-                if aviso_externo_id is not None
-                else envio.aviso_externo_id
+                aviso_externo_id if aviso_externo_id is not None else envio.aviso_externo_id
             ),
             codigo_http=codigo_http,
             actualizado_en=datetime.now(UTC),
-            consultado_en=(
-                consultado_en
-                if consultado_en is not None
-                else envio.consultado_en
-            ),
+            consultado_en=(consultado_en if consultado_en is not None else envio.consultado_en),
         )
 
         self.envios[envio_id] = actualizado
@@ -362,7 +301,8 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
             (
                 envio
                 for envio in self.envios.values()
-                if envio.estado in {
+                if envio.estado
+                in {
                     "registrado",
                     "incierto",
                     "pendiente",
@@ -384,11 +324,7 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
         email = email.strip().lower()
 
         return next(
-            (
-                usuario
-                for usuario in self.usuarios.values()
-                if usuario.email.lower() == email
-            ),
+            (usuario for usuario in self.usuarios.values() if usuario.email.lower() == email),
             None,
         )
 
@@ -408,8 +344,7 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
             (
                 usuario
                 for usuario in self.usuarios.values()
-                if usuario.rol == rol
-                and not usuario.bloqueado
+                if usuario.rol == rol and not usuario.bloqueado
             ),
             key=lambda usuario: usuario.id,
         )

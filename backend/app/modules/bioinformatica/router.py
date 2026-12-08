@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -16,7 +18,13 @@ from app.modules.bioinformatica.schemas import (
     AvailableStudyResponse,
     CompleteAnalysisRequest,
     RawDataResponse,
+    ReanalysisPathologyResponse,
+    ReanalysisPreviewResponse,
+    ReanalysisRequest,
+    ReanalysisResponse,
     ResultResponse,
+    StudyResultAvailabilityResponse,
+    StudyResultResponse,
     VariantCatalogResponse,
     VariantRequest,
     VariantResponse,
@@ -29,30 +37,15 @@ from app.modules.turnos.router import (
     obtener_servicio as get_appointments_service,
 )
 from app.modules.turnos.servicio import TurnosServicio
-from app.modules.bioinformatica.schemas import (
-    StudyResultAvailabilityResponse,
-    StudyResultResponse,
-)
-
-from app.modules.bioinformatica.schemas import (
-    ReanalysisPathologyResponse,
-    ReanalysisPreviewResponse,
-    ReanalysisRequest,
-    ReanalysisResponse,
-)
 
 router = APIRouter(
     prefix="/bioinformatica",
     tags=["bioinformatica"],
 )
 
-LAB_ADMIN_ONLY = require_role(
-    Rol.ADMINISTRATIVO_LABORATORIO
-)
+LAB_ADMIN_ONLY = require_role(Rol.ADMINISTRATIVO_LABORATORIO)
 
-BIOINFORMATICIAN_ONLY = require_role(
-    Rol.BIOINFORMATICO
-)
+BIOINFORMATICIAN_ONLY = require_role(Rol.BIOINFORMATICO)
 
 PHYSICIAN_ONLY = require_role(Rol.MEDICO_TRATANTE)
 PATIENT_ONLY = require_role(Rol.PACIENTE)
@@ -86,7 +79,7 @@ def list_studies_in_transit(
 )
 def attach_raw_data(
     study_id: int,
-    file: UploadFile = File(...),
+    file: Annotated[UploadFile, File()],
     user: dict = Depends(LAB_ADMIN_ONLY),
     service: BioinformaticsService = Depends(get_service),
 ):
@@ -144,9 +137,7 @@ def list_assigned_analyses(
     user: dict = Depends(BIOINFORMATICIAN_ONLY),
     service: BioinformaticsService = Depends(get_service),
 ):
-    return service.list_assigned_analyses(
-        str(user["id"])
-    )
+    return service.list_assigned_analyses(str(user["id"]))
 
 
 @router.get(
@@ -181,10 +172,7 @@ def download_raw_data(
         content=content,
         media_type="application/octet-stream",
         headers={
-            "Content-Disposition": (
-                f'attachment; filename="'
-                f'analysis-{analysis_id}-raw-data.bin"'
-            ),
+            "Content-Disposition": (f'attachment; filename="analysis-{analysis_id}-raw-data.bin"'),
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },
@@ -194,6 +182,7 @@ def download_raw_data(
 # ============================================================
 # VARIANT MANAGEMENT
 # ============================================================
+
 
 @router.get(
     "/analyses/{analysis_id}/variant-catalog",
@@ -216,6 +205,7 @@ def get_variant_catalog(
         limit=limit,
         offset=offset,
     )
+
 
 @router.post(
     "/analyses/{analysis_id}/variants",
@@ -251,9 +241,8 @@ def remove_variant(
         str(user["id"]),
     )
 
-    return Response(
-        status_code=status.HTTP_204_NO_CONTENT
-    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
 
 @router.post(
     "/analyses/{analysis_id}/complete",
@@ -264,9 +253,7 @@ def complete_analysis(
     request: CompleteAnalysisRequest,
     user: dict = Depends(BIOINFORMATICIAN_ONLY),
     service: BioinformaticsService = Depends(get_service),
-    appointments_service: TurnosServicio = Depends(
-        get_appointments_service
-    ),
+    appointments_service: TurnosServicio = Depends(get_appointments_service),
 ):
     return service.complete_analysis(
         analysis_id=analysis_id,
@@ -274,6 +261,7 @@ def complete_analysis(
         request=request,
         appointments_service=appointments_service,
     )
+
 
 def _build_result_pdf_response(
     study_id: int,
@@ -283,14 +271,12 @@ def _build_result_pdf_response(
         content=content,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": (
-                f'attachment; filename="'
-                f'GenLab-result-{study_id}.pdf"'
-            ),
+            "Content-Disposition": (f'attachment; filename="GenLab-result-{study_id}.pdf"'),
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
         },
     )
+
 
 @router.get(
     "/physician/studies/{study_id}/result",
@@ -305,6 +291,7 @@ def get_physician_result(
         study_id=study_id,
         user_id=str(user["id"]),
     )
+
 
 @router.get(
     "/physician/studies/{study_id}/result/pdf",
@@ -324,6 +311,7 @@ def download_physician_result(
         content,
     )
 
+
 @router.get(
     "/patient/studies/{study_id}/result",
     response_model=StudyResultAvailabilityResponse,
@@ -337,6 +325,7 @@ def get_patient_result_availability(
         study_id=study_id,
         user_id=str(user["id"]),
     )
+
 
 @router.get(
     "/patient/studies/{study_id}/result/pdf",
@@ -356,6 +345,7 @@ def download_patient_result(
         content,
     )
 
+
 @router.get(
     "/physician/reanalysis/pathologies",
     response_model=list[ReanalysisPathologyResponse],
@@ -365,6 +355,7 @@ def list_reanalysis_pathologies(
     service: BioinformaticsService = Depends(get_service),
 ):
     return service.list_reanalysis_pathologies()
+
 
 @router.post(
     "/physician/studies/{study_id}/reanalysis/preview",
@@ -382,6 +373,7 @@ def preview_reanalysis(
         pathology_code=request.pathology_code,
     )
 
+
 @router.post(
     "/physician/studies/{study_id}/reanalysis",
     response_model=ReanalysisResponse,
@@ -398,6 +390,7 @@ def request_reanalysis(
         user_id=str(user["id"]),
         request=request,
     )
+
 
 @router.get(
     "/physician/studies/{study_id}/reanalysis",

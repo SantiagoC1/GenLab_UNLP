@@ -10,8 +10,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 
-
-
 @dataclass
 class Remuestreo:
     """A new sample is needed for the same study, at no cost (M6-RF10)."""

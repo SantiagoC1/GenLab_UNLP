@@ -2,7 +2,6 @@ from uuid import uuid4
 
 from app.database import supabase_admin
 
-
 RAW_DATA_BUCKET = "study-raw-data"
 RESULTS_BUCKET = "study-results"
 
@@ -13,31 +12,18 @@ RESULT_STATE = "ResultadoDisponible"
 
 
 class BioinformaticsRepository:
-
     def __init__(self, client=None):
-        self.client = (
-            client if client is not None
-            else supabase_admin
-        )
+        self.client = client if client is not None else supabase_admin
 
         if self.client is None:
-            raise RuntimeError(
-                "Supabase service role client is not configured."
-            )
+            raise RuntimeError("Supabase service role client is not configured.")
 
     # ========================================================
     # STUDIES
     # ========================================================
 
     def get_study(self, study_id: int) -> dict | None:
-        rows = (
-            self.client.table("studies")
-            .select("*")
-            .eq("id", study_id)
-            .limit(1)
-            .execute()
-            .data
-        )
+        rows = self.client.table("studies").select("*").eq("id", study_id).limit(1).execute().data
 
         return rows[0] if rows else None
 
@@ -90,12 +76,7 @@ class BioinformaticsRepository:
 
     def get_patient(self, patient_id: str) -> dict | None:
         rows = (
-            self.client.table("patients")
-            .select("*")
-            .eq("id", patient_id)
-            .limit(1)
-            .execute()
-            .data
+            self.client.table("patients").select("*").eq("id", patient_id).limit(1).execute().data
         )
 
         return rows[0] if rows else None
@@ -103,9 +84,7 @@ class BioinformaticsRepository:
     def get_user(self, user_id: str) -> dict | None:
         rows = (
             self.client.table("users")
-            .select(
-                "id, email, first_name, last_name, role"
-            )
+            .select("id, email, first_name, last_name, role")
             .eq("id", user_id)
             .limit(1)
             .execute()
@@ -187,12 +166,7 @@ class BioinformaticsRepository:
         analysis_id: int,
     ) -> dict | None:
         rows = (
-            self.client.table("analyses")
-            .select("*")
-            .eq("id", analysis_id)
-            .limit(1)
-            .execute()
-            .data
+            self.client.table("analyses").select("*").eq("id", analysis_id).limit(1).execute().data
         )
 
         return rows[0] if rows else None
@@ -273,11 +247,10 @@ class BioinformaticsRepository:
             "assign_study_analysis",
             {
                 "p_study_id": study_id,
-                "p_bioinformatician_id": (
-                    bioinformatician_id
-                ),
+                "p_bioinformatician_id": (bioinformatician_id),
             },
         )
+
     def complete_analysis(
         self,
         analysis_id: int,
@@ -326,9 +299,7 @@ class BioinformaticsRepository:
             "register_analysis_variant",
             {
                 "p_analysis_id": analysis_id,
-                "p_bioinformatician_id": (
-                    bioinformatician_id
-                ),
+                "p_bioinformatician_id": (bioinformatician_id),
                 "p_gene": gene,
                 "p_variant": variant,
                 "p_classification": classification,
@@ -347,9 +318,7 @@ class BioinformaticsRepository:
             {
                 "p_analysis_id": analysis_id,
                 "p_variant_id": variant_id,
-                "p_bioinformatician_id": (
-                    bioinformatician_id
-                ),
+                "p_bioinformatician_id": (bioinformatician_id),
             },
         )
 
@@ -362,13 +331,9 @@ class BioinformaticsRepository:
         study_id: int,
         content: bytes,
     ) -> str:
-        file_path = (
-            f"studies/{study_id}/{uuid4().hex}"
-        )
+        file_path = f"studies/{study_id}/{uuid4().hex}"
 
-        self.client.storage.from_(
-            RAW_DATA_BUCKET
-        ).upload(
+        self.client.storage.from_(RAW_DATA_BUCKET).upload(
             path=file_path,
             file=content,
             file_options={
@@ -383,17 +348,13 @@ class BioinformaticsRepository:
         self,
         file_path: str,
     ) -> bytes:
-        return self.client.storage.from_(
-            RAW_DATA_BUCKET
-        ).download(file_path)
+        return self.client.storage.from_(RAW_DATA_BUCKET).download(file_path)
 
     def remove_raw_data_file(
         self,
         file_path: str,
     ) -> None:
-        self.client.storage.from_(
-            RAW_DATA_BUCKET
-        ).remove([file_path])
+        self.client.storage.from_(RAW_DATA_BUCKET).remove([file_path])
 
     def upload_result(
         self,
@@ -401,15 +362,9 @@ class BioinformaticsRepository:
         analysis_id: int,
         content: bytes,
     ) -> str:
-        file_path = (
-            f"studies/{study_id}/"
-            f"analyses/{analysis_id}/"
-            f"{uuid4().hex}.pdf"
-        )
+        file_path = f"studies/{study_id}/analyses/{analysis_id}/{uuid4().hex}.pdf"
 
-        self.client.storage.from_(
-            RESULTS_BUCKET
-        ).upload(
+        self.client.storage.from_(RESULTS_BUCKET).upload(
             path=file_path,
             file=content,
             file_options={
@@ -424,17 +379,13 @@ class BioinformaticsRepository:
         self,
         file_path: str,
     ) -> bytes:
-        return self.client.storage.from_(
-            RESULTS_BUCKET
-        ).download(file_path)
+        return self.client.storage.from_(RESULTS_BUCKET).download(file_path)
 
     def remove_result_file(
         self,
         file_path: str,
     ) -> None:
-        self.client.storage.from_(
-            RESULTS_BUCKET
-        ).remove([file_path])
+        self.client.storage.from_(RESULTS_BUCKET).remove([file_path])
 
     # ========================================================
     # DATABASE RPC
@@ -451,9 +402,7 @@ class BioinformaticsRepository:
         ).execute()
 
         if not isinstance(response.data, dict):
-            raise RuntimeError(
-                "Invalid bioinformatics RPC response."
-            )
+            raise RuntimeError("Invalid bioinformatics RPC response.")
 
         return response.data
 
@@ -461,15 +410,14 @@ class BioinformaticsRepository:
         self,
         study_id: int,
     ) -> list[str]:
-        analyses = self.list_study_analyses(
-            study_id
-        )
+        analyses = self.list_study_analyses(study_id)
 
         analysis_ids = [
             analysis["id"]
             for analysis in analyses
             if analysis.get("finished_at")
-            and analysis.get("outcome") in (
+            and analysis.get("outcome")
+            in (
                 "Negativo",
                 "ConVariantes",
             )
@@ -485,12 +433,7 @@ class BioinformaticsRepository:
             .execute()
         )
 
-        return sorted(
-            {
-                row["gene"].strip().upper()
-                for row in response.data
-            }
-        )
+        return sorted({row["gene"].strip().upper() for row in response.data})
 
     def get_pending_reanalysis(
         self,
@@ -505,11 +448,7 @@ class BioinformaticsRepository:
             .execute()
         )
 
-        return (
-            response.data[0]
-            if response.data
-            else None
-        )
+        return response.data[0] if response.data else None
 
     def request_reanalysis(
         self,

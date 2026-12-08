@@ -17,7 +17,6 @@ from app.modules.avisos.servicio import (
     ServicioAvisos,
 )
 
-
 EMAIL = "patient@example.com"
 USER_ID = "patient-1"
 STUDY_ID = 44
@@ -93,9 +92,7 @@ def test_notification_is_private(service, repository):
 def test_registers_external_delivery(service, repository):
     notify(service)
 
-    delivery = repository.obtener_envio_por_clave(
-        f"genlab-{EVENT_KEY}-{USER_ID}"
-    )
+    delivery = repository.obtener_envio_por_clave(f"genlab-{EVENT_KEY}-{USER_ID}")
 
     assert delivery is not None
     assert delivery.estado == "pendiente"
@@ -181,15 +178,16 @@ def test_blocked_recipient_is_not_notified(
     service,
     repository,
 ):
-    assert notify(
-        service,
-        recipient="blocked@example.com",
-    ) is False
+    assert (
+        notify(
+            service,
+            recipient="blocked@example.com",
+        )
+        is False
+    )
 
     assert repository.envios == {}
-    assert repository.listar_notificaciones(
-        "blocked-patient"
-    ) == []
+    assert repository.listar_notificaciones("blocked-patient") == []
 
 
 @pytest.mark.parametrize("study_id", [0, -1])
@@ -244,9 +242,7 @@ def test_external_failure_preserves_internal_notification(
 
     assert repository.contar_pendientes(USER_ID) == 1
 
-    delivery = repository.obtener_envio_por_clave(
-        f"genlab-{EVENT_KEY}-{USER_ID}"
-    )
+    delivery = repository.obtener_envio_por_clave(f"genlab-{EVENT_KEY}-{USER_ID}")
 
     assert delivery.estado == expected_status
 
@@ -273,11 +269,14 @@ def test_persistent_adapter_preserves_legacy_operation():
 
     adapter = PersistentStudyNotifications(service)
 
-    assert adapter.enviar_aviso(
-        EMAIL,
-        "email",
-        MESSAGE,
-    ) is True
+    assert (
+        adapter.enviar_aviso(
+            EMAIL,
+            "email",
+            MESSAGE,
+        )
+        is True
+    )
 
     service.integracion.enviar_aviso.assert_called_once_with(
         EMAIL,
@@ -287,7 +286,6 @@ def test_persistent_adapter_preserves_legacy_operation():
 
 
 class LegacyAdapter(AvisosIntegracion):
-
     def __init__(self):
         self.send = Mock(return_value=True)
 
@@ -321,9 +319,7 @@ def test_legacy_adapter_preserves_failure():
 
 def test_legacy_adapter_preserves_exception():
     adapter = LegacyAdapter()
-    adapter.send.side_effect = ConnectionError(
-        "Service unavailable."
-    )
+    adapter.send.side_effect = ConnectionError("Service unavailable.")
 
     with pytest.raises(ConnectionError):
         notify(adapter)

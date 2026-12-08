@@ -4,7 +4,6 @@ from postgrest.exceptions import APIError
 from app.modules.consulta_medica import repository
 from tests.fake_supabase import FakeQuery, FakeSupabase
 
-
 STUDY_ID = 1
 CARRIER_ID = "carrier-1"
 
@@ -19,9 +18,7 @@ def db(monkeypatch):
             {
                 "id": STUDY_ID,
                 "state": INITIAL_STATE,
-                "state_changed_at": (
-                    "2026-12-03T10:00:00+00:00"
-                ),
+                "state_changed_at": ("2026-12-03T10:00:00+00:00"),
                 "batch_id": None,
                 "pompe_urgent": False,
             }
@@ -86,10 +83,7 @@ def test_study_and_history_share_timestamp(db):
     study = db.rows("studies")[0]
     history = db.rows("study_state_history")[0]
 
-    assert (
-        study["state_changed_at"]
-        == history["changed_at"]
-    )
+    assert study["state_changed_at"] == history["changed_at"]
 
 
 def test_stale_state_returns_none(db):
@@ -158,17 +152,12 @@ def test_history_failure_rolls_back_study(
     db,
     monkeypatch,
 ):
-    original_study = dict(
-        db.rows("studies")[0]
-    )
+    original_study = dict(db.rows("studies")[0])
 
     original_execute = FakeQuery.execute
 
     def failing_execute(query):
-        if (
-            query.name == "study_state_history"
-            and query.mode == "insert"
-        ):
+        if query.name == "study_state_history" and query.mode == "insert":
             raise APIError(
                 {
                     "message": "Forced history insertion failure",

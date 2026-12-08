@@ -24,7 +24,6 @@ from app.modules.turnos.repositorio_memoria import (
     RepositorioTurnosEnMemoria,
 )
 
-
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=ARG)
 PATIENT_EMAIL = "patient@example.com"
 
@@ -38,14 +37,12 @@ def appointments():
 def studies():
     repository = Mock(spec=RepositorioEstudios)
 
-    repository.obtener.side_effect = lambda study_id: (
-        EstudioParaPresupuesto(
-            id=study_id,
-            paciente="Test patient",
-            contacto_paciente=PATIENT_EMAIL,
-            genes=[],
-            estado=EstadoEstudio.TURNO_SACADO,
-        )
+    repository.obtener.side_effect = lambda study_id: EstudioParaPresupuesto(
+        id=study_id,
+        paciente="Test patient",
+        contacto_paciente=PATIENT_EMAIL,
+        genes=[],
+        estado=EstadoEstudio.TURNO_SACADO,
     )
 
     return repository
@@ -123,9 +120,7 @@ def test_due_reminder_is_processed(
 
     assert arguments["recipient"] == PATIENT_EMAIL
     assert arguments["study_id"] == appointment.estudio_id
-    assert arguments["event_key"] == (
-        f"appointment-reminder-{appointment.id}"
-    )
+    assert arguments["event_key"] == (f"appointment-reminder-{appointment.id}")
 
 
 def test_reminder_contains_appointment_information(
@@ -135,15 +130,11 @@ def test_reminder_contains_appointment_information(
 ):
     appointment = create_appointment(appointments)
 
-    laboratory = appointments.obtener_laboratorio(
-        appointment.laboratorio_id
-    )
+    laboratory = appointments.obtener_laboratorio(appointment.laboratorio_id)
 
     service.process_due_reminders()
 
-    message = (
-        notifications.notify_study.call_args.kwargs["message"]
-    )
+    message = notifications.notify_study.call_args.kwargs["message"]
 
     assert laboratory.nombre in message
     assert laboratory.direccion in message
@@ -426,9 +417,7 @@ def test_only_requested_appointment_is_processed(
     arguments = notifications.notify_study.call_args.kwargs
 
     assert arguments["study_id"] == selected.estudio_id
-    assert arguments["event_key"] == (
-        f"appointment-reminder-{selected.id}"
-    )
+    assert arguments["event_key"] == (f"appointment-reminder-{selected.id}")
 
 
 def test_unknown_appointment_id_is_not_processed(
@@ -456,9 +445,7 @@ def test_repeated_processing_uses_same_idempotency_key(
     service.process_due_reminders()
     service.process_due_reminders()
 
-    first_call, second_call = (
-        notifications.notify_study.call_args_list
-    )
+    first_call, second_call = notifications.notify_study.call_args_list
 
     assert first_call.kwargs == second_call.kwargs
 
@@ -486,21 +473,13 @@ def test_new_appointment_uses_different_idempotency_key(
 
     service.process_due_reminders()
 
-    first_call, second_call = (
-        notifications.notify_study.call_args_list
-    )
+    first_call, second_call = notifications.notify_study.call_args_list
 
-    assert first_call.kwargs["study_id"] == (
-        second_call.kwargs["study_id"]
-    )
+    assert first_call.kwargs["study_id"] == (second_call.kwargs["study_id"])
 
-    assert first_call.kwargs["event_key"] == (
-        f"appointment-reminder-{first.id}"
-    )
+    assert first_call.kwargs["event_key"] == (f"appointment-reminder-{first.id}")
 
-    assert second_call.kwargs["event_key"] == (
-        f"appointment-reminder-{second.id}"
-    )
+    assert second_call.kwargs["event_key"] == (f"appointment-reminder-{second.id}")
 
 
 def test_processing_does_not_modify_appointment_or_study(
@@ -512,9 +491,7 @@ def test_processing_does_not_modify_appointment_or_study(
 
     service.process_due_reminders()
 
-    stored = appointments.obtener_turno(
-        appointment.id
-    )
+    stored = appointments.obtener_turno(appointment.id)
 
     assert stored.estado == PROGRAMADO
     assert stored.recordatorio.anulado is False

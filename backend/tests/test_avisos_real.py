@@ -14,7 +14,6 @@ from app.integrations.avisos import (
     obtener_avisos,
 )
 
-
 AVISO_ID = "696a0cfc-1234-4321-9876-123456789abc"
 URL = "https://avisos.test/functions/v1"
 API_KEY = "clave-exclusiva-de-pruebas"
@@ -64,10 +63,7 @@ def test_crear_aviso_real(destinatarios):
 
         assert request.headers["X-API-Key"] == API_KEY
 
-        assert (
-            request.headers["Idempotency-Key"]
-            == "resultado-123"
-        )
+        assert request.headers["Idempotency-Key"] == "resultado-123"
 
         assert json.loads(request.content) == {
             "asunto": "Resultado disponible",
@@ -90,9 +86,7 @@ def test_crear_aviso_real(destinatarios):
             },
         )
 
-    with httpx.Client(
-        transport=httpx.MockTransport(handler)
-    ) as client:
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         resultado = crear(
             AvisosReal(client),
             destinatarios,
@@ -122,9 +116,7 @@ def test_reintento_idempotente(destinatarios):
             },
         )
 
-    with httpx.Client(
-        transport=httpx.MockTransport(handler)
-    ) as client:
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         adaptador = AvisosReal(client)
 
         primero = crear(adaptador, destinatarios)
@@ -147,9 +139,7 @@ def test_errores_http(status, destinatarios):
             json={"error": "Error externo"},
         )
 
-    with httpx.Client(
-        transport=httpx.MockTransport(handler)
-    ) as client:
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(AvisosError) as exc:
             crear(AvisosReal(client), destinatarios)
 
@@ -164,9 +154,7 @@ def test_error_de_conexion(destinatarios):
             request=request,
         )
 
-    with httpx.Client(
-        transport=httpx.MockTransport(handler)
-    ) as client:
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(AvisosError):
             crear(AvisosReal(client), destinatarios)
 
@@ -178,9 +166,7 @@ def test_timeout_resultado_incierto(destinatarios):
             request=request,
         )
 
-    with httpx.Client(
-        transport=httpx.MockTransport(handler)
-    ) as client:
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(AvisosError) as exc:
             crear(AvisosReal(client), destinatarios)
 
@@ -208,9 +194,7 @@ def test_respuesta_invalida(respuesta, destinatarios):
     def handler(request):
         return httpx.Response(202, json=respuesta)
 
-    with httpx.Client(
-        transport=httpx.MockTransport(handler)
-    ) as client:
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(AvisosError) as exc:
             crear(AvisosReal(client), destinatarios)
 
@@ -221,10 +205,7 @@ def test_consultar_aviso():
     def handler(request):
         assert request.method == "GET"
 
-        assert (
-            str(request.url)
-            == f"{URL}/avisos/{AVISO_ID}"
-        )
+        assert str(request.url) == f"{URL}/avisos/{AVISO_ID}"
 
         assert request.headers["X-API-Key"] == API_KEY
 
@@ -245,12 +226,8 @@ def test_consultar_aviso():
             },
         )
 
-    with httpx.Client(
-        transport=httpx.MockTransport(handler)
-    ) as client:
-        resultado = AvisosReal(client).consultar_aviso(
-            AVISO_ID
-        )
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        resultado = AvisosReal(client).consultar_aviso(AVISO_ID)
 
     assert resultado["estado"] == "enviado"
     assert resultado["envios"][0]["intentos"] == 1
@@ -272,9 +249,7 @@ def test_compatibilidad_enviar_aviso(canal):
             },
         )
 
-    with httpx.Client(
-        transport=httpx.MockTransport(handler)
-    ) as client:
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         resultado = AvisosReal(client).enviar_aviso(
             "paciente@example.com",
             canal,
@@ -291,9 +266,7 @@ def test_enviar_aviso_devuelve_false_si_falla():
             json={"error": "Servicio no disponible"},
         )
 
-    with httpx.Client(
-        transport=httpx.MockTransport(handler)
-    ) as client:
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         resultado = AvisosReal(client).enviar_aviso(
             "paciente@example.com",
             "email",
@@ -316,9 +289,7 @@ def test_destinatario_o_canal_invalido(destino, canal):
     def handler(request):
         pytest.fail("No debería realizar una solicitud HTTP")
 
-    with httpx.Client(
-        transport=httpx.MockTransport(handler)
-    ) as client:
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         resultado = AvisosReal(client).enviar_aviso(
             destino,
             canal,
@@ -334,9 +305,7 @@ def test_sin_api_key(configurar, destinatarios):
     def handler(request):
         pytest.fail("No debería realizar una solicitud HTTP")
 
-    with httpx.Client(
-        transport=httpx.MockTransport(handler)
-    ) as client:
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(AvisosError):
             crear(AvisosReal(client), destinatarios)
 

@@ -9,6 +9,7 @@ from app.integrations.avisos import AvisosIntegracion, obtener_avisos
 from app.integrations.cupones import CuponesIntegracion, obtener_cupones
 from app.integrations.mercadopago import MercadoPagoIntegracion, obtener_mercadopago
 from app.integrations.obras_sociales import ObrasSocialesIntegracion, obtener_obras_sociales
+from app.modules.avisos.servicio import build_study_notifications
 from app.modules.cupones.repositorio import RepositorioCupones
 from app.modules.cupones.repositorio import obtener_repositorio as obtener_repositorio_cupones
 from app.modules.presupuesto_pago.autorizacion import AutorizacionServicio
@@ -16,7 +17,6 @@ from app.modules.presupuesto_pago.importes import importe_ars, total_pagado_ars
 from app.modules.presupuesto_pago.mercadopago import MercadoPagoConfig, MercadoPagoServicio
 from app.modules.presupuesto_pago.paciente import PacienteServicio, pago_simulado_disponible
 from app.modules.presupuesto_pago.repositorio import RepositorioEstudios, obtener_repositorio
-from app.modules.avisos.servicio import build_study_notifications
 from app.modules.presupuesto_pago.repositorio_supabase import (
     RepositorioEstudiosSupabase,
 )

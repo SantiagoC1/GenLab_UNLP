@@ -4,25 +4,20 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.core.enums import Rol
-
 from app.integrations.avisos import (
     AvisosError,
     AvisosSimulador,
 )
-
 from app.modules.avisos.repositorio import (
     ConflictoIdempotencia,
     Destinatario,
 )
-
 from app.modules.avisos.repositorio_memoria import (
     RepositorioAvisosEnMemoria,
 )
-
 from app.modules.avisos.servicio import (
     ServicioAvisos,
 )
-
 
 PACIENTE_ID = "paciente-1"
 OTRO_PACIENTE_ID = "paciente-2"
@@ -59,9 +54,7 @@ def repositorio():
         ),
     ]
 
-    return RepositorioAvisosEnMemoria(
-        usuarios=usuarios
-    )
+    return RepositorioAvisosEnMemoria(usuarios=usuarios)
 
 
 @pytest.fixture
@@ -137,9 +130,7 @@ def test_listar_notificaciones_propias(servicio):
         "Aviso ajeno",
     )
 
-    avisos = servicio.listar_notificaciones(
-        PACIENTE_ID
-    )
+    avisos = servicio.listar_notificaciones(PACIENTE_ID)
 
     assert len(avisos) == 1
     assert avisos[0].mensaje == "Aviso propio"
@@ -147,9 +138,7 @@ def test_listar_notificaciones_propias(servicio):
 
 def test_listar_notificaciones_vacias(servicio):
 
-    assert servicio.listar_notificaciones(
-        PACIENTE_ID
-    ) == []
+    assert servicio.listar_notificaciones(PACIENTE_ID) == []
 
 
 def test_obtener_notificacion_propia(servicio):
@@ -201,16 +190,12 @@ def test_contar_pendientes(servicio):
         "Aviso ajeno",
     )
 
-    assert servicio.contar_pendientes(
-        PACIENTE_ID
-    ) == 2
+    assert servicio.contar_pendientes(PACIENTE_ID) == 2
 
 
 def test_contar_pendientes_sin_avisos(servicio):
 
-    assert servicio.contar_pendientes(
-        PACIENTE_ID
-    ) == 0
+    assert servicio.contar_pendientes(PACIENTE_ID) == 0
 
 
 def test_paginacion(servicio):
@@ -235,11 +220,7 @@ def test_paginacion(servicio):
     assert len(primera) == 2
     assert len(segunda) == 2
 
-    assert {
-        aviso.id for aviso in primera
-    }.isdisjoint({
-        aviso.id for aviso in segunda
-    })
+    assert {aviso.id for aviso in primera}.isdisjoint({aviso.id for aviso in segunda})
 
 
 @pytest.mark.parametrize(
@@ -271,9 +252,7 @@ def test_paginacion_invalida(
 
 def test_obtener_destinatario(servicio):
 
-    usuario = servicio.obtener_destinatario(
-        PACIENTE_ID
-    )
+    usuario = servicio.obtener_destinatario(PACIENTE_ID)
 
     assert usuario.email == "paciente@example.com"
 
@@ -281,25 +260,19 @@ def test_obtener_destinatario(servicio):
 def test_destinatario_inexistente(servicio):
 
     with pytest.raises(LookupError):
-        servicio.obtener_destinatario(
-            "inexistente"
-        )
+        servicio.obtener_destinatario("inexistente")
 
 
 def test_obtener_destinatario_por_email(servicio):
 
-    usuario = servicio.obtener_destinatario_por_email(
-        "paciente@example.com"
-    )
+    usuario = servicio.obtener_destinatario_por_email("paciente@example.com")
 
     assert usuario.id == PACIENTE_ID
 
 
 def test_listar_destinatarios_por_rol(servicio):
 
-    usuarios = servicio.listar_destinatarios_por_rol(
-        Rol.ADMINISTRATIVO_LABORATORIO
-    )
+    usuarios = servicio.listar_destinatarios_por_rol(Rol.ADMINISTRATIVO_LABORATORIO)
 
     assert len(usuarios) == 1
     assert usuarios[0].id == ADMIN_ID
@@ -317,9 +290,7 @@ def test_enviar_correo(servicio, repositorio):
     assert envio.estado == "pendiente"
     assert envio.aviso_externo_id is not None
 
-    persistido = repositorio.obtener_envio(
-        envio.id
-    )
+    persistido = repositorio.obtener_envio(envio.id)
 
     assert persistido == envio
 
@@ -330,9 +301,7 @@ def test_correo_no_crea_notificacion_automatica(
 
     enviar(servicio)
 
-    assert servicio.contar_pendientes(
-        PACIENTE_ID
-    ) == 0
+    assert servicio.contar_pendientes(PACIENTE_ID) == 0
 
 
 def test_correo_asociado_a_notificacion(
@@ -367,11 +336,7 @@ def test_registra_envio_antes_de_llamar_ma7(
 
     def verificar(*args, **kwargs):
 
-        registrado = (
-            repositorio.obtener_envio_por_clave(
-                kwargs["clave_idempotencia"]
-            )
-        )
+        registrado = repositorio.obtener_envio_por_clave(kwargs["clave_idempotencia"])
 
         assert registrado is not None
         assert registrado.estado == "registrado"
@@ -397,9 +362,7 @@ def test_envio_idempotente(
     primero = enviar(servicio)
 
     def no_enviar(*args, **kwargs):
-        pytest.fail(
-            "No debe volver a invocarse MA7."
-        )
+        pytest.fail("No debe volver a invocarse MA7.")
 
     monkeypatch.setattr(
         integracion,
@@ -418,7 +381,6 @@ def test_conflicto_de_idempotencia(servicio):
     enviar(servicio)
 
     with pytest.raises(ConflictoIdempotencia):
-
         servicio.enviar_correo(
             destinatario="otro@example.com",
             asunto="Resultado disponible",
@@ -433,7 +395,6 @@ def test_destinatario_invalido_no_registra_envio(
 ):
 
     with pytest.raises(ValueError):
-
         servicio.enviar_correo(
             destinatario="correo-invalido",
             asunto="Asunto",
@@ -526,10 +487,7 @@ def test_reintento_envio_incierto(
     assert primero.id == segundo.id
     assert segundo.estado == "pendiente"
 
-    assert (
-        primero.clave_idempotencia
-        == segundo.clave_idempotencia
-    )
+    assert primero.clave_idempotencia == segundo.clave_idempotencia
 
 
 # ============================================================
@@ -541,19 +499,14 @@ def habilitar_consulta(repositorio, envio):
 
     repositorio.envios[envio.id] = replace(
         envio,
-        consultado_en=(
-            datetime.now(UTC)
-            - timedelta(minutes=2)
-        ),
+        consultado_en=(datetime.now(UTC) - timedelta(minutes=2)),
     )
 
 
 def test_consultar_envio_inexistente(servicio):
 
     with pytest.raises(LookupError):
-        servicio.consultar_estado_envio(
-            "inexistente"
-        )
+        servicio.consultar_estado_envio("inexistente")
 
 
 def test_no_consultar_antes_de_un_minuto(
@@ -565,9 +518,7 @@ def test_no_consultar_antes_de_un_minuto(
     envio = enviar(servicio)
 
     def no_consultar(*args, **kwargs):
-        pytest.fail(
-            "Todavía no transcurrió un minuto."
-        )
+        pytest.fail("Todavía no transcurrió un minuto.")
 
     monkeypatch.setattr(
         integracion,
@@ -575,9 +526,7 @@ def test_no_consultar_antes_de_un_minuto(
         no_consultar,
     )
 
-    resultado = servicio.consultar_estado_envio(
-        envio.id
-    )
+    resultado = servicio.consultar_estado_envio(envio.id)
 
     assert resultado == envio
 
@@ -610,16 +559,11 @@ def test_actualizar_estado_externo(
         },
     )
 
-    resultado = servicio.consultar_estado_envio(
-        envio.id
-    )
+    resultado = servicio.consultar_estado_envio(envio.id)
 
     assert resultado.estado == estado
 
-    assert (
-        resultado.aviso_externo_id
-        == envio.aviso_externo_id
-    )
+    assert resultado.aviso_externo_id == envio.aviso_externo_id
 
 
 def test_error_consulta_conserva_estado(
@@ -648,9 +592,7 @@ def test_error_consulta_conserva_estado(
         fallar,
     )
 
-    resultado = servicio.consultar_estado_envio(
-        envio.id
-    )
+    resultado = servicio.consultar_estado_envio(envio.id)
 
     assert resultado.estado == "pendiente"
     assert resultado.codigo_http == 500
@@ -671,9 +613,7 @@ def test_no_consultar_envio_finalizado(
     )
 
     def no_consultar(*args, **kwargs):
-        pytest.fail(
-            "El envío ya está finalizado."
-        )
+        pytest.fail("El envío ya está finalizado.")
 
     monkeypatch.setattr(
         integracion,
@@ -681,12 +621,9 @@ def test_no_consultar_envio_finalizado(
         no_consultar,
     )
 
-    resultado = servicio.consultar_estado_envio(
-        envio.id
-    )
+    resultado = servicio.consultar_estado_envio(envio.id)
 
     assert resultado.estado == "enviado"
-
 
 
 @pytest.mark.parametrize(

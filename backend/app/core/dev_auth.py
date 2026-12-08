@@ -66,19 +66,13 @@ def user_from_request(request: Request) -> dict | None:
     user = user_repository.find_by_email(email)
 
     if user is None:
-        raise InvalidSession(
-            "El usuario de desarrollo no existe en Supabase."
-        )
+        raise InvalidSession("El usuario de desarrollo no existe en Supabase.")
 
     if user["blocked"]:
-        raise InvalidSession(
-            "El usuario de desarrollo está bloqueado."
-        )
+        raise InvalidSession("El usuario de desarrollo está bloqueado.")
 
     if user["role"] != role.value:
-        raise Forbidden(
-            "El usuario de desarrollo no pertenece al rol seleccionado."
-        )
+        raise Forbidden("El usuario de desarrollo no pertenece al rol seleccionado.")
 
     # Only bypass the initial password change in development.
     # The persistent user record is not modified.

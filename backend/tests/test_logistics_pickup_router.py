@@ -9,16 +9,13 @@ from app.core.enums import Rol
 from app.core.errors import BusinessRuleError
 from app.modules.logistics import repository
 
-
 CARRIER_ID = "session-carrier"
 OTHER_CARRIER_ID = "other-carrier"
 
 ROUTE_DATE = date(2026, 12, 3)
 LABORATORY_ID = 2
 
-ENDPOINT = (
-    f"/logistics/daily-route/stops/{LABORATORY_ID}/pickup"
-)
+ENDPOINT = f"/logistics/daily-route/stops/{LABORATORY_ID}/pickup"
 
 PICKUP_RESULT = {
     "laboratory_id": LABORATORY_ID,
@@ -29,9 +26,7 @@ PICKUP_RESULT = {
 
 @pytest.fixture
 def pickup_repository(monkeypatch):
-    register_mock = Mock(
-        return_value=PICKUP_RESULT.copy()
-    )
+    register_mock = Mock(return_value=PICKUP_RESULT.copy())
 
     monkeypatch.setattr(
         repository,
@@ -73,9 +68,7 @@ def test_authorized_carrier_can_confirm_pickup(
     assert result["laboratory_id"] == LABORATORY_ID
     assert result["status"] == "Completed"
 
-    assert datetime.fromisoformat(
-        result["picked_up_at"]
-    ) == datetime.fromisoformat(
+    assert datetime.fromisoformat(result["picked_up_at"]) == datetime.fromisoformat(
         PICKUP_RESULT["picked_up_at"]
     )
 
@@ -375,10 +368,7 @@ def test_invalid_repository_response_returns_safe_error(
 
     assert response.status_code == 500
 
-    assert (
-        response.json()["code"]
-        == "pickup_persistence_error"
-    )
+    assert response.json()["code"] == "pickup_persistence_error"
 
 
 def test_pickup_endpoint_does_not_accept_get_requests(

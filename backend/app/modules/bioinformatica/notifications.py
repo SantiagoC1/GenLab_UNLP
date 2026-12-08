@@ -6,7 +6,6 @@ from app.modules.bioinformatica.repository import (
     BioinformaticsRepository,
 )
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -14,9 +13,7 @@ def notify_raw_data_available(
     study_id: int,
     raw_data_id: int,
 ) -> bool:
-    event_key = (
-        f"bioinformatics-raw-data-{raw_data_id}"
-    )
+    event_key = f"bioinformatics-raw-data-{raw_data_id}"
 
     message = (
         f"El estudio N.º {study_id} se encuentra "
@@ -28,29 +25,23 @@ def notify_raw_data_available(
     try:
         service = obtener_servicio()
 
-        recipients = service.listar_destinatarios_por_rol(
-            Rol.BIOINFORMATICO
-        )
+        recipients = service.listar_destinatarios_por_rol(Rol.BIOINFORMATICO)
 
     except Exception:
         logger.exception(
-            "Could not retrieve bioinformaticians "
-            "for study %s",
+            "Could not retrieve bioinformaticians for study %s",
             study_id,
         )
 
         return False
 
     active_recipients = {
-        recipient.id: recipient
-        for recipient in recipients
-        if not recipient.bloqueado
+        recipient.id: recipient for recipient in recipients if not recipient.bloqueado
     }
 
     if not active_recipients:
         logger.warning(
-            "No active bioinformaticians found "
-            "for study %s",
+            "No active bioinformaticians found for study %s",
             study_id,
         )
 
@@ -71,8 +62,7 @@ def notify_raw_data_available(
                 all_notified = False
 
                 logger.warning(
-                    "Notification could not be confirmed "
-                    "for raw data %s and user %s",
+                    "Notification could not be confirmed for raw data %s and user %s",
                     raw_data_id,
                     recipient.id,
                 )
@@ -81,8 +71,7 @@ def notify_raw_data_available(
             all_notified = False
 
             logger.exception(
-                "Could not notify user %s "
-                "about raw data %s",
+                "Could not notify user %s about raw data %s",
                 recipient.id,
                 raw_data_id,
             )
@@ -102,14 +91,11 @@ def notify_analysis_result_available(
     )
 
     try:
-        study = repository.get_study(
-            study_id
-        )
+        study = repository.get_study(study_id)
 
         if not study:
             logger.warning(
-                "Study %s not found while "
-                "preparing result notifications",
+                "Study %s not found while preparing result notifications",
                 study_id,
             )
 
@@ -119,8 +105,7 @@ def notify_analysis_result_available(
 
     except Exception:
         logger.exception(
-            "Could not prepare notifications "
-            "for analysis %s",
+            "Could not prepare notifications for analysis %s",
             analysis_id,
         )
 
@@ -134,33 +119,16 @@ def notify_analysis_result_available(
     ):
         try:
             if recipient_type == "physician":
-                recipient = repository.get_user(
-                    study["requested_by"]
-                )
+                recipient = repository.get_user(study["requested_by"])
 
             else:
-                patient = repository.get_patient(
-                    study["patient_id"]
-                )
+                patient = repository.get_patient(study["patient_id"])
 
-                account_user_id = (
-                    patient.get("account_user_id")
-                    if patient
-                    else None
-                )
+                account_user_id = patient.get("account_user_id") if patient else None
 
-                recipient = (
-                    repository.get_user(
-                        account_user_id
-                    )
-                    if account_user_id
-                    else None
-                )
+                recipient = repository.get_user(account_user_id) if account_user_id else None
 
-            if (
-                not recipient
-                or not recipient.get("email")
-            ):
+            if not recipient or not recipient.get("email"):
                 all_notified = False
 
                 logger.warning(
@@ -171,10 +139,7 @@ def notify_analysis_result_available(
 
                 continue
 
-            event_key = (
-                f"bioinformatics-result-"
-                f"{analysis_id}-{recipient_type}"
-            )
+            event_key = f"bioinformatics-result-{analysis_id}-{recipient_type}"
 
             notified = service.notify_study(
                 recipient=recipient["email"],
@@ -198,8 +163,7 @@ def notify_analysis_result_available(
             all_notified = False
 
             logger.exception(
-                "Could not notify %s about "
-                "analysis %s",
+                "Could not notify %s about analysis %s",
                 recipient_type,
                 analysis_id,
             )

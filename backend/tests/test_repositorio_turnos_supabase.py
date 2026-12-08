@@ -243,9 +243,7 @@ def test_sample_preserves_its_appointment_reference(repo, db):
     assert retrieved_sample.volumen_ml == 3.5
 
 
-def test_legacy_sample_without_appointment_can_still_be_retrieved(
-    repo, db
-):
+def test_legacy_sample_without_appointment_can_still_be_retrieved(repo, db):
     db.rows("samples").append(
         {
             "id": 100,

@@ -19,16 +19,19 @@ from app.modules.turnos.repositorio import (
     PROGRAMADO,
     REALIZADO,
     Recordatorio,
+)
+from app.modules.turnos.repositorio import (
     obtener_repositorio as get_appointments_repository,
 )
+from tests import test_turnos_supabase
 from tests.fakes import AvisosEspia
 from tests.test_turnos_supabase import (
     LUCIA,
     LUCIA_ID,
     SOFIA_ID,
-    db,
 )
 
+db = test_turnos_supabase.db
 
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=ARG)
 
@@ -49,9 +52,7 @@ def service_factory(db, integration):
         return AppointmentReminderService(
             appointments=get_appointments_repository(),
             studies=get_studies_repository(),
-            notifications=build_study_notifications(
-                integration
-            ),
+            notifications=build_study_notifications(integration),
             clock=lambda: NOW,
         )
 
@@ -65,11 +66,7 @@ def service(service_factory):
 
 @pytest.fixture
 def due_appointment(db, appointments):
-    study = next(
-        study
-        for study in db.rows("studies")
-        if study["id"] == 1
-    )
+    study = next(study for study in db.rows("studies") if study["id"] == 1)
 
     study["state"] = "TurnoSacado"
 
@@ -101,18 +98,14 @@ def create_appointment(
 
 
 def reminder_key(appointment_id):
-    return (
-        f"genlab-appointment-reminder-"
-        f"{appointment_id}-{LUCIA_ID}"
-    )
+    return f"genlab-appointment-reminder-{appointment_id}-{LUCIA_ID}"
 
 
 def get_delivery(db, appointment_id):
     return next(
         delivery
         for delivery in db.rows("notification_deliveries")
-        if delivery["idempotency_key"]
-        == reminder_key(appointment_id)
+        if delivery["idempotency_key"] == reminder_key(appointment_id)
     )
 
 
@@ -186,13 +179,9 @@ def test_recreated_service_does_not_repeat_accepted_delivery(
 
     assert first_service.process_due_reminders().accepted == 1
 
-    original_delivery = deepcopy(
-        get_delivery(db, due_appointment.id)
-    )
+    original_delivery = deepcopy(get_delivery(db, due_appointment.id))
 
-    create_notice = Mock(
-        wraps=integration.crear_aviso
-    )
+    create_notice = Mock(wraps=integration.crear_aviso)
 
     monkeypatch.setattr(
         integration,
@@ -218,10 +207,7 @@ def test_recreated_service_does_not_repeat_accepted_delivery(
 
     assert stored_delivery["id"] == original_delivery["id"]
 
-    assert (
-        stored_delivery["external_notice_id"]
-        == original_delivery["external_notice_id"]
-    )
+    assert stored_delivery["external_notice_id"] == original_delivery["external_notice_id"]
 
 
 @pytest.mark.parametrize(
@@ -294,25 +280,17 @@ def test_uncertain_delivery_is_retried_with_same_key(
         create_notice,
     )
 
-    first_result = (
-        service_factory().process_due_reminders()
-    )
+    first_result = service_factory().process_due_reminders()
 
     assert first_result.failed == 1
 
-    first_arguments = deepcopy(
-        create_notice.call_args.kwargs
-    )
+    first_arguments = deepcopy(create_notice.call_args.kwargs)
 
-    original_delivery = deepcopy(
-        get_delivery(db, due_appointment.id)
-    )
+    original_delivery = deepcopy(get_delivery(db, due_appointment.id))
 
     assert original_delivery["status"] == "incierto"
 
-    recovered_create_notice = Mock(
-        wraps=original_create_notice
-    )
+    recovered_create_notice = Mock(wraps=original_create_notice)
 
     monkeypatch.setattr(
         integration,
@@ -320,18 +298,13 @@ def test_uncertain_delivery_is_retried_with_same_key(
         recovered_create_notice,
     )
 
-    second_result = (
-        service_factory().process_due_reminders()
-    )
+    second_result = service_factory().process_due_reminders()
 
     assert second_result.accepted == 1
 
     recovered_create_notice.assert_called_once()
 
-    assert (
-        recovered_create_notice.call_args.kwargs
-        == first_arguments
-    )
+    assert recovered_create_notice.call_args.kwargs == first_arguments
 
     delivery = get_delivery(
         db,
@@ -374,10 +347,7 @@ def test_rejected_delivery_is_not_requested_again(
     assert len(db.rows("notifications")) == 1
     assert len(db.rows("notification_deliveries")) == 1
 
-    assert (
-        get_delivery(db, due_appointment.id)["status"]
-        == "rechazado"
-    )
+    assert get_delivery(db, due_appointment.id)["status"] == "rechazado"
 
 
 def test_blocked_patient_does_not_receive_reminder(
@@ -386,11 +356,7 @@ def test_blocked_patient_does_not_receive_reminder(
     integration,
     due_appointment,
 ):
-    patient_user = next(
-        user
-        for user in db.rows("users")
-        if user["id"] == LUCIA_ID
-    )
+    patient_user = next(user for user in db.rows("users") if user["id"] == LUCIA_ID)
 
     patient_user["blocked"] = True
 
@@ -408,11 +374,7 @@ def test_missing_patient_account_does_not_receive_reminder(
     integration,
     due_appointment,
 ):
-    db.rows("users")[:] = [
-        user
-        for user in db.rows("users")
-        if user["id"] != LUCIA_ID
-    ]
+    db.rows("users")[:] = [user for user in db.rows("users") if user["id"] != LUCIA_ID]
 
     result = service.process_due_reminders()
 
@@ -443,9 +405,7 @@ def test_reminder_is_private(
         email=LUCIA,
     )
 
-    response = client.get(
-        f"/avisos/{notification_id}"
-    )
+    response = client.get(f"/avisos/{notification_id}")
 
     assert response.status_code == 200
 
@@ -455,9 +415,7 @@ def test_reminder_is_private(
         email="sofia.ramirez@example.com",
     )
 
-    response = client.get(
-        f"/avisos/{notification_id}"
-    )
+    response = client.get(f"/avisos/{notification_id}")
 
     assert response.status_code == 404
 
@@ -501,10 +459,7 @@ def test_new_appointment_creates_independent_reminder(
 
     assert first_delivery["id"] != second_delivery["id"]
 
-    assert (
-        first_delivery["idempotency_key"]
-        != second_delivery["idempotency_key"]
-    )
+    assert first_delivery["idempotency_key"] != second_delivery["idempotency_key"]
 
 
 def test_processing_preserves_appointment_study_and_history(
@@ -512,27 +467,18 @@ def test_processing_preserves_appointment_study_and_history(
     service,
     due_appointment,
 ):
-    original_appointments = deepcopy(
-        db.rows("appointments")
-    )
+    original_appointments = deepcopy(db.rows("appointments"))
 
-    original_studies = deepcopy(
-        db.rows("studies")
-    )
+    original_studies = deepcopy(db.rows("studies"))
 
-    original_history = deepcopy(
-        db.rows("study_state_history")
-    )
+    original_history = deepcopy(db.rows("study_state_history"))
 
     assert service.process_due_reminders().accepted == 1
 
     assert db.rows("appointments") == original_appointments
     assert db.rows("studies") == original_studies
 
-    assert (
-        db.rows("study_state_history")
-        == original_history
-    )
+    assert db.rows("study_state_history") == original_history
 
 
 @pytest.mark.parametrize(
@@ -565,16 +511,12 @@ def test_persistent_reminder_selection(
     reminder_cancelled,
     expected,
 ):
-    starts_at = (
-        NOW + timedelta(minutes=starts_offset)
-    ).astimezone(UTC)
+    starts_at = (NOW + timedelta(minutes=starts_offset)).astimezone(UTC)
 
     reminder_at = (
         None
         if reminder_offset is None
-        else (
-            NOW + timedelta(minutes=reminder_offset)
-        ).astimezone(UTC).isoformat()
+        else (NOW + timedelta(minutes=reminder_offset)).astimezone(UTC).isoformat()
     )
 
     db.rows("appointments").append(
@@ -584,9 +526,7 @@ def test_persistent_reminder_selection(
             "lab_id": 1,
             "starts_at": starts_at.isoformat(),
             "status": status,
-            "created_at": (
-                NOW - timedelta(days=2)
-            ).astimezone(UTC).isoformat(),
+            "created_at": (NOW - timedelta(days=2)).astimezone(UTC).isoformat(),
             "reminder_at": reminder_at,
             "reminder_cancelled": reminder_cancelled,
         }
@@ -594,9 +534,7 @@ def test_persistent_reminder_selection(
 
     selected = appointments.list_due_reminders(NOW)
 
-    assert [appointment.id for appointment in selected] == (
-        [100] if expected else []
-    )
+    assert [appointment.id for appointment in selected] == ([100] if expected else [])
 
 
 def test_due_reminders_are_ordered_by_date_and_identifier(
@@ -613,26 +551,19 @@ def test_due_reminders_are_ordered_by_date_and_identifier(
                 "id": appointment_id,
                 "study_id": appointment_id,
                 "lab_id": 1,
-                "starts_at": (
-                    NOW + timedelta(hours=12)
-                ).astimezone(UTC).isoformat(),
+                "starts_at": (NOW + timedelta(hours=12)).astimezone(UTC).isoformat(),
                 "status": PROGRAMADO,
-                "created_at": (
-                    NOW - timedelta(days=2)
-                ).astimezone(UTC).isoformat(),
-                "reminder_at": (
-                    NOW + timedelta(minutes=reminder_offset)
-                ).astimezone(UTC).isoformat(),
+                "created_at": (NOW - timedelta(days=2)).astimezone(UTC).isoformat(),
+                "reminder_at": (NOW + timedelta(minutes=reminder_offset))
+                .astimezone(UTC)
+                .isoformat(),
                 "reminder_cancelled": False,
             }
         )
 
     selected = appointments.list_due_reminders(NOW)
 
-    assert [
-        appointment.id
-        for appointment in selected
-    ] == [101, 102, 103]
+    assert [appointment.id for appointment in selected] == [101, 102, 103]
 
 
 def test_due_reminder_selection_handles_multiple_pages(
@@ -645,16 +576,10 @@ def test_due_reminder_selection_handles_multiple_pages(
                 "id": appointment_id,
                 "study_id": appointment_id,
                 "lab_id": 1,
-                "starts_at": (
-                    NOW + timedelta(hours=12)
-                ).astimezone(UTC).isoformat(),
+                "starts_at": (NOW + timedelta(hours=12)).astimezone(UTC).isoformat(),
                 "status": PROGRAMADO,
-                "created_at": (
-                    NOW - timedelta(days=2)
-                ).astimezone(UTC).isoformat(),
-                "reminder_at": (
-                    NOW - timedelta(minutes=5)
-                ).astimezone(UTC).isoformat(),
+                "created_at": (NOW - timedelta(days=2)).astimezone(UTC).isoformat(),
+                "reminder_at": (NOW - timedelta(minutes=5)).astimezone(UTC).isoformat(),
                 "reminder_cancelled": False,
             }
         )
@@ -663,7 +588,4 @@ def test_due_reminder_selection_handles_multiple_pages(
 
     assert len(selected) == 501
 
-    assert [
-        appointment.id
-        for appointment in selected
-    ] == list(range(1, 502))
+    assert [appointment.id for appointment in selected] == list(range(1, 502))

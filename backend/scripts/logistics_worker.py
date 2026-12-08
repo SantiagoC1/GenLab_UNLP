@@ -2,7 +2,6 @@
 
 import argparse
 import logging
-
 from time import sleep
 
 from app.core.config import get_settings
@@ -18,7 +17,6 @@ from app.modules.logistics.scheduler import (
     ScheduleResult,
 )
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -26,14 +24,10 @@ def positive_integer(value: str) -> int:
     try:
         number = int(value)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError(
-            "The interval must be an integer."
-        ) from exc
+        raise argparse.ArgumentTypeError("The interval must be an integer.") from exc
 
     if number <= 0:
-        raise argparse.ArgumentTypeError(
-            "The interval must be greater than zero."
-        )
+        raise argparse.ArgumentTypeError("The interval must be greater than zero.")
 
     return number
 
@@ -41,9 +35,7 @@ def positive_integer(value: str) -> int:
 def parse_arguments(
     argv: list[str] | None = None,
 ) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Daily logistics route and notification worker."
-    )
+    parser = argparse.ArgumentParser(description="Daily logistics route and notification worker.")
 
     parser.add_argument(
         "--once",
@@ -75,9 +67,7 @@ def parse_arguments(
 def build_scheduler() -> LogisticsScheduler:
     settings = get_settings()
 
-    notification_service = LogisticsNotificationService(
-        obtener_servicio()
-    )
+    notification_service = LogisticsNotificationService(obtener_servicio())
 
     return LogisticsScheduler(
         optimizer=obtener_optimizacion_recorrido(),
@@ -129,16 +119,10 @@ def execute_cycle(
 
         log_result(result)
 
-        return (
-            1
-            if result.failed or result.notifications_failed
-            else 0
-        )
+        return 1 if result.failed or result.notifications_failed else 0
 
     except Exception:
-        logger.exception(
-            "Logistics scheduling cycle failed."
-        )
+        logger.exception("Logistics scheduling cycle failed.")
 
         return 1
 
@@ -150,14 +134,10 @@ def run_worker(
     dry_run: bool = False,
 ) -> int:
     if interval <= 0:
-        raise ValueError(
-            "The interval must be greater than zero."
-        )
+        raise ValueError("The interval must be greater than zero.")
 
     if dry_run and not once:
-        raise ValueError(
-            "Dry-run mode requires a single execution."
-        )
+        raise ValueError("Dry-run mode requires a single execution.")
 
     if once:
         return execute_cycle(
@@ -176,16 +156,13 @@ def run_worker(
 
             if exit_code != 0:
                 logger.warning(
-                    "Scheduling cycle completed with errors. "
-                    "Pending operations will be retried."
+                    "Scheduling cycle completed with errors. Pending operations will be retried."
                 )
 
             sleep(interval)
 
     except KeyboardInterrupt:
-        logger.info(
-            "Logistics worker stopped."
-        )
+        logger.info("Logistics worker stopped.")
 
         return 0
 
@@ -195,10 +172,7 @@ def main(
 ) -> int:
     logging.basicConfig(
         level=logging.INFO,
-        format=(
-            "%(asctime)s %(levelname)s "
-            "%(name)s: %(message)s"
-        ),
+        format=("%(asctime)s %(levelname)s %(name)s: %(message)s"),
     )
 
     arguments = parse_arguments(argv)
@@ -212,39 +186,27 @@ def main(
 
     if not arguments.dry_run:
         if settings.integracion_optimizacion_recorrido != "real":
-            logger.error(
-                "The logistics worker requires the real "
-                "route optimization integration."
-            )
+            logger.error("The logistics worker requires the real route optimization integration.")
 
             return 1
 
         if not settings.optimizacion_recorrido_url.strip():
-            logger.error(
-                "The route optimization URL is missing."
-            )
+            logger.error("The route optimization URL is missing.")
 
             return 1
 
         if settings.integracion_avisos != "real":
-            logger.error(
-                "The logistics worker requires the real "
-                "notification integration."
-            )
+            logger.error("The logistics worker requires the real notification integration.")
 
             return 1
 
         if not settings.avisos_url.strip():
-            logger.error(
-                "The notification integration URL is missing."
-            )
+            logger.error("The notification integration URL is missing.")
 
             return 1
 
         if not settings.avisos_api_key.strip():
-            logger.error(
-                "The notification integration API key is missing."
-            )
+            logger.error("The notification integration API key is missing.")
 
             return 1
 
@@ -252,9 +214,7 @@ def main(
         scheduler = build_scheduler()
 
     except Exception:
-        logger.exception(
-            "Could not initialize the logistics scheduler."
-        )
+        logger.exception("Could not initialize the logistics scheduler.")
 
         return 1
 

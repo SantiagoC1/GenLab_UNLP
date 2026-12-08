@@ -428,11 +428,7 @@ def test_the_sample_is_registered_and_the_study_moves_on_with_its_history(
     assert sample["appointment_id"] == appointment_id
     assert response.json()["muestra_id"] == sample["id"]
 
-    appointment = next(
-        item
-        for item in db.rows("appointments")
-        if item["id"] == appointment_id
-    )
+    appointment = next(item for item in db.rows("appointments") if item["id"] == appointment_id)
 
     assert appointment["status"] == "Realizado"
     assert appointment["study_id"] == sample["study_id"]
@@ -531,10 +527,7 @@ def test_a_resampling_returns_the_study_and_the_new_booking_resolves_it(
 
     (eligible_study,) = client.get("/turnos/habilitados").json()
 
-    assert (
-        eligible_study["remuestreo_motivo"]
-        == "mala_calidad_de_muestra"
-    )
+    assert eligible_study["remuestreo_motivo"] == "mala_calidad_de_muestra"
 
     second_booking = reservar(
         client,
@@ -569,24 +562,15 @@ def test_a_resampling_returns_the_study_and_the_new_booking_resolves_it(
 
     assert len(samples) == 2
 
-    samples_by_id = {
-        sample["id"]: sample
-        for sample in samples
-    }
+    samples_by_id = {sample["id"]: sample for sample in samples}
 
     second_sample_id = second_response.json()["muestra_id"]
 
     assert second_sample_id != first_sample_id
 
-    assert (
-        samples_by_id[first_sample_id]["appointment_id"]
-        == first_appointment_id
-    )
+    assert samples_by_id[first_sample_id]["appointment_id"] == first_appointment_id
 
-    assert (
-        samples_by_id[second_sample_id]["appointment_id"]
-        == second_appointment_id
-    )
+    assert samples_by_id[second_sample_id]["appointment_id"] == second_appointment_id
 
     assert samples_by_id[first_sample_id]["study_id"] == 1
     assert samples_by_id[second_sample_id]["study_id"] == 1
@@ -594,10 +578,7 @@ def test_a_resampling_returns_the_study_and_the_new_booking_resolves_it(
     assert samples_by_id[first_sample_id]["volume_ml"] == 3
     assert samples_by_id[second_sample_id]["volume_ml"] == 3.5
 
-    appointments = {
-        appointment["id"]: appointment
-        for appointment in db.rows("appointments")
-    }
+    appointments = {appointment["id"]: appointment for appointment in db.rows("appointments")}
 
     assert appointments[first_appointment_id]["status"] == "Realizado"
     assert appointments[second_appointment_id]["status"] == "Realizado"

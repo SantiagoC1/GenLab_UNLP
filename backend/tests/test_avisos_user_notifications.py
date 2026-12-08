@@ -17,7 +17,6 @@ from app.modules.avisos.servicio import (
     ServicioAvisos,
 )
 
-
 EMAIL = "doctor@example.com"
 USER_ID = "doctor-1"
 MESSAGE = "Se le asignaron 2 cupones."
@@ -104,9 +103,7 @@ def test_registers_linked_external_delivery(
 
     notification = repository.listar_notificaciones(USER_ID)[0]
 
-    delivery = repository.obtener_envio_por_clave(
-        f"genlab-{EVENT_KEY}-{USER_ID}"
-    )
+    delivery = repository.obtener_envio_por_clave(f"genlab-{EVENT_KEY}-{USER_ID}")
 
     assert delivery is not None
     assert delivery.notificacion_id == notification.id
@@ -237,15 +234,16 @@ def test_blocked_recipient_is_not_notified(
     service,
     repository,
 ):
-    assert notify(
-        service,
-        recipient="blocked@example.com",
-    ) is False
+    assert (
+        notify(
+            service,
+            recipient="blocked@example.com",
+        )
+        is False
+    )
 
     assert repository.envios == {}
-    assert repository.listar_notificaciones(
-        "blocked-doctor"
-    ) == []
+    assert repository.listar_notificaciones("blocked-doctor") == []
 
 
 def test_empty_message_is_rejected(
@@ -263,16 +261,17 @@ def test_patient_can_receive_general_notification(
     service,
     repository,
 ):
-    assert notify(
-        service,
-        recipient="patient@example.com",
-        message="Se le asignó un cupón.",
-        event_key="coupon-patient-test",
-    ) is True
-
-    notifications = repository.listar_notificaciones(
-        "patient-1"
+    assert (
+        notify(
+            service,
+            recipient="patient@example.com",
+            message="Se le asignó un cupón.",
+            event_key="coupon-patient-test",
+        )
+        is True
     )
+
+    notifications = repository.listar_notificaciones("patient-1")
 
     assert len(notifications) == 1
     assert notifications[0].estudio_id is None
@@ -311,9 +310,7 @@ def test_external_failure_preserves_internal_notification(
 
     assert repository.contar_pendientes(USER_ID) == 1
 
-    delivery = repository.obtener_envio_por_clave(
-        f"genlab-{EVENT_KEY}-{USER_ID}"
-    )
+    delivery = repository.obtener_envio_por_clave(f"genlab-{EVENT_KEY}-{USER_ID}")
 
     assert delivery.estado == expected_status
 
@@ -334,7 +331,6 @@ def test_persistent_adapter_delegates_to_service():
 
 
 class LegacyAdapter(AvisosIntegracion):
-
     def __init__(self):
         self.send = Mock(return_value=True)
 
@@ -373,9 +369,7 @@ def test_legacy_adapter_preserves_failure():
 def test_legacy_adapter_preserves_exception():
     adapter = LegacyAdapter()
 
-    adapter.send.side_effect = ConnectionError(
-        "Service unavailable."
-    )
+    adapter.send.side_effect = ConnectionError("Service unavailable.")
 
     with pytest.raises(ConnectionError):
         notify(adapter)

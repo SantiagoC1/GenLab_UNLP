@@ -14,10 +14,7 @@ from app.modules.turnos.reglas import FERIADOS
 
 
 def is_business_day(route_date: date) -> bool:
-    return (
-        route_date.weekday() < 5
-        and route_date not in FERIADOS
-    )
+    return route_date.weekday() < 5 and route_date not in FERIADOS
 
 
 def coordinate_key(
@@ -58,9 +55,7 @@ def group_samples_by_lab(
                 "sample_ids": [],
             }
 
-        laboratories[lab_id]["sample_ids"].append(
-            sample["id"]
-        )
+        laboratories[lab_id]["sample_ids"].append(sample["id"])
 
     return list(laboratories.values())
 
@@ -82,10 +77,7 @@ def laboratory_coordinates(
         ValueError,
         OverflowError,
     ) as exc:
-        raise ValueError(
-            f"Invalid coordinates for laboratory "
-            f"{laboratory.get('lab_id')}."
-        ) from exc
+        raise ValueError(f"Invalid coordinates for laboratory {laboratory.get('lab_id')}.") from exc
 
     return {
         "lat": latitude,
@@ -107,48 +99,28 @@ def order_stops(
     if not laboratories:
         return []
 
-    coordinates = [
-        laboratory_coordinates(laboratory)
-        for laboratory in laboratories
-    ]
+    coordinates = [laboratory_coordinates(laboratory) for laboratory in laboratories]
 
     # MA9 preserves the first and last points.
     # Routes with fewer than three stops cannot be reordered.
     if len(laboratories) <= 2:
-        return [
-            build_stop(laboratory)
-            for laboratory in laboratories
-        ]
+        return [build_stop(laboratory) for laboratory in laboratories]
 
-    original_keys = [
-        coordinate_key(point)
-        for point in coordinates
-    ]
+    original_keys = [coordinate_key(point) for point in coordinates]
 
-    ordered_coordinates = optimizer.ordenar_recorrido(
-        coordinates
-    )
+    ordered_coordinates = optimizer.ordenar_recorrido(coordinates)
 
     try:
-        ordered_keys = [
-            coordinate_key(point)
-            for point in ordered_coordinates
-        ]
+        ordered_keys = [coordinate_key(point) for point in ordered_coordinates]
 
         if Counter(original_keys) != Counter(ordered_keys):
-            raise ValueError(
-                "The optimizer changed the original coordinates."
-            )
+            raise ValueError("The optimizer changed the original coordinates.")
 
         if ordered_keys[0] != original_keys[0]:
-            raise ValueError(
-                "The optimizer changed the starting point."
-            )
+            raise ValueError("The optimizer changed the starting point.")
 
         if ordered_keys[-1] != original_keys[-1]:
-            raise ValueError(
-                "The optimizer changed the destination."
-            )
+            raise ValueError("The optimizer changed the destination.")
 
     except (
         KeyError,
@@ -156,9 +128,7 @@ def order_stops(
         ValueError,
         OverflowError,
     ) as exc:
-        raise InvalidIntegration(
-            "optimizacion_recorrido"
-        ) from exc
+        raise InvalidIntegration("optimizacion_recorrido") from exc
 
     laboratories_by_coordinates = defaultdict(deque)
 
@@ -167,20 +137,14 @@ def order_stops(
         original_keys,
         strict=True,
     ):
-        laboratories_by_coordinates[key].append(
-            laboratory
-        )
+        laboratories_by_coordinates[key].append(laboratory)
 
     stops = []
 
     for key in ordered_keys:
-        laboratory = (
-            laboratories_by_coordinates[key].popleft()
-        )
+        laboratory = laboratories_by_coordinates[key].popleft()
 
-        stops.append(
-            build_stop(laboratory)
-        )
+        stops.append(build_stop(laboratory))
 
     return stops
 
@@ -210,9 +174,7 @@ def generate_daily_route(
         route_date,
     )
 
-    laboratories = group_samples_by_lab(
-        samples
-    )
+    laboratories = group_samples_by_lab(samples)
 
     stops = order_stops(
         laboratories,

@@ -13,7 +13,6 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
 
-
 PROGRAMADO = "Programado"
 CANCELADO = "Cancelado"
 AUSENTE = "Ausente"
@@ -114,8 +113,7 @@ class RepositorioTurnos(ABC):
         volumen_ml: float,
         tomada_en: datetime,
         appointment_id: int | None = None,
-    ) -> Muestra:
-        ...
+    ) -> Muestra: ...
 
     @abstractmethod
     def listar_muestras(self, estudio_id: int) -> list[Muestra]:

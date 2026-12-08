@@ -21,7 +21,6 @@ from app.modules.turnos.repositorio_supabase import (
     RepositorioTurnosSupabase,
 )
 
-
 CASES = [
     (
         estudios.obtener_repositorio,

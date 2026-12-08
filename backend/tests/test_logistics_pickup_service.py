@@ -7,7 +7,6 @@ from app.core.errors import BusinessRuleError
 from app.modules.logistics import service
 from app.modules.logistics.schemas import PickupResponse
 
-
 CARRIER_ID = "test-carrier"
 ROUTE_DATE = date(2026, 12, 3)
 LABORATORY_ID = 2
@@ -52,9 +51,7 @@ def test_service_returns_validated_pickup_response(repository):
     assert result.laboratory_id == LABORATORY_ID
     assert result.status == "Completed"
 
-    assert result.picked_up_at == datetime.fromisoformat(
-        PICKUP_RESULT["picked_up_at"]
-    )
+    assert result.picked_up_at == datetime.fromisoformat(PICKUP_RESULT["picked_up_at"])
 
 
 def test_service_preserves_repository_business_errors(repository):

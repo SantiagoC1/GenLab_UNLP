@@ -60,24 +60,18 @@ class AppointmentReminderService:
 
         result = ReminderProcessingResult()
 
-        appointments = self.appointments.list_due_reminders(
-            self.clock()
-        )
+        appointments = self.appointments.list_due_reminders(self.clock())
 
         if appointment_id is not None:
             appointments = [
-                appointment
-                for appointment in appointments
-                if appointment.id == appointment_id
+                appointment for appointment in appointments if appointment.id == appointment_id
             ]
 
         result.selected = len(appointments)
 
         for appointment in appointments:
             try:
-                outcome = self._process_appointment(
-                    appointment.id
-                )
+                outcome = self._process_appointment(appointment.id)
 
                 if outcome is None:
                     result.skipped += 1
@@ -90,8 +84,7 @@ class AppointmentReminderService:
                 result.failed += 1
 
                 logger.error(
-                    "Appointment reminder processing failed. "
-                    "appointment_id=%s error_type=%s",
+                    "Appointment reminder processing failed. appointment_id=%s error_type=%s",
                     appointment.id,
                     type(error).__name__,
                 )
@@ -103,9 +96,7 @@ class AppointmentReminderService:
         appointment_id: int,
     ) -> bool | None:
 
-        appointment = self.appointments.obtener_turno(
-            appointment_id
-        )
+        appointment = self.appointments.obtener_turno(appointment_id)
 
         if appointment is None:
             return None
@@ -113,9 +104,7 @@ class AppointmentReminderService:
         if not self._is_due(appointment, self.clock()):
             return None
 
-        study = self.studies.obtener(
-            appointment.estudio_id
-        )
+        study = self.studies.obtener(appointment.estudio_id)
 
         if study is None:
             return None
@@ -126,18 +115,14 @@ class AppointmentReminderService:
         if not study.contacto_paciente:
             return None
 
-        laboratory = self.appointments.obtener_laboratorio(
-            appointment.laboratorio_id
-        )
+        laboratory = self.appointments.obtener_laboratorio(appointment.laboratorio_id)
 
         if laboratory is None:
             return None
 
         # Recheck the appointment immediately before requesting
         # the notification, in case it was cancelled meanwhile.
-        current = self.appointments.obtener_turno(
-            appointment_id
-        )
+        current = self.appointments.obtener_turno(appointment_id)
 
         if current is None:
             return None

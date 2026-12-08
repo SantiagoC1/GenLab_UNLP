@@ -7,6 +7,9 @@ from app.core.enums import Rol
 from app.core.security import get_current_user, require_role
 from app.integrations.avisos import AvisosIntegracion, obtener_avisos
 from app.integrations.cupones import CuponesIntegracion, obtener_cupones
+from app.modules.avisos.servicio import (
+    build_study_notifications,
+)
 from app.modules.cupones.repositorio import (
     RepositorioCupones,
     RepositorioMedicos,
@@ -14,6 +17,9 @@ from app.modules.cupones.repositorio import (
     obtener_repositorio,
     obtener_repositorio_medicos,
     obtener_repositorio_pacientes,
+)
+from app.modules.cupones.repositorio_supabase import (
+    RepositorioCuponesSupabase,
 )
 from app.modules.cupones.schemas import (
     AsignacionAPacienteSalida,
@@ -27,12 +33,6 @@ from app.modules.cupones.schemas import (
     PacienteSalida,
 )
 from app.modules.cupones.servicio import CuponesServicio
-from app.modules.avisos.servicio import (
-    build_study_notifications,
-)
-from app.modules.cupones.repositorio_supabase import (
-    RepositorioCuponesSupabase,
-)
 
 # Generar y asignar a médicos: gerente médico. Asignar a pacientes: médico tratante.
 exigir_gerente = require_role(Rol.GERENTE_MEDICO)

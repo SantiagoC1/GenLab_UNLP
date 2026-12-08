@@ -10,13 +10,14 @@ import json
 import logging
 import uuid
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import httpx
 import pytest
 
 from app.core.enums import Rol
 from app.integrations import obras_sociales as integracion
-from app.integrations.avisos import obtener_avisos
+from app.integrations.avisos import AvisosSimulador, obtener_avisos
 from app.integrations.obras_sociales import (
     ObrasSocialesError,
     ObrasSocialesNoDisponible,
@@ -28,9 +29,6 @@ from app.integrations.obras_sociales import (
 from app.main import app
 from tests.fake_supabase import FakeSupabase
 from tests.fakes import AvisosEspia
-from unittest.mock import Mock
-
-from app.integrations.avisos import AvisosSimulador
 
 URL = "https://modulo.test/functions/v1/api"
 KEY = "clave-secreta-de-prueba-0123456789"
@@ -1179,9 +1177,7 @@ def assert_persisted_coverage_notification(db):
     assert delivery["external_notice_id"] is not None
     assert delivery["status"] == "pendiente"
 
-    assert delivery["idempotency_key"].startswith(
-        "genlab-authorization-1-"
-    )
+    assert delivery["idempotency_key"].startswith("genlab-authorization-1-")
 
     assert delivery["idempotency_key"].endswith("-u-lucia")
 
@@ -1282,9 +1278,7 @@ def test_external_approval_persists_notifications(
 
     como_administrativo(login_as)
 
-    response = client.post(
-        f"{PAY}/estudios/1/autorizacion/actualizar-estado"
-    )
+    response = client.post(f"{PAY}/estudios/1/autorizacion/actualizar-estado")
 
     assert response.status_code == 200, response.text
     assert response.json()["actualizado"] is True
@@ -1324,9 +1318,7 @@ def test_external_rejection_persists_notifications(
 
     como_administrativo(login_as)
 
-    response = client.post(
-        f"{PAY}/estudios/1/autorizacion/actualizar-estado"
-    )
+    response = client.post(f"{PAY}/estudios/1/autorizacion/actualizar-estado")
 
     assert response.status_code == 200, response.text
     assert response.json()["actualizado"] is True
@@ -1352,9 +1344,7 @@ def test_pending_external_coverage_creates_no_notifications(
 ):
     integration = persistent_coverage_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     selected = elegir(client, login_as)
 
@@ -1362,9 +1352,7 @@ def test_pending_external_coverage_creates_no_notifications(
 
     como_administrativo(login_as)
 
-    response = client.post(
-        f"{PAY}/estudios/1/autorizacion/actualizar-estado"
-    )
+    response = client.post(f"{PAY}/estudios/1/autorizacion/actualizar-estado")
 
     assert response.status_code == 200
     assert response.json()["actualizado"] is False
@@ -1396,9 +1384,7 @@ def test_repeated_manual_resolution_persists_only_one_notification(
 ):
     integration = persistent_coverage_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     selected = elegir(client, login_as)
 
@@ -1431,9 +1417,7 @@ def test_repeated_external_resolution_does_not_duplicate_notifications(
 ):
     integration = persistent_coverage_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     selected = elegir(client, login_as)
 
@@ -1448,9 +1432,7 @@ def test_repeated_external_resolution_does_not_duplicate_notifications(
 
     como_administrativo(login_as)
 
-    endpoint = (
-        f"{PAY}/estudios/1/autorizacion/actualizar-estado"
-    )
+    endpoint = f"{PAY}/estudios/1/autorizacion/actualizar-estado"
 
     first = client.post(endpoint)
 
@@ -1476,9 +1458,7 @@ def test_failed_external_resolution_creates_no_notifications(
 ):
     integration = persistent_coverage_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     selected = elegir(client, login_as)
 
@@ -1486,9 +1466,7 @@ def test_failed_external_resolution_creates_no_notifications(
 
     token = next(iter(modulo.tokens))
 
-    modulo.respuestas[
-        f"/simulacion/{token}/autorizar"
-    ] = httpx.Response(503)
+    modulo.respuestas[f"/simulacion/{token}/autorizar"] = httpx.Response(503)
 
     response = responder(
         client,
@@ -1516,9 +1494,7 @@ def test_failed_external_lookup_creates_no_notifications(
 ):
     integration = persistent_coverage_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     selected = elegir(client, login_as)
 
@@ -1526,15 +1502,11 @@ def test_failed_external_lookup_creates_no_notifications(
 
     request_id = next(iter(modulo.solicitudes))
 
-    modulo.respuestas[
-        f"/solicitudes/{request_id}"
-    ] = httpx.Response(503)
+    modulo.respuestas[f"/solicitudes/{request_id}"] = httpx.Response(503)
 
     como_administrativo(login_as)
 
-    response = client.post(
-        f"{PAY}/estudios/1/autorizacion/actualizar-estado"
-    )
+    response = client.post(f"{PAY}/estudios/1/autorizacion/actualizar-estado")
 
     assert response.status_code == 503
 
@@ -1566,9 +1538,7 @@ def test_coverage_resolution_survives_notification_service_failure(
     integration = persistent_coverage_notifications
 
     integration.crear_aviso = Mock(
-        side_effect=ConnectionError(
-            "External notification service unavailable."
-        )
+        side_effect=ConnectionError("External notification service unavailable.")
     )
 
     selected = elegir(client, login_as)
@@ -1612,9 +1582,7 @@ def test_unauthorized_external_lookup_creates_no_notifications(
 ):
     integration = persistent_coverage_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     selected = elegir(client, login_as)
 
@@ -1629,9 +1597,7 @@ def test_unauthorized_external_lookup_creates_no_notifications(
 
     como_paciente(login_as)
 
-    response = client.post(
-        f"{PAY}/estudios/1/autorizacion/actualizar-estado"
-    )
+    response = client.post(f"{PAY}/estudios/1/autorizacion/actualizar-estado")
 
     assert response.status_code == 403
 
@@ -1731,10 +1697,7 @@ def test_court_decision_excludes_blocked_users_and_other_roles(
 
     assert response.status_code == 201
 
-    recipients = [
-        notification["user_id"]
-        for notification in db.rows("notifications")
-    ]
+    recipients = [notification["user_id"] for notification in db.rows("notifications")]
 
     assert recipients.count(ADMIN_ID) == 1
     assert recipients.count("u-admin-2") == 1
@@ -1756,13 +1719,9 @@ def test_court_decision_creates_no_external_email_deliveries(
 ):
     integration = persistent_court_decision_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
-    integration.enviar_aviso = Mock(
-        wraps=integration.enviar_aviso
-    )
+    integration.enviar_aviso = Mock(wraps=integration.enviar_aviso)
 
     response = rechazar_y_adjuntar_demanda(client, login_as)
 
@@ -1779,10 +1738,7 @@ def test_court_decision_creates_no_external_email_deliveries(
     assert len(deliveries) == 1
     assert deliveries[0]["recipient_email"] == LUCIA
 
-    administrative_notification_ids = {
-        notification["id"]
-        for notification in notifications
-    }
+    administrative_notification_ids = {notification["id"] for notification in notifications}
 
     assert all(
         delivery["notification_id"] not in administrative_notification_ids
@@ -1842,9 +1798,7 @@ def test_failed_external_court_decision_creates_no_administrative_notifications(
 
     request_id = next(iter(modulo.solicitudes))
 
-    modulo.respuestas[
-        f"/solicitudes/{request_id}/demanda"
-    ] = httpx.Response(503)
+    modulo.respuestas[f"/solicitudes/{request_id}/demanda"] = httpx.Response(503)
 
     como_paciente(login_as)
 
@@ -1876,8 +1830,7 @@ def test_new_court_decision_after_rejection_persists_new_notifications(
     assert first.status_code == 201
 
     first_notification_ids = {
-        notification["id"]
-        for notification in get_administrative_notifications(db)
+        notification["id"] for notification in get_administrative_notifications(db)
     }
 
     assert len(first_notification_ids) == 2
@@ -1907,15 +1860,9 @@ def test_new_court_decision_after_rejection_persists_new_notifications(
     assert len(notifications) == 4
 
     for user_id in (ADMIN_ID, "u-admin-2"):
-        assert sum(
-            notification["user_id"] == user_id
-            for notification in notifications
-        ) == 2
+        assert sum(notification["user_id"] == user_id for notification in notifications) == 2
 
-    notification_ids = {
-        notification["id"]
-        for notification in notifications
-    }
+    notification_ids = {notification["id"] for notification in notifications}
 
     assert len(notification_ids) == 4
     assert first_notification_ids.issubset(notification_ids)
@@ -1929,10 +1876,7 @@ def test_new_court_decision_after_rejection_persists_new_notifications(
 
     assert len(deliveries) == 2
 
-    assert all(
-        delivery["recipient_email"] == LUCIA
-        for delivery in deliveries
-    )
+    assert all(delivery["recipient_email"] == LUCIA for delivery in deliveries)
 
 
 def test_court_decision_survives_notification_persistence_failure(
@@ -1960,11 +1904,7 @@ def test_court_decision_survives_notification_persistence_failure(
         RepositorioAvisosSupabase,
     )
 
-    failed_create = Mock(
-        side_effect=ConnectionError(
-            "Notification repository unavailable."
-        )
-    )
+    failed_create = Mock(side_effect=ConnectionError("Notification repository unavailable."))
 
     monkeypatch.setattr(
         RepositorioAvisosSupabase,

@@ -334,9 +334,7 @@ def test_if_the_mail_fails_the_patient_and_the_account_are_deleted(client, login
     assert world.deleted_accounts == ["u-nuevo"]
 
 
-def test_a_mail_that_raises_is_treated_as_a_failed_send(
-    client, login_as, world, monkeypatch
-):
+def test_a_mail_that_raises_is_treated_as_a_failed_send(client, login_as, world, monkeypatch):
     login_as(Rol.MEDICO_TRATANTE)
 
     def broken_send(user_id, email, message):

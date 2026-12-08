@@ -12,14 +12,11 @@ from app.modules.logistics.notifications import (
     build_route_available_message,
 )
 
-
 ROUTE_DATE = date(2026, 12, 3)
 
 
 def test_daily_event_key():
-    assert build_daily_event_key(ROUTE_DATE) == (
-        "logistics-daily-route-2026-12-03"
-    )
+    assert build_daily_event_key(ROUTE_DATE) == ("logistics-daily-route-2026-12-03")
 
 
 def test_daily_event_key_is_stable():
@@ -30,21 +27,15 @@ def test_daily_event_key_is_stable():
 
 
 def test_different_dates_have_different_event_keys():
-    first_key = build_daily_event_key(
-        date(2026, 12, 3)
-    )
+    first_key = build_daily_event_key(date(2026, 12, 3))
 
-    second_key = build_daily_event_key(
-        date(2026, 12, 4)
-    )
+    second_key = build_daily_event_key(date(2026, 12, 4))
 
     assert first_key != second_key
 
 
 def test_route_available_message():
-    message = build_route_available_message(
-        ROUTE_DATE
-    )
+    message = build_route_available_message(ROUTE_DATE)
 
     assert message == (
         "Su recorrido de recolección correspondiente al "
@@ -55,20 +46,15 @@ def test_route_available_message():
 
 
 def test_empty_route_message():
-    message = build_empty_route_message(
-        ROUTE_DATE
-    )
+    message = build_empty_route_message(ROUTE_DATE)
 
     assert message == (
-        "No hay muestras pendientes de recolección "
-        "en su provincia para el día 03/12/2026."
+        "No hay muestras pendientes de recolección en su provincia para el día 03/12/2026."
     )
 
 
 def test_non_business_day_message():
-    message = build_non_business_day_message(
-        date(2026, 12, 7)
-    )
+    message = build_non_business_day_message(date(2026, 12, 7))
 
     assert message == (
         "No se realizarán recolecciones de muestras "
@@ -84,9 +70,7 @@ def test_selects_available_route_message():
         has_stops=True,
     )
 
-    assert message == build_route_available_message(
-        ROUTE_DATE
-    )
+    assert message == build_route_available_message(ROUTE_DATE)
 
 
 def test_selects_empty_route_message():
@@ -96,9 +80,7 @@ def test_selects_empty_route_message():
         has_stops=False,
     )
 
-    assert message == build_empty_route_message(
-        ROUTE_DATE
-    )
+    assert message == build_empty_route_message(ROUTE_DATE)
 
 
 @pytest.mark.parametrize(
@@ -117,9 +99,7 @@ def test_selects_non_business_day_message(day):
         business_day=False,
     )
 
-    assert message == build_non_business_day_message(
-        day
-    )
+    assert message == build_non_business_day_message(day)
 
 
 def test_non_business_day_takes_precedence():
@@ -129,6 +109,4 @@ def test_non_business_day_takes_precedence():
         has_stops=True,
     )
 
-    assert message == build_non_business_day_message(
-        date(2026, 12, 7)
-    )
+    assert message == build_non_business_day_message(date(2026, 12, 7))

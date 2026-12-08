@@ -34,10 +34,7 @@ def test_memory_repository_preserves_sample_appointment_references():
 
     assert len(samples) == 2
 
-    references = {
-        sample.id: sample.appointment_id
-        for sample in samples
-    }
+    references = {sample.id: sample.appointment_id for sample in samples}
 
     assert references[first_sample.id] == 100
     assert references[second_sample.id] == 101

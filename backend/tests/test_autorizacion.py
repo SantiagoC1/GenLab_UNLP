@@ -1,17 +1,12 @@
 from datetime import UTC, datetime
+from unittest.mock import Mock
 
 import pytest
 
 from app.core.enums import EstadoEstudio, Rol
-from app.integrations.avisos import obtener_avisos
+from app.integrations.avisos import AvisosSimulador, obtener_avisos
 from app.integrations.obras_sociales import obtener_obras_sociales
 from app.main import app
-from app.modules.presupuesto_pago.repositorio import obtener_repositorio
-from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
-from tests.fakes import AvisosCaido, AvisosEspia, ObrasSocialesFalsa
-from unittest.mock import Mock
-
-from app.integrations.avisos import AvisosSimulador
 from app.modules.avisos.repositorio import Destinatario
 from app.modules.avisos.repositorio_memoria import (
     RepositorioAvisosEnMemoria,
@@ -20,6 +15,9 @@ from app.modules.avisos.servicio import (
     PersistentStudyNotifications,
     ServicioAvisos,
 )
+from app.modules.presupuesto_pago.repositorio import obtener_repositorio
+from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
+from tests.fakes import AvisosCaido, AvisosEspia, ObrasSocialesFalsa
 
 LUCIA = "lucia.fernandez@example.com"
 
@@ -187,9 +185,7 @@ def test_approved_coverage_creates_persistent_notifications(
     client,
     persistent_authorization_notifications,
 ):
-    studies, repository, _ = (
-        persistent_authorization_notifications
-    )
+    studies, repository, _ = persistent_authorization_notifications
 
     response = responder(client, "Autorizado")
 
@@ -215,9 +211,7 @@ def test_approved_coverage_creates_persistent_notifications(
 
     resolved_at = study.cobertura.resuelta_en.isoformat()
 
-    delivery = repository.obtener_envio_por_clave(
-        f"genlab-authorization-1-{resolved_at}-patient-1"
-    )
+    delivery = repository.obtener_envio_por_clave(f"genlab-authorization-1-{resolved_at}-patient-1")
 
     assert delivery is not None
     assert delivery.notificacion_id == notification.id
@@ -230,9 +224,7 @@ def test_rejected_coverage_creates_persistent_notifications(
     client,
     persistent_authorization_notifications,
 ):
-    studies, repository, _ = (
-        persistent_authorization_notifications
-    )
+    studies, repository, _ = persistent_authorization_notifications
 
     reason = "The study is not covered."
 
@@ -265,9 +257,7 @@ def test_rejected_coverage_creates_persistent_notifications(
 
     resolved_at = study.cobertura.resuelta_en.isoformat()
 
-    delivery = repository.obtener_envio_por_clave(
-        f"genlab-authorization-1-{resolved_at}-patient-1"
-    )
+    delivery = repository.obtener_envio_por_clave(f"genlab-authorization-1-{resolved_at}-patient-1")
 
     assert delivery is not None
     assert delivery.notificacion_id == notification.id
@@ -287,13 +277,9 @@ def test_repeated_coverage_resolution_does_not_duplicate_notifications(
     result,
     reason,
 ):
-    _, repository, integration = (
-        persistent_authorization_notifications
-    )
+    _, repository, integration = persistent_authorization_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     first = responder(client, result, reason)
     second = responder(client, result, reason)
@@ -311,17 +297,11 @@ def test_pending_coverage_creates_no_notifications(
     client,
     persistent_authorization_notifications,
 ):
-    studies, repository, integration = (
-        persistent_authorization_notifications
-    )
+    studies, repository, integration = persistent_authorization_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
-    response = client.get(
-        "/presupuesto_pago/autorizaciones-pendientes"
-    )
+    response = client.get("/presupuesto_pago/autorizaciones-pendientes")
 
     assert response.status_code == 200
     assert studies.obtener(1).estado == EstadoEstudio.CREADO
@@ -336,13 +316,9 @@ def test_rejection_without_reason_creates_no_notifications(
     client,
     persistent_authorization_notifications,
 ):
-    studies, repository, integration = (
-        persistent_authorization_notifications
-    )
+    studies, repository, integration = persistent_authorization_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     response = responder(client, "Rechazado")
 
@@ -373,14 +349,10 @@ def test_coverage_resolution_survives_external_notification_failure(
     reason,
     expected_state,
 ):
-    studies, repository, integration = (
-        persistent_authorization_notifications
-    )
+    studies, repository, integration = persistent_authorization_notifications
 
     integration.crear_aviso = Mock(
-        side_effect=ConnectionError(
-            "External notification service unavailable."
-        )
+        side_effect=ConnectionError("External notification service unavailable.")
     )
 
     response = responder(client, result, reason)
@@ -408,13 +380,9 @@ def test_unauthorized_user_creates_no_coverage_notifications(
     login_as,
     persistent_authorization_notifications,
 ):
-    studies, repository, integration = (
-        persistent_authorization_notifications
-    )
+    studies, repository, integration = persistent_authorization_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     login_as(Rol.PACIENTE, email=LUCIA)
 
@@ -433,13 +401,9 @@ def test_coverage_resolution_without_pending_request_creates_no_notifications(
     client,
     persistent_authorization_notifications,
 ):
-    _, repository, integration = (
-        persistent_authorization_notifications
-    )
+    _, repository, integration = persistent_authorization_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     response = responder(
         client,
@@ -460,13 +424,9 @@ def test_successive_coverage_resolutions_create_distinct_notifications(
     login_as,
     persistent_authorization_notifications,
 ):
-    studies, repository, integration = (
-        persistent_authorization_notifications
-    )
+    studies, repository, integration = persistent_authorization_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     first = responder(
         client,
@@ -539,8 +499,7 @@ def test_successive_coverage_resolutions_create_distinct_notifications(
 
     for resolved_at in resolution_dates:
         delivery = repository.obtener_envio_por_clave(
-            f"genlab-authorization-1-"
-            f"{resolved_at.isoformat()}-patient-1"
+            f"genlab-authorization-1-{resolved_at.isoformat()}-patient-1"
         )
 
         assert delivery is not None

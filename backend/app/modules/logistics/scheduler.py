@@ -1,7 +1,6 @@
 """Scheduling of daily logistics collection routes and notifications."""
 
 import logging
-
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
@@ -17,7 +16,6 @@ from app.modules.logistics.generation import (
 from app.modules.logistics.notifications import (
     LogisticsNotificationService,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -38,51 +36,31 @@ class CarrierRouteResult:
 class ScheduleResult:
     route_date: date
     status: str
-    carriers: list[CarrierRouteResult] = field(
-        default_factory=list
-    )
+    carriers: list[CarrierRouteResult] = field(default_factory=list)
 
     @property
     def generated(self) -> int:
-        return sum(
-            result.status == "generated"
-            for result in self.carriers
-        )
+        return sum(result.status == "generated" for result in self.carriers)
 
     @property
     def existing(self) -> int:
-        return sum(
-            result.status == "existing"
-            for result in self.carriers
-        )
+        return sum(result.status == "existing" for result in self.carriers)
 
     @property
     def failed(self) -> int:
-        return sum(
-            result.status == "failed"
-            for result in self.carriers
-        )
+        return sum(result.status == "failed" for result in self.carriers)
 
     @property
     def notifications_accepted(self) -> int:
-        return sum(
-            result.notification_status == "accepted"
-            for result in self.carriers
-        )
+        return sum(result.notification_status == "accepted" for result in self.carriers)
 
     @property
     def notifications_failed(self) -> int:
-        return sum(
-            result.notification_status == "failed"
-            for result in self.carriers
-        )
+        return sum(result.notification_status == "failed" for result in self.carriers)
 
     @property
     def notifications_skipped(self) -> int:
-        return sum(
-            result.notification_status == "skipped"
-            for result in self.carriers
-        )
+        return sum(result.notification_status == "skipped" for result in self.carriers)
 
 
 class LogisticsScheduler:
@@ -109,9 +87,7 @@ class LogisticsScheduler:
             local_now = datetime.now(self.timezone)
         else:
             if now.tzinfo is None or now.utcoffset() is None:
-                raise ValueError(
-                    "The current datetime must include a timezone."
-                )
+                raise ValueError("The current datetime must include a timezone.")
 
             local_now = now.astimezone(self.timezone)
 
@@ -127,11 +103,7 @@ class LogisticsScheduler:
 
         result = ScheduleResult(
             route_date=route_date,
-            status=(
-                "processed"
-                if business_day
-                else "non_business_day"
-            ),
+            status=("processed" if business_day else "non_business_day"),
         )
 
         carriers = repository.get_active_carriers()
@@ -205,9 +177,7 @@ class LogisticsScheduler:
             )
 
             if route_id is None:
-                raise RuntimeError(
-                    "Route generation returned no route ID."
-                )
+                raise RuntimeError("Route generation returned no route ID.")
 
             return CarrierRouteResult(
                 carrier_id=carrier_id,
@@ -240,11 +210,9 @@ class LogisticsScheduler:
             return
 
         try:
-            accepted = (
-                self.notification_service.notify_daily_route(
-                    carrier_id=carrier_result.carrier_id,
-                    route_date=route_date,
-                )
+            accepted = self.notification_service.notify_daily_route(
+                carrier_id=carrier_result.carrier_id,
+                route_date=route_date,
             )
 
             if accepted:
@@ -254,8 +222,7 @@ class LogisticsScheduler:
             carrier_result.notification_status = "failed"
 
             carrier_result.notification_error = (
-                "The notification service did not accept "
-                "the daily notification."
+                "The notification service did not accept the daily notification."
             )
 
             logger.warning(

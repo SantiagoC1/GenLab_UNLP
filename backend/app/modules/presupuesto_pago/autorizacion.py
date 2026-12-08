@@ -245,10 +245,7 @@ class AutorizacionServicio:
 
         self.repositorio.guardar_cobertura(estudio.id, cobertura)
 
-        event_key = (
-            f"authorization-{estudio.id}-"
-            f"{ahora.isoformat()}"
-        )
+        event_key = f"authorization-{estudio.id}-{ahora.isoformat()}"
 
         notified = notify_study_safely(
             integration=self.avisos,

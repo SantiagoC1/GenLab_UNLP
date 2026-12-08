@@ -25,17 +25,13 @@ def positive_integer(value: str) -> int:
     number = int(value)
 
     if number <= 0:
-        raise argparse.ArgumentTypeError(
-            "The value must be greater than zero."
-        )
+        raise argparse.ArgumentTypeError("The value must be greater than zero.")
 
     return number
 
 
 def parse_arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Process scheduled appointment reminders."
-    )
+    parser = argparse.ArgumentParser(description="Process scheduled appointment reminders.")
 
     parser.add_argument(
         "--once",
@@ -77,9 +73,7 @@ def build_service() -> AppointmentReminderService:
     return AppointmentReminderService(
         appointments=get_appointments_repository(),
         studies=get_studies_repository(),
-        notifications=build_study_notifications(
-            obtener_avisos()
-        ),
+        notifications=build_study_notifications(obtener_avisos()),
     )
 
 
@@ -89,15 +83,11 @@ def run_dry_run(
 
     repository = get_appointments_repository()
 
-    appointments = repository.list_due_reminders(
-        ahora()
-    )
+    appointments = repository.list_due_reminders(ahora())
 
     if appointment_id is not None:
         appointments = [
-            appointment
-            for appointment in appointments
-            if appointment.id == appointment_id
+            appointment for appointment in appointments if appointment.id == appointment_id
         ]
 
     logger.info(
@@ -107,9 +97,7 @@ def run_dry_run(
 
     for appointment in appointments:
         logger.info(
-            "Eligible appointment. "
-            "appointment_id=%s study_id=%s "
-            "starts_at=%s reminder_at=%s",
+            "Eligible appointment. appointment_id=%s study_id=%s starts_at=%s reminder_at=%s",
             appointment.id,
             appointment.estudio_id,
             appointment.inicio.isoformat(),
@@ -132,23 +120,17 @@ def main() -> int:
     settings = get_settings()
 
     if settings.integracion_avisos != "real":
-        logger.error(
-            "The reminder worker requires the real "
-            "notification integration."
-        )
+        logger.error("The reminder worker requires the real notification integration.")
         return 1
 
     if not settings.avisos_url or not settings.avisos_api_key:
-        logger.error(
-            "The notification integration is not configured."
-        )
+        logger.error("The notification integration is not configured.")
         return 1
 
     service = build_service()
 
     logger.info(
-        "Appointment reminder worker started. "
-        "interval_seconds=%s run_once=%s",
+        "Appointment reminder worker started. interval_seconds=%s run_once=%s",
         arguments.interval,
         arguments.once,
     )
@@ -156,13 +138,10 @@ def main() -> int:
     try:
         while True:
             try:
-                result = service.process_due_reminders(
-                    appointment_id=arguments.appointment_id
-                )
+                result = service.process_due_reminders(appointment_id=arguments.appointment_id)
 
                 logger.info(
-                    "Reminder processing completed. "
-                    "selected=%s accepted=%s skipped=%s failed=%s",
+                    "Reminder processing completed. selected=%s accepted=%s skipped=%s failed=%s",
                     result.selected,
                     result.accepted,
                     result.skipped,
@@ -174,8 +153,7 @@ def main() -> int:
 
             except Exception as error:
                 logger.error(
-                    "Reminder processing cycle failed. "
-                    "error_type=%s",
+                    "Reminder processing cycle failed. error_type=%s",
                     type(error).__name__,
                 )
 

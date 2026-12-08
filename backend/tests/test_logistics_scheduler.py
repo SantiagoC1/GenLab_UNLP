@@ -1,6 +1,6 @@
 """Tests for the daily logistics scheduler."""
 
-from datetime import date, datetime, time, timezone
+from datetime import UTC, date, datetime, time
 from unittest.mock import Mock
 from zoneinfo import ZoneInfo
 
@@ -8,10 +8,7 @@ import pytest
 
 from app.modules.logistics import scheduler
 
-
-ARGENTINA = ZoneInfo(
-    "America/Argentina/Buenos_Aires"
-)
+ARGENTINA = ZoneInfo("America/Argentina/Buenos_Aires")
 
 ROUTE_DATE = date(2026, 12, 3)
 
@@ -37,6 +34,7 @@ def local_datetime(
         time(hour, minute),
         tzinfo=ARGENTINA,
     )
+
 
 @pytest.fixture
 def dependencies(monkeypatch):
@@ -71,6 +69,7 @@ def dependencies(monkeypatch):
     )
 
     return instance, repository, generator, optimizer
+
 
 @pytest.mark.parametrize(
     "day",
@@ -168,10 +167,7 @@ def test_generates_routes_after_scheduled_time(
     assert result.existing == 0
     assert result.failed == 0
 
-    assert [
-        carrier.route_id
-        for carrier in result.carriers
-    ] == [10, 11]
+    assert [carrier.route_id for carrier in result.carriers] == [10, 11]
 
     repository.get_active_carriers.assert_called_once()
 
@@ -206,10 +202,7 @@ def test_preserves_existing_routes(dependencies):
     assert result.existing == 2
     assert result.failed == 0
 
-    assert [
-        carrier.route_id
-        for carrier in result.carriers
-    ] == [20, 21]
+    assert [carrier.route_id for carrier in result.carriers] == [20, 21]
 
     generator.assert_not_called()
 
@@ -339,7 +332,7 @@ def test_converts_utc_to_argentina_time(dependencies):
             3,
             11,
             59,
-            tzinfo=timezone.utc,
+            tzinfo=UTC,
         ),
     )
 
@@ -509,9 +502,7 @@ def test_isolates_notification_exceptions(dependencies):
     assert result.notifications_failed == 1
     assert result.notifications_accepted == 1
 
-    assert result.carriers[0].notification_error == (
-        "Notification service unavailable"
-    )
+    assert result.carriers[0].notification_error == ("Notification service unavailable")
 
     assert result.carriers[1].notification_status == "accepted"
 

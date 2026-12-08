@@ -4,10 +4,9 @@ from datetime import datetime
 
 from postgrest.exceptions import APIError
 
+from app.core import supabase_tables
 from app.core.enums import Rol
 from app.core.supabase_tables import table
-from app.database import supabase_admin
-
 from app.modules.avisos.repositorio import (
     AtomicNotificationResult,
     ConflictoIdempotencia,
@@ -18,10 +17,7 @@ from app.modules.avisos.repositorio import (
     verificar_idempotencia,
 )
 
-
-NOTIFICATION_COLUMNS = (
-    "id,user_id,study_id,message,is_read,created_at"
-)
+NOTIFICATION_COLUMNS = "id,user_id,study_id,message,is_read,created_at"
 
 DELIVERY_COLUMNS = (
     "id,notification_id,idempotency_key,"
@@ -40,9 +36,7 @@ ESTADOS_PENDIENTES = (
 
 
 def _fecha(valor: str) -> datetime:
-    return datetime.fromisoformat(
-        valor.replace("Z", "+00:00")
-    )
+    return datetime.fromisoformat(valor.replace("Z", "+00:00"))
 
 
 def _fecha_opcional(
@@ -74,9 +68,7 @@ def _envio(row: dict) -> Envio:
         codigo_http=row["external_status_code"],
         creado_en=_fecha(row["created_at"]),
         actualizado_en=_fecha(row["updated_at"]),
-        consultado_en=_fecha_opcional(
-            row["last_checked_at"]
-        ),
+        consultado_en=_fecha_opcional(row["last_checked_at"]),
     )
 
 
@@ -90,7 +82,6 @@ def _destinatario(row: dict) -> Destinatario:
 
 
 class RepositorioAvisosSupabase(RepositorioAvisos):
-
     def register_notification_delivery_atomic(
         self,
         user_id: str,
@@ -103,7 +94,7 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
         """Atomically register an internal notification and its delivery."""
 
         try:
-            response = supabase_admin.rpc(
+            response = supabase_tables.supabase_admin.rpc(
                 "register_notification_delivery_atomic",
                 {
                     "p_user_id": user_id,
@@ -119,19 +110,13 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
             error_message = error.message or ""
 
             if error_message == "Notification idempotency conflict":
-                raise ConflictoIdempotencia(
-                    "Notification idempotency conflict."
-                ) from error
+                raise ConflictoIdempotencia("Notification idempotency conflict.") from error
 
             if error_message == "Invalid notification parameters":
-                raise ValueError(
-                    "Invalid notification parameters."
-                ) from error
+                raise ValueError("Invalid notification parameters.") from error
 
             if error_message == "Associated notification not found":
-                raise LookupError(
-                    "Associated notification not found."
-                ) from error
+                raise LookupError("Associated notification not found.") from error
 
             raise
 
@@ -143,40 +128,23 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
             or "notification" not in data
             or not isinstance(data.get("delivery"), dict)
         ):
-            raise RuntimeError(
-                "Invalid atomic notification RPC response."
-            )
+            raise RuntimeError("Invalid atomic notification RPC response.")
 
         notification_row = data["notification"]
         delivery_row = data["delivery"]
 
-        if (
-            notification_row is not None
-            and not isinstance(notification_row, dict)
-        ):
-            raise RuntimeError(
-                "Invalid notification data in RPC response."
-            )
+        if notification_row is not None and not isinstance(notification_row, dict):
+            raise RuntimeError("Invalid notification data in RPC response.")
 
         if data["created"] and notification_row is None:
-            raise RuntimeError(
-                "A newly created notification cannot be missing."
-            )
+            raise RuntimeError("A newly created notification cannot be missing.")
 
-        notification = (
-            _notificacion(notification_row)
-            if notification_row is not None
-            else None
-        )
+        notification = _notificacion(notification_row) if notification_row is not None else None
 
         delivery = _envio(delivery_row)
 
-        if delivery.notificacion_id != (
-            notification.id if notification is not None else None
-        ):
-            raise RuntimeError(
-                "Inconsistent notification delivery association."
-            )
+        if delivery.notificacion_id != (notification.id if notification is not None else None):
+            raise RuntimeError("Inconsistent notification delivery association.")
 
         return AtomicNotificationResult(
             created=data["created"],
@@ -193,11 +161,13 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
 
         response = (
             table("notifications")
-            .insert({
-                "user_id": usuario_id,
-                "study_id": estudio_id,
-                "message": mensaje,
-            })
+            .insert(
+                {
+                    "user_id": usuario_id,
+                    "study_id": estudio_id,
+                    "message": mensaje,
+                }
+            )
             .execute()
         )
 
@@ -226,10 +196,7 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
             .execute()
         )
 
-        return [
-            _notificacion(row)
-            for row in response.data
-        ]
+        return [_notificacion(row) for row in response.data]
 
     def obtener_notificacion(
         self,
@@ -246,11 +213,7 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
             .execute()
         )
 
-        return (
-            _notificacion(response.data[0])
-            if response.data
-            else None
-        )
+        return _notificacion(response.data[0]) if response.data else None
 
     def contar_pendientes(
         self,
@@ -291,14 +254,10 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
             ignore_duplicates=True,
         ).execute()
 
-        envio = self.obtener_envio_por_clave(
-            clave_idempotencia
-        )
+        envio = self.obtener_envio_por_clave(clave_idempotencia)
 
         if envio is None:
-            raise RuntimeError(
-                "No se pudo recuperar el envío registrado."
-            )
+            raise RuntimeError("No se pudo recuperar el envío registrado.")
 
         verificar_idempotencia(
             envio,
@@ -325,11 +284,7 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
             .execute()
         )
 
-        return (
-            _envio(response.data[0])
-            if response.data
-            else None
-        )
+        return _envio(response.data[0]) if response.data else None
 
     def obtener_envio(
         self,
@@ -344,11 +299,7 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
             .execute()
         )
 
-        return (
-            _envio(response.data[0])
-            if response.data
-            else None
-        )
+        return _envio(response.data[0]) if response.data else None
 
     def actualizar_envio(
         self,
@@ -365,26 +316,15 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
         }
 
         if aviso_externo_id is not None:
-            campos["external_notice_id"] = (
-                aviso_externo_id
-            )
+            campos["external_notice_id"] = aviso_externo_id
 
         if consultado_en is not None:
-            campos["last_checked_at"] = (
-                consultado_en.isoformat()
-            )
+            campos["last_checked_at"] = consultado_en.isoformat()
 
-        response = (
-            table("notification_deliveries")
-            .update(campos)
-            .eq("id", envio_id)
-            .execute()
-        )
+        response = table("notification_deliveries").update(campos).eq("id", envio_id).execute()
 
         if not response.data:
-            raise LookupError(
-                "El envío indicado no existe."
-            )
+            raise LookupError("El envío indicado no existe.")
 
         return _envio(response.data[0])
 
@@ -409,10 +349,7 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
             .execute()
         )
 
-        return [
-            _envio(row)
-            for row in response.data
-        ]
+        return [_envio(row) for row in response.data]
 
     def obtener_usuario_por_email(
         self,
@@ -427,30 +364,16 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
             .execute()
         )
 
-        return (
-            _destinatario(response.data[0])
-            if response.data
-            else None
-        )
+        return _destinatario(response.data[0]) if response.data else None
 
     def obtener_usuario(
         self,
         usuario_id: str,
     ) -> Destinatario | None:
 
-        response = (
-            table("users")
-            .select(USER_COLUMNS)
-            .eq("id", usuario_id)
-            .limit(1)
-            .execute()
-        )
+        response = table("users").select(USER_COLUMNS).eq("id", usuario_id).limit(1).execute()
 
-        return (
-            _destinatario(response.data[0])
-            if response.data
-            else None
-        )
+        return _destinatario(response.data[0]) if response.data else None
 
     def listar_usuarios_por_rol(
         self,
@@ -475,10 +398,7 @@ class RepositorioAvisosSupabase(RepositorioAvisos):
                 .execute()
             )
 
-            usuarios.extend(
-                _destinatario(row)
-                for row in response.data
-            )
+            usuarios.extend(_destinatario(row) for row in response.data)
 
             if len(response.data) < limite:
                 break

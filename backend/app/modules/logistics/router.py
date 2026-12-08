@@ -1,37 +1,38 @@
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
+from fastapi.responses import Response
 
 from app.core.enums import Rol
 from app.core.security import require_role
 from app.modules.logistics.schemas import (
+    BatchAuthorizationResponse,
+    BatchResponse,
+    BatchStudyResponse,
     DailyRouteResponse,
+    DeliveryResponse,
+    DeliveryStatusResponse,
+    FedexScheduleRequest,
+    FedexShipmentResponse,
     PickupResponse,
 )
 from app.modules.logistics.service import (
-    get_daily_route,
-    register_pickup,
-)
-
-from app.modules.logistics.schemas import (
-    DeliveryStatusResponse,
-    DeliveryResponse,
-    BatchResponse,
-    BatchStudyResponse,
-)
-
-from app.modules.logistics.service import (
-    get_delivery_status,
-    register_delivery,
-    get_batches,
+    authorize_closed_batch,
+    get_authorized_batch_document,
     get_batch_studies,
+    get_batches,
+    get_daily_route,
+    get_delivery_status,
+    get_fedex_holidays,
+    refresh_fedex_pickup,
+    register_delivery,
+    register_pickup,
+    schedule_fedex_pickup,
 )
-
 
 CARRIER_ONLY = Depends(require_role(Rol.TRANSPORTISTA))
-LAB_ADMIN_ONLY = Depends(
-    require_role(Rol.ADMINISTRATIVO_LABORATORIO)
-)
+LAB_ADMIN_ONLY = Depends(require_role(Rol.ADMINISTRATIVO_LABORATORIO))
 router = APIRouter(prefix="/logistics", tags=["logistics"])
 
 
@@ -70,6 +71,7 @@ def confirm_pickup(
         route_date=date,
         laboratory_id=laboratory_id,
     )
+
 
 @router.get(
     "/delivery/status",
@@ -125,16 +127,6 @@ def view_batch_studies(
         batch_id=batch_id,
     )
 
-from app.modules.logistics.schemas import (
-    FedexScheduleRequest,
-    FedexShipmentResponse,
-)
-from app.modules.logistics.service import (
-    get_fedex_holidays,
-    schedule_fedex_pickup,
-    refresh_fedex_pickup,
-)
-
 
 @router.get(
     "/fedex/holidays",
@@ -177,19 +169,6 @@ def refresh_batch_pickup(
         batch_id=batch_id,
     )
 
-from typing import Literal
-
-from fastapi.responses import Response
-
-from app.modules.logistics.schemas import (
-    BatchAuthorizationResponse,
-)
-
-from app.modules.logistics.service import (
-    authorize_closed_batch,
-    get_authorized_batch_document,
-)
-
 
 @router.post(
     "/batches/{batch_id}/authorize",
@@ -214,20 +193,16 @@ def download_batch_document(
     current_user: dict = LAB_ADMIN_ONLY,
 ) -> Response:
     """Download an authorized batch document."""
-    content, media_type, filename = (
-        get_authorized_batch_document(
-            batch_id=batch_id,
-            document_type=document_type,
-        )
+    content, media_type, filename = get_authorized_batch_document(
+        batch_id=batch_id,
+        document_type=document_type,
     )
 
     return Response(
         content=content,
         media_type=media_type,
         headers={
-            "Content-Disposition": (
-                f'attachment; filename="{filename}"'
-            ),
+            "Content-Disposition": (f'attachment; filename="{filename}"'),
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
         },

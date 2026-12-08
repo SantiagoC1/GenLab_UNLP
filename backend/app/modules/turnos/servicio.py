@@ -8,8 +8,7 @@ from app.modules.presupuesto_pago.paciente import notify_study_safely
 from app.modules.presupuesto_pago.repositorio import EstudioParaPresupuesto, RepositorioEstudios
 from app.modules.turnos import documentos, reglas
 from app.modules.turnos.reglas import ARG
-from app.modules.turnos.remuestreos import RepositorioRemuestreos
-from app.modules.turnos.remuestreos import RepositorioRemuestreosSupabase
+from app.modules.turnos.remuestreos import RepositorioRemuestreos, RepositorioRemuestreosSupabase
 from app.modules.turnos.repositorio import (
     AUSENTE,
     CANCELADO,
@@ -449,9 +448,7 @@ class TurnosServicio:
             updated_study = self.estudios.obtener(estudio.id)
 
             if updated_study is None:
-                raise RuntimeError(
-                    "Study not found after resampling registration"
-                )
+                raise RuntimeError("Study not found after resampling registration")
 
             estudio = updated_study
 
@@ -473,9 +470,7 @@ class TurnosServicio:
             )
 
         # Notify the doctor after the resampling has been registered.
-        medico_avisado = bool(
-            estudio.contacto_medico
-        ) and notify_study_safely(
+        medico_avisado = bool(estudio.contacto_medico) and notify_study_safely(
             integration=self.avisos,
             recipient=estudio.contacto_medico,
             message=(

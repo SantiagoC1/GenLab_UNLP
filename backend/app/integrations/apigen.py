@@ -6,7 +6,6 @@ import httpx
 
 from app.core.config import get_settings
 
-
 TIMEOUT_SECONDS = 5
 GENE_SEARCH_LIMIT = 20
 VARIANT_PAGE_SIZE = 50
@@ -78,12 +77,11 @@ class ApigenIntegracion(ABC):
             variants = [
                 variant
                 for variant in variants
-                if normalized_search
-                in variant["variante"].casefold()
+                if normalized_search in variant["variante"].casefold()
             ]
 
         return {
-            "items": variants[offset:offset + limit],
+            "items": variants[offset : offset + limit],
             "total": len(variants),
             "limit": limit,
             "offset": offset,
@@ -116,11 +114,7 @@ class ApigenSimulador(ApigenIntegracion):
         patologia: str,
         con_hallazgos_secundarios: bool = False,
     ) -> list[str]:
-        return ["GLA"] + (
-            ["ACMG-1"]
-            if con_hallazgos_secundarios
-            else []
-        )
+        return ["GLA"] + (["ACMG-1"] if con_hallazgos_secundarios else [])
 
     def listar_patologias(self) -> list[dict]:
         return [
@@ -160,11 +154,7 @@ class ApigenSimulador(ApigenIntegracion):
             "SMPD1",
         ]
 
-        return [
-            gene
-            for gene in genes
-            if gene.startswith(prefijo.upper())
-        ]
+        return [gene for gene in genes if gene.startswith(prefijo.upper())]
 
     def variantes_por_gen(self, gen: str) -> list[dict]:
         return [
@@ -207,9 +197,7 @@ class ApigenReal(ApigenIntegracion):
     """HTTP client for the real APIGen PostgREST API."""
 
     def _headers(self) -> dict:
-        return {
-            "apikey": get_settings().apigen_apikey
-        }
+        return {"apikey": get_settings().apigen_apikey}
 
     def _base(self) -> str:
         return get_settings().apigen_url.rstrip("/")
@@ -245,11 +233,7 @@ class ApigenReal(ApigenIntegracion):
 
         response.raise_for_status()
 
-        return genes + [
-            row["gen"]
-            for row in response.json()
-            if row["gen"] not in genes
-        ]
+        return genes + [row["gen"] for row in response.json() if row["gen"] not in genes]
 
     def listar_patologias(self) -> list[dict]:
         response = httpx.post(
@@ -283,10 +267,7 @@ class ApigenReal(ApigenIntegracion):
 
         response.raise_for_status()
 
-        return [
-            row["simbolo"]
-            for row in response.json()
-        ]
+        return [row["simbolo"] for row in response.json()]
 
     # ========================================================
     # HTTP REQUEST MANAGEMENT
@@ -302,9 +283,7 @@ class ApigenReal(ApigenIntegracion):
         extra_headers: dict | None = None,
     ) -> httpx.Response:
         if not self._base() or not self._headers()["apikey"]:
-            raise ApigenIntegrationError(
-                "APIGen no está configurado."
-            )
+            raise ApigenIntegrationError("APIGen no está configurado.")
 
         headers = self._headers()
 
@@ -323,19 +302,13 @@ class ApigenReal(ApigenIntegracion):
             )
 
         except httpx.RequestError as exc:
-            raise ApigenIntegrationError(
-                "APIGen no responde."
-            ) from exc
+            raise ApigenIntegrationError("APIGen no responde.") from exc
 
         if response.status_code == 400:
             try:
                 body = response.json()
 
-                message = (
-                    body.get("message")
-                    if isinstance(body, dict)
-                    else None
-                )
+                message = body.get("message") if isinstance(body, dict) else None
 
             except ValueError:
                 message = None
@@ -346,9 +319,7 @@ class ApigenReal(ApigenIntegracion):
             )
 
         if not response.is_success:
-            raise ApigenIntegrationError(
-                "No se pudo completar la consulta a APIGen."
-            )
+            raise ApigenIntegrationError("No se pudo completar la consulta a APIGen.")
 
         return response
 
@@ -360,9 +331,7 @@ class ApigenReal(ApigenIntegracion):
             return response.json()
 
         except ValueError as exc:
-            raise ApigenIntegrationError(
-                "APIGen devolvió una respuesta inválida."
-            ) from exc
+            raise ApigenIntegrationError("APIGen devolvió una respuesta inválida.") from exc
 
     # ========================================================
     # VARIANT CATALOG
@@ -378,9 +347,7 @@ class ApigenReal(ApigenIntegracion):
             or not isinstance(row.get("hgvs_c"), str)
             or not isinstance(row.get("clasificacion"), str)
         ):
-            raise ApigenIntegrationError(
-                "APIGen devolvió una variante inválida."
-            )
+            raise ApigenIntegrationError("APIGen devolvió una variante inválida.")
 
         return {
             "variante": row["id"],
@@ -440,14 +407,9 @@ class ApigenReal(ApigenIntegracion):
         rows = self._read_json(response)
 
         if not isinstance(rows, list):
-            raise ApigenIntegrationError(
-                "APIGen devolvió un catálogo inválido."
-            )
+            raise ApigenIntegrationError("APIGen devolvió un catálogo inválido.")
 
-        items = [
-            self._normalize_variant(row)
-            for row in rows
-        ]
+        items = [self._normalize_variant(row) for row in rows]
 
         content_range = response.headers.get(
             "Content-Range",
@@ -455,17 +417,13 @@ class ApigenReal(ApigenIntegracion):
         )
 
         try:
-            total = int(
-                content_range.rsplit("/", 1)[1]
-            )
+            total = int(content_range.rsplit("/", 1)[1])
 
             if total < 0:
                 raise ValueError
 
         except (ValueError, IndexError) as exc:
-            raise ApigenIntegrationError(
-                "APIGen no informó el total de variantes."
-            ) from exc
+            raise ApigenIntegrationError("APIGen no informó el total de variantes.") from exc
 
         return {
             "items": items,
@@ -523,9 +481,7 @@ class ApigenReal(ApigenIntegracion):
         result = self._read_json(response)
 
         if not isinstance(result, bool):
-            raise ApigenIntegrationError(
-                "APIGen devolvió una confirmación inválida."
-            )
+            raise ApigenIntegrationError("APIGen devolvió una confirmación inválida.")
 
         return result
 
@@ -546,13 +502,8 @@ class ApigenReal(ApigenIntegracion):
 
         result = self._read_json(response)
 
-        if (
-            not isinstance(result, str)
-            or result not in VALID_DIAGNOSTIC_RESULTS
-        ):
-            raise ApigenIntegrationError(
-                "APIGen devolvió un diagnóstico inválido."
-            )
+        if not isinstance(result, str) or result not in VALID_DIAGNOSTIC_RESULTS:
+            raise ApigenIntegrationError("APIGen devolvió un diagnóstico inválido.")
 
         return result
 
@@ -572,16 +523,8 @@ class ApigenReal(ApigenIntegracion):
 
         result = self._read_json(response)
 
-        if (
-            not isinstance(result, list)
-            or not all(
-                isinstance(item, dict)
-                for item in result
-            )
-        ):
-            raise ApigenIntegrationError(
-                "APIGen devolvió hallazgos secundarios inválidos."
-            )
+        if not isinstance(result, list) or not all(isinstance(item, dict) for item in result):
+            raise ApigenIntegrationError("APIGen devolvió hallazgos secundarios inválidos.")
 
         return result
 

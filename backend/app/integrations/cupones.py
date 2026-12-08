@@ -228,10 +228,7 @@ class CuponesReal(CuponesIntegracion):
             if len(items) != cantidad:
                 raise ValueError("Unexpected number of generated coupons.")
 
-            coupons = [
-                _cupon(item, descuento, generated=True)
-                for item in items
-            ]
+            coupons = [_cupon(item, descuento, generated=True) for item in items]
 
             if len({coupon["codigo"] for coupon in coupons}) != cantidad:
                 raise ValueError("Duplicate generated coupon codes.")
@@ -239,9 +236,7 @@ class CuponesReal(CuponesIntegracion):
             return coupons
 
         except (KeyError, TypeError, ValueError, AttributeError):
-            logger.warning(
-                "The coupons module returned an invalid generation response."
-            )
+            logger.warning("The coupons module returned an invalid generation response.")
             raise CuponesNoDisponible("invalid generation response") from None
 
     def validar_cupon(self, codigo: str) -> dict:
@@ -257,9 +252,7 @@ class CuponesReal(CuponesIntegracion):
         try:
             return _cupon(encontrado, 0)
         except (KeyError, TypeError, ValueError, AttributeError):
-            logger.warning(
-                "The coupons module returned an invalid coupon response."
-            )
+            logger.warning("The coupons module returned an invalid coupon response.")
             raise CuponesNoDisponible("invalid coupon response") from None
 
     def marcar_cupon_usado(self, codigo: str, paciente_id: str | None = None) -> dict:
@@ -375,6 +368,7 @@ def _estado(valor) -> str:
         raise CuponesNoDisponible("estado desconocido")
     return estado
 
+
 def _is_coupon_expired(item: dict) -> bool:
     """Check the expiration date of an otherwise active coupon."""
 
@@ -386,14 +380,13 @@ def _is_coupon_expired(item: dict) -> bool:
     try:
         expiration_date = date.fromisoformat(expiration)
     except (TypeError, ValueError):
-        logger.warning(
-            "The coupons module returned an invalid expiration date."
-        )
+        logger.warning("The coupons module returned an invalid expiration date.")
         raise CuponesNoDisponible("invalid expiration date") from None
 
     today = datetime.now(ARGENTINA_TIMEZONE).date()
 
     return expiration_date < today
+
 
 def _cupon(
     item: dict,

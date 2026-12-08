@@ -1,17 +1,12 @@
 from datetime import UTC, datetime
+from unittest.mock import Mock
 
 import pytest
 
 from app.core.enums import EstadoEstudio, Rol
-from app.integrations.avisos import obtener_avisos
+from app.integrations.avisos import AvisosSimulador, obtener_avisos
 from app.integrations.obras_sociales import obtener_obras_sociales
 from app.main import app
-from app.modules.presupuesto_pago.repositorio import obtener_repositorio
-from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
-from tests.fakes import AvisosCaido, AvisosEspia, ObrasSocialesFalsa
-from unittest.mock import Mock
-
-from app.integrations.avisos import AvisosSimulador
 from app.modules.avisos.repositorio import Destinatario
 from app.modules.avisos.repositorio_memoria import (
     RepositorioAvisosEnMemoria,
@@ -20,6 +15,9 @@ from app.modules.avisos.servicio import (
     PersistentStudyNotifications,
     ServicioAvisos,
 )
+from app.modules.presupuesto_pago.repositorio import obtener_repositorio
+from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
+from tests.fakes import AvisosCaido, AvisosEspia, ObrasSocialesFalsa
 
 LUCIA = "lucia.fernandez@example.com"
 
@@ -134,7 +132,6 @@ def test_solo_el_paciente_paga(client, entorno, login_as):
     assert pagar(client).status_code == 403
 
 
-
 @pytest.fixture
 def persistent_payment_notifications(entorno):
     study_repository, _ = entorno
@@ -195,9 +192,7 @@ def test_private_payment_registers_the_external_delivery(
 
     assert response.status_code == 201
 
-    delivery = repository.obtener_envio_por_clave(
-        "genlab-payment-1-patient-1"
-    )
+    delivery = repository.obtener_envio_por_clave("genlab-payment-1-patient-1")
 
     notifications = repository.listar_notificaciones("patient-1")
 
@@ -214,9 +209,7 @@ def test_repeated_private_payment_does_not_duplicate_notifications(
 ):
     studies, repository, integration = persistent_payment_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     first = pagar(client)
     second = pagar(client)
@@ -225,9 +218,7 @@ def test_repeated_private_payment_does_not_duplicate_notifications(
     assert second.status_code == 409
     assert len(studies.asientos) == 1
 
-    assert len(
-        repository.listar_notificaciones("patient-1")
-    ) == 1
+    assert len(repository.listar_notificaciones("patient-1")) == 1
 
     assert len(repository.envios) == 1
 
@@ -240,13 +231,9 @@ def test_private_payment_without_confirmation_creates_no_notifications(
 ):
     studies, repository, integration = persistent_payment_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
-    response = client.get(
-        "/presupuesto_pago/mis-estudios"
-    )
+    response = client.get("/presupuesto_pago/mis-estudios")
 
     assert response.status_code == 200
     assert studies.obtener(1).estado == EstadoEstudio.CREADO
@@ -265,9 +252,7 @@ def test_private_payment_survives_external_notification_failure(
     studies, repository, integration = persistent_payment_notifications
 
     integration.crear_aviso = Mock(
-        side_effect=ConnectionError(
-            "External notification service unavailable."
-        )
+        side_effect=ConnectionError("External notification service unavailable.")
     )
 
     response = pagar(client)
@@ -278,9 +263,7 @@ def test_private_payment_survives_external_notification_failure(
     assert studies.obtener(1).estado == EstadoEstudio.PAGADO
     assert len(studies.asientos) == 1
 
-    assert len(
-        repository.listar_notificaciones("patient-1")
-    ) == 1
+    assert len(repository.listar_notificaciones("patient-1")) == 1
 
 
 def test_another_patients_study_creates_no_payment_notification(
@@ -289,9 +272,7 @@ def test_another_patients_study_creates_no_payment_notification(
 ):
     studies, repository, integration = persistent_payment_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     response = pagar(client, estudio_id=2)
 

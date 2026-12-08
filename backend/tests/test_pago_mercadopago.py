@@ -6,26 +6,16 @@ Pago: the platform receives one payment, approved or not.
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from unittest.mock import Mock
 
 import pytest
 
 from app.core.enums import EstadoEstudio, Rol
 from app.integrations import cupones as integracion_cupones
-from app.integrations.avisos import obtener_avisos
+from app.integrations.avisos import AvisosSimulador, obtener_avisos
 from app.integrations.cupones import CuponesSimulador, obtener_cupones
 from app.integrations.mercadopago import obtener_mercadopago
 from app.main import app
-from app.modules.cupones.repositorio import Cupon
-from app.modules.cupones.repositorio import obtener_repositorio as obtener_repositorio_cupones
-from app.modules.cupones.repositorio_memoria import RepositorioCuponesEnMemoria
-from app.modules.presupuesto_pago.mercadopago import MercadoPagoConfig
-from app.modules.presupuesto_pago.repositorio import obtener_repositorio
-from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
-from app.modules.presupuesto_pago.router import obtener_config_mercadopago
-from tests.fakes import AvisosEspia, MercadoPagoFalso
-from unittest.mock import Mock
-
-from app.integrations.avisos import AvisosSimulador
 from app.modules.avisos.repositorio import Destinatario
 from app.modules.avisos.repositorio_memoria import (
     RepositorioAvisosEnMemoria,
@@ -34,6 +24,14 @@ from app.modules.avisos.servicio import (
     PersistentStudyNotifications,
     ServicioAvisos,
 )
+from app.modules.cupones.repositorio import Cupon
+from app.modules.cupones.repositorio import obtener_repositorio as obtener_repositorio_cupones
+from app.modules.cupones.repositorio_memoria import RepositorioCuponesEnMemoria
+from app.modules.presupuesto_pago.mercadopago import MercadoPagoConfig
+from app.modules.presupuesto_pago.repositorio import obtener_repositorio
+from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
+from app.modules.presupuesto_pago.router import obtener_config_mercadopago
+from tests.fakes import AvisosEspia, MercadoPagoFalso
 
 LUCIA = "lucia.fernandez@example.com"
 # 1 USD is 2 units of the currency of the charge: the converted amount is easy to tell.
@@ -678,6 +676,7 @@ def test_only_the_patient_can_check(client, entorno, login_as):
         assert check(client).status_code == 403
     assert entorno[3].searches == []
 
+
 # --- Persistent study notifications ---------------------------------------------------------
 
 
@@ -714,9 +713,7 @@ def test_approved_mp_payment_creates_persistent_notifications(
     client,
     persistent_mp_notifications,
 ):
-    studies, _, mercado_pago, repository, _ = (
-        persistent_mp_notifications
-    )
+    studies, _, mercado_pago, repository, _ = persistent_mp_notifications
 
     mercado_pago.add_payment("1001")
 
@@ -741,9 +738,7 @@ def test_approved_mp_payment_creates_persistent_notifications(
     assert "USD 500" in notification.mensaje
     assert "turno" in notification.mensaje
 
-    delivery = repository.obtener_envio_por_clave(
-        "genlab-mp-payment-1001-patient-1"
-    )
+    delivery = repository.obtener_envio_por_clave("genlab-mp-payment-1001-patient-1")
 
     assert delivery is not None
     assert delivery.notificacion_id == notification.id
@@ -756,13 +751,9 @@ def test_repeated_mp_confirmation_does_not_duplicate_notifications(
     client,
     persistent_mp_notifications,
 ):
-    studies, _, mercado_pago, repository, integration = (
-        persistent_mp_notifications
-    )
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     mercado_pago.add_payment("1001")
 
@@ -784,13 +775,9 @@ def test_mp_payment_lookup_uses_the_same_notification_mechanism(
     client,
     persistent_mp_notifications,
 ):
-    studies, _, mercado_pago, repository, integration = (
-        persistent_mp_notifications
-    )
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     mercado_pago.add_payment("1001")
 
@@ -810,9 +797,7 @@ def test_mp_payment_lookup_uses_the_same_notification_mechanism(
     assert len(repository.listar_notificaciones("patient-1")) == 1
     assert len(repository.envios) == 1
 
-    assert repository.obtener_envio_por_clave(
-        "genlab-mp-payment-1001-patient-1"
-    ) is not None
+    assert repository.obtener_envio_por_clave("genlab-mp-payment-1001-patient-1") is not None
 
     integration.crear_aviso.assert_called_once()
 
@@ -835,13 +820,9 @@ def test_unapproved_mp_payments_create_no_notifications(
     persistent_mp_notifications,
     status,
 ):
-    studies, _, mercado_pago, repository, integration = (
-        persistent_mp_notifications
-    )
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     mercado_pago.add_payment("1001", status=status)
 
@@ -866,13 +847,9 @@ def test_mp_payment_notifies_only_when_it_becomes_approved(
     client,
     persistent_mp_notifications,
 ):
-    studies, _, mercado_pago, repository, integration = (
-        persistent_mp_notifications
-    )
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     mercado_pago.add_payment("1001", status="pending")
 
@@ -903,13 +880,9 @@ def test_mp_payment_with_invalid_amount_creates_no_notifications(
     client,
     persistent_mp_notifications,
 ):
-    studies, _, mercado_pago, repository, integration = (
-        persistent_mp_notifications
-    )
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     mercado_pago.add_payment("1001", amount="999.00")
 
@@ -929,13 +902,9 @@ def test_mp_payment_for_another_patient_creates_no_notifications(
     client,
     persistent_mp_notifications,
 ):
-    studies, _, mercado_pago, repository, integration = (
-        persistent_mp_notifications
-    )
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     mercado_pago.add_payment(
         "1001",
@@ -957,14 +926,10 @@ def test_mp_payment_survives_external_notification_failure(
     client,
     persistent_mp_notifications,
 ):
-    studies, _, mercado_pago, repository, integration = (
-        persistent_mp_notifications
-    )
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
 
     integration.crear_aviso = Mock(
-        side_effect=ConnectionError(
-            "External notification service unavailable."
-        )
+        side_effect=ConnectionError("External notification service unavailable.")
     )
 
     mercado_pago.add_payment("1001")
@@ -987,13 +952,9 @@ def test_creating_mp_checkout_does_not_create_notifications(
     client,
     persistent_mp_notifications,
 ):
-    studies, _, _, repository, integration = (
-        persistent_mp_notifications
-    )
+    studies, _, _, repository, integration = persistent_mp_notifications
 
-    integration.crear_aviso = Mock(
-        wraps=integration.crear_aviso
-    )
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
 
     response = checkout(client)
 
@@ -1012,9 +973,7 @@ def test_mp_payment_notification_uses_the_discounted_amount(
     client,
     persistent_mp_notifications,
 ):
-    studies, coupons, mercado_pago, repository, _ = (
-        persistent_mp_notifications
-    )
+    studies, coupons, mercado_pago, repository, _ = persistent_mp_notifications
 
     applied = client.post(
         f"{PAY}/1/cupon",

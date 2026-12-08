@@ -4,7 +4,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-
 VariantClassification = Literal[
     "Patogénica",
     "Probablemente patogénica",
@@ -45,9 +44,7 @@ class AvailableStudyResponse(BaseModel):
     pompe_urgent: bool
     secondary_findings: bool
     state_changed_at: datetime
-    genes: list[StudyGeneResponse] = Field(
-        default_factory=list
-    )
+    genes: list[StudyGeneResponse] = Field(default_factory=list)
 
 
 class VariantRequest(BaseModel):
@@ -91,12 +88,8 @@ class AnalysisResponse(BaseModel):
 
 
 class AnalysisDetailResponse(AnalysisResponse):
-    genes: list[StudyGeneResponse] = Field(
-        default_factory=list
-    )
-    variants: list[VariantResponse] = Field(
-        default_factory=list
-    )
+    genes: list[StudyGeneResponse] = Field(default_factory=list)
+    variants: list[VariantResponse] = Field(default_factory=list)
     has_raw_data: bool = False
     has_result: bool = False
 
@@ -112,20 +105,20 @@ class ResultResponse(BaseModel):
     finished_at: datetime
     has_result: bool
 
+
 class StudyResultResponse(BaseModel):
     study_id: int
     analysis_id: int
     outcome: Literal["Negativo", "ConVariantes"]
     finished_at: datetime
-    variants: list[VariantResponse] = Field(
-        default_factory=list
-    )
+    variants: list[VariantResponse] = Field(default_factory=list)
     has_result: bool
 
 
 class StudyResultAvailabilityResponse(BaseModel):
     study_id: int
     has_result: bool
+
 
 class ReanalysisPathologyResponse(BaseModel):
     code: str

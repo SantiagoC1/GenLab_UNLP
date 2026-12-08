@@ -7,7 +7,6 @@ import pytest
 
 from app.modules.logistics import ministry, repository, service
 
-
 STARTED_AT = "2026-12-08T15:50:00.123456+00:00"
 
 PATIENTS = [
@@ -43,9 +42,7 @@ def authorization_repository(monkeypatch):
         assert batch_id == 15
 
         if batch["authorization_started_at"] is not None:
-            raise RuntimeError(
-                "Batch authorization already started"
-            )
+            raise RuntimeError("Batch authorization already started")
 
         batch["authorization_started_at"] = STARTED_AT
 
@@ -105,27 +102,13 @@ def authorization_repository(monkeypatch):
 
     operations = {
         "get_batch": Mock(side_effect=get_batch),
-        "begin_batch_authorization": Mock(
-            side_effect=begin_authorization
-        ),
-        "get_batch_patients": Mock(
-            return_value=PATIENTS
-        ),
-        "upload_batch_document": Mock(
-            side_effect=upload_document
-        ),
-        "authorize_batch": Mock(
-            side_effect=authorize_batch
-        ),
-        "record_authorization_error": Mock(
-            side_effect=record_error
-        ),
-        "remove_batch_documents": Mock(
-            side_effect=remove_documents
-        ),
-        "download_batch_document": Mock(
-            side_effect=download_document
-        ),
+        "begin_batch_authorization": Mock(side_effect=begin_authorization),
+        "get_batch_patients": Mock(return_value=PATIENTS),
+        "upload_batch_document": Mock(side_effect=upload_document),
+        "authorize_batch": Mock(side_effect=authorize_batch),
+        "record_authorization_error": Mock(side_effect=record_error),
+        "remove_batch_documents": Mock(side_effect=remove_documents),
+        "download_batch_document": Mock(side_effect=download_document),
     }
 
     for name, operation in operations.items():
@@ -156,13 +139,7 @@ def test_patient_csv_contains_expected_information():
 
     assert isinstance(content, bytes)
 
-    rows = list(
-        csv.DictReader(
-            io.StringIO(
-                content.decode("utf-8-sig")
-            )
-        )
-    )
+    rows = list(csv.DictReader(io.StringIO(content.decode("utf-8-sig"))))
 
     assert len(rows) == 1
 
@@ -184,9 +161,7 @@ def test_ministry_generates_pdf_after_evaluation(monkeypatch):
         evaluation,
     )
 
-    csv_content = ministry.generate_patient_csv(
-        PATIENTS
-    )
+    csv_content = ministry.generate_patient_csv(PATIENTS)
 
     permit = ministry.request_authorization(
         batch_id=15,
@@ -216,9 +191,7 @@ def test_authorization_reservation_expiration(
 ):
     now = datetime.now(UTC)
 
-    started_at = now - timedelta(
-        seconds=elapsed_seconds
-    )
+    started_at = now - timedelta(seconds=elapsed_seconds)
 
     assert (
         service._is_authorization_pending(
@@ -230,30 +203,22 @@ def test_authorization_reservation_expiration(
 
 
 def test_missing_reservation_is_not_pending():
-    assert not service._is_authorization_pending(
-        None
-    )
+    assert not service._is_authorization_pending(None)
 
 
 def test_authorization_attempts_have_isolated_paths():
-    first = datetime.fromisoformat(
-        STARTED_AT
-    )
+    first = datetime.fromisoformat(STARTED_AT)
 
     second = first + timedelta(seconds=121)
 
-    first_paths = (
-        service._build_authorization_document_paths(
-            15,
-            first,
-        )
+    first_paths = service._build_authorization_document_paths(
+        15,
+        first,
     )
 
-    second_paths = (
-        service._build_authorization_document_paths(
-            15,
-            second,
-        )
+    second_paths = service._build_authorization_document_paths(
+        15,
+        second,
     )
 
     assert first_paths[0] != second_paths[0]
@@ -261,17 +226,12 @@ def test_authorization_attempts_have_isolated_paths():
 
 
 def test_authorization_path_matches_postgresql_format():
-    csv_path, permit_path = (
-        service._build_authorization_document_paths(
-            15,
-            STARTED_AT,
-        )
+    csv_path, permit_path = service._build_authorization_document_paths(
+        15,
+        STARTED_AT,
     )
 
-    prefix = (
-        "batches/15/attempts/"
-        "20261208T155000123456Z"
-    )
+    prefix = "batches/15/attempts/20261208T155000123456Z"
 
     assert csv_path == f"{prefix}/patients.csv"
     assert permit_path == f"{prefix}/permit.pdf"
@@ -291,8 +251,7 @@ def test_authorization_path_matches_postgresql_format():
             True,
         ),
         (
-            "batches/15/attempts/"
-            "20261208T155000123456Z/patients.csv",
+            "batches/15/attempts/20261208T155000123456Z/patients.csv",
             "patients.csv",
             True,
         ),
@@ -350,17 +309,11 @@ def test_closed_batch_is_authorized(
     assert batch["csv_path"] in documents
     assert batch["permit_pdf_path"] in documents
 
-    operations[
-        "begin_batch_authorization"
-    ].assert_called_once_with(15)
+    operations["begin_batch_authorization"].assert_called_once_with(15)
 
-    operations[
-        "authorize_batch"
-    ].assert_called_once()
+    operations["authorize_batch"].assert_called_once()
 
-    authorization_repository[
-        "evaluation"
-    ].assert_called_once_with(5)
+    authorization_repository["evaluation"].assert_called_once_with(5)
 
 
 def test_authorization_is_idempotent(
@@ -373,51 +326,33 @@ def test_authorization_is_idempotent(
 
     assert first == second
 
-    operations[
-        "begin_batch_authorization"
-    ].assert_called_once()
+    operations["begin_batch_authorization"].assert_called_once()
 
-    operations[
-        "authorize_batch"
-    ].assert_called_once()
+    operations["authorize_batch"].assert_called_once()
 
-    assert operations[
-        "upload_batch_document"
-    ].call_count == 2
+    assert operations["upload_batch_document"].call_count == 2
 
 
 def test_open_batch_cannot_be_authorized(
     authorization_repository,
 ):
-    authorization_repository["batch"]["state"] = (
-        "Abierto"
-    )
+    authorization_repository["batch"]["state"] = "Abierto"
 
-    with pytest.raises(
-        service.BusinessRuleError
-    ):
+    with pytest.raises(service.BusinessRuleError):
         service.authorize_closed_batch(15)
 
-    authorization_repository["operations"][
-        "begin_batch_authorization"
-    ].assert_not_called()
+    authorization_repository["operations"]["begin_batch_authorization"].assert_not_called()
 
 
 def test_duplicate_authorization_is_rejected(
     authorization_repository,
 ):
-    authorization_repository["batch"][
-        "authorization_started_at"
-    ] = STARTED_AT
+    authorization_repository["batch"]["authorization_started_at"] = STARTED_AT
 
-    with pytest.raises(
-        service.BusinessRuleError
-    ):
+    with pytest.raises(service.BusinessRuleError):
         service.authorize_closed_batch(15)
 
-    authorization_repository["operations"][
-        "upload_batch_document"
-    ].assert_not_called()
+    authorization_repository["operations"]["upload_batch_document"].assert_not_called()
 
 
 def test_empty_batch_cannot_be_authorized(
@@ -425,20 +360,12 @@ def test_empty_batch_cannot_be_authorized(
 ):
     operations = authorization_repository["operations"]
 
-    operations[
-        "begin_batch_authorization"
-    ].side_effect = RuntimeError(
-        "Batch has no studies"
-    )
+    operations["begin_batch_authorization"].side_effect = RuntimeError("Batch has no studies")
 
-    with pytest.raises(
-        service.BusinessRuleError
-    ):
+    with pytest.raises(service.BusinessRuleError):
         service.authorize_closed_batch(15)
 
-    operations[
-        "upload_batch_document"
-    ].assert_not_called()
+    operations["upload_batch_document"].assert_not_called()
 
 
 def test_invalid_permit_releases_reservation(
@@ -451,9 +378,7 @@ def test_invalid_permit_releases_reservation(
         Mock(return_value=b"Invalid PDF"),
     )
 
-    with pytest.raises(
-        service.BusinessRuleError
-    ):
+    with pytest.raises(service.BusinessRuleError):
         service.authorize_closed_batch(15)
 
     batch = authorization_repository["batch"]
@@ -466,17 +391,11 @@ def test_invalid_permit_releases_reservation(
 
     assert not authorization_repository["documents"]
 
-    operations[
-        "record_authorization_error"
-    ].assert_called_once()
+    operations["record_authorization_error"].assert_called_once()
 
-    operations[
-        "remove_batch_documents"
-    ].assert_called_once()
+    operations["remove_batch_documents"].assert_called_once()
 
-    operations[
-        "authorize_batch"
-    ].assert_not_called()
+    operations["authorize_batch"].assert_not_called()
 
 
 def test_failed_finalization_releases_reservation(
@@ -484,15 +403,9 @@ def test_failed_finalization_releases_reservation(
 ):
     operations = authorization_repository["operations"]
 
-    operations[
-        "authorize_batch"
-    ].side_effect = RuntimeError(
-        "Database connection failed"
-    )
+    operations["authorize_batch"].side_effect = RuntimeError("Database connection failed")
 
-    with pytest.raises(
-        service.BusinessRuleError
-    ):
+    with pytest.raises(service.BusinessRuleError):
         service.authorize_closed_batch(15)
 
     batch = authorization_repository["batch"]
@@ -503,13 +416,9 @@ def test_failed_finalization_releases_reservation(
 
     assert not authorization_repository["documents"]
 
-    operations[
-        "record_authorization_error"
-    ].assert_called_once()
+    operations["record_authorization_error"].assert_called_once()
 
-    operations[
-        "remove_batch_documents"
-    ].assert_called_once()
+    operations["remove_batch_documents"].assert_called_once()
 
 
 def test_lost_confirmation_preserves_authorized_documents(
@@ -517,36 +426,24 @@ def test_lost_confirmation_preserves_authorized_documents(
 ):
     operations = authorization_repository["operations"]
 
-    original_finalize = operations[
-        "authorize_batch"
-    ].side_effect
+    original_finalize = operations["authorize_batch"].side_effect
 
     def finalize_and_disconnect(**kwargs):
         original_finalize(**kwargs)
 
-        raise ConnectionError(
-            "Response lost after database commit"
-        )
+        raise ConnectionError("Response lost after database commit")
 
-    operations[
-        "authorize_batch"
-    ].side_effect = finalize_and_disconnect
+    operations["authorize_batch"].side_effect = finalize_and_disconnect
 
     result = service.authorize_closed_batch(15)
 
     assert result["state"] == "Autorizado"
 
-    assert len(
-        authorization_repository["documents"]
-    ) == 2
+    assert len(authorization_repository["documents"]) == 2
 
-    operations[
-        "remove_batch_documents"
-    ].assert_not_called()
+    operations["remove_batch_documents"].assert_not_called()
 
-    operations[
-        "record_authorization_error"
-    ].assert_not_called()
+    operations["record_authorization_error"].assert_not_called()
 
 
 def test_uncertain_recovery_preserves_documents(
@@ -554,30 +451,18 @@ def test_uncertain_recovery_preserves_documents(
 ):
     operations = authorization_repository["operations"]
 
-    operations[
-        "authorize_batch"
-    ].side_effect = ConnectionError(
-        "Unable to confirm finalization"
-    )
+    operations["authorize_batch"].side_effect = ConnectionError("Unable to confirm finalization")
 
-    operations[
-        "record_authorization_error"
-    ].side_effect = ConnectionError(
+    operations["record_authorization_error"].side_effect = ConnectionError(
         "Unable to confirm reservation release"
     )
 
-    with pytest.raises(
-        service.BusinessRuleError
-    ):
+    with pytest.raises(service.BusinessRuleError):
         service.authorize_closed_batch(15)
 
-    assert len(
-        authorization_repository["documents"]
-    ) == 2
+    assert len(authorization_repository["documents"]) == 2
 
-    operations[
-        "remove_batch_documents"
-    ].assert_not_called()
+    operations["remove_batch_documents"].assert_not_called()
 
 
 def test_failed_cleanup_does_not_block_new_attempt(
@@ -585,21 +470,11 @@ def test_failed_cleanup_does_not_block_new_attempt(
 ):
     operations = authorization_repository["operations"]
 
-    operations[
-        "authorize_batch"
-    ].side_effect = RuntimeError(
-        "Finalization failed"
-    )
+    operations["authorize_batch"].side_effect = RuntimeError("Finalization failed")
 
-    operations[
-        "remove_batch_documents"
-    ].side_effect = RuntimeError(
-        "Storage unavailable"
-    )
+    operations["remove_batch_documents"].side_effect = RuntimeError("Storage unavailable")
 
-    with pytest.raises(
-        service.BusinessRuleError
-    ):
+    with pytest.raises(service.BusinessRuleError):
         service.authorize_closed_batch(15)
 
     batch = authorization_repository["batch"]
@@ -608,9 +483,7 @@ def test_failed_cleanup_does_not_block_new_attempt(
     assert batch["authorization_started_at"] is None
     assert batch["authorization_error"]
 
-    assert len(
-        authorization_repository["documents"]
-    ) == 2
+    assert len(authorization_repository["documents"]) == 2
 
 
 @pytest.mark.parametrize(
@@ -636,11 +509,9 @@ def test_authorized_documents_can_be_downloaded(
 ):
     service.authorize_closed_batch(15)
 
-    content, media_type, filename = (
-        service.get_authorized_batch_document(
-            15,
-            document_type,
-        )
+    content, media_type, filename = service.get_authorized_batch_document(
+        15,
+        document_type,
     )
 
     assert content
@@ -654,17 +525,13 @@ def test_authorized_documents_can_be_downloaded(
 def test_unauthorized_documents_cannot_be_downloaded(
     authorization_repository,
 ):
-    with pytest.raises(
-        service.BusinessRuleError
-    ):
+    with pytest.raises(service.BusinessRuleError):
         service.get_authorized_batch_document(
             15,
             "permit",
         )
 
-    authorization_repository["operations"][
-        "download_batch_document"
-    ].assert_not_called()
+    authorization_repository["operations"]["download_batch_document"].assert_not_called()
 
 
 def test_document_from_another_batch_is_rejected(
@@ -672,37 +539,27 @@ def test_document_from_another_batch_is_rejected(
 ):
     service.authorize_closed_batch(15)
 
-    authorization_repository["batch"][
-        "permit_pdf_path"
-    ] = "batches/16/permit.pdf"
+    authorization_repository["batch"]["permit_pdf_path"] = "batches/16/permit.pdf"
 
-    with pytest.raises(
-        service.BusinessRuleError
-    ):
+    with pytest.raises(service.BusinessRuleError):
         service.get_authorized_batch_document(
             15,
             "permit",
         )
 
-    authorization_repository["operations"][
-        "download_batch_document"
-    ].assert_not_called()
+    authorization_repository["operations"]["download_batch_document"].assert_not_called()
 
 
 def test_invalid_document_type_is_rejected(
     authorization_repository,
 ):
-    with pytest.raises(
-        service.BusinessRuleError
-    ):
+    with pytest.raises(service.BusinessRuleError):
         service.get_authorized_batch_document(
             15,
             "unknown",
         )
 
-    authorization_repository["operations"][
-        "download_batch_document"
-    ].assert_not_called()
+    authorization_repository["operations"]["download_batch_document"].assert_not_called()
 
 
 def test_corrupted_permit_cannot_be_downloaded(
@@ -710,17 +567,11 @@ def test_corrupted_permit_cannot_be_downloaded(
 ):
     service.authorize_closed_batch(15)
 
-    authorization_repository["operations"][
-        "download_batch_document"
-    ].side_effect = None
+    authorization_repository["operations"]["download_batch_document"].side_effect = None
 
-    authorization_repository["operations"][
-        "download_batch_document"
-    ].return_value = b"Invalid PDF"
+    authorization_repository["operations"]["download_batch_document"].return_value = b"Invalid PDF"
 
-    with pytest.raises(
-        service.BusinessRuleError
-    ):
+    with pytest.raises(service.BusinessRuleError):
         service.get_authorized_batch_document(
             15,
             "permit",

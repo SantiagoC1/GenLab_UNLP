@@ -20,9 +20,7 @@ class RouteStopResponse(BaseModel):
     latitude: float | None = None
     longitude: float | None = None
     picked_up_at: datetime | None = None
-    samples: list[RouteSampleResponse] = Field(
-        default_factory=list
-    )
+    samples: list[RouteSampleResponse] = Field(default_factory=list)
 
 
 class DailyRouteResponse(BaseModel):
@@ -37,6 +35,7 @@ class PickupResponse(BaseModel):
     laboratory_id: int = Field(gt=0)
     picked_up_at: datetime
     status: Literal["Completed"]
+
 
 class DeliveryStatusResponse(BaseModel):
     route_id: int | None
@@ -67,10 +66,13 @@ class BatchResponse(BaseModel):
     ]
     study_count: int = Field(ge=0)
     is_urgent: bool
-    closure_reason: Literal[
-        "capacity",
-        "pompe_urgent",
-    ] | None = None
+    closure_reason: (
+        Literal[
+            "capacity",
+            "pompe_urgent",
+        ]
+        | None
+    ) = None
     created_at: datetime
     closed_at: datetime | None = None
     authorized_at: datetime | None = None
@@ -83,12 +85,15 @@ class BatchResponse(BaseModel):
     scheduled_pickup_at: datetime | None = None
     collected_at: datetime | None = None
     fedex_url: str | None = None
-    fedex_request_status: Literal[
-        "requesting",
-        "confirmed",
-        "rejected",
-        "uncertain",
-    ] | None = None
+    fedex_request_status: (
+        Literal[
+            "requesting",
+            "confirmed",
+            "rejected",
+            "uncertain",
+        ]
+        | None
+    ) = None
     fedex_request_error: str | None = None
 
 
@@ -97,6 +102,7 @@ class BatchStudyResponse(BaseModel):
     batch_id: int
     state: str
     pompe_urgent: bool
+
 
 class FedexScheduleRequest(BaseModel):
     scheduled_at: datetime
@@ -111,6 +117,7 @@ class FedexShipmentResponse(BaseModel):
         "Retirado",
     ]
     tracking_url: str
+
 
 class BatchAuthorizationResponse(BaseModel):
     batch_id: int

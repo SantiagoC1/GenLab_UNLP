@@ -11,27 +11,27 @@ from app.integrations.avisos import (
     obtener_avisos,
 )
 from app.modules.avisos.repositorio import (
+    ConflictoIdempotencia,
     Destinatario,
     Envio,
     Notificacion,
     RepositorioAvisos,
-    ConflictoIdempotencia,
     obtener_repositorio,
 )
 
-
-ESTADOS_EXTERNOS = frozenset({
-    "pendiente",
-    "enviado",
-    "parcial",
-    "fallido",
-})
+ESTADOS_EXTERNOS = frozenset(
+    {
+        "pendiente",
+        "enviado",
+        "parcial",
+        "fallido",
+    }
+)
 
 INTERVALO_CONSULTA = timedelta(minutes=1)
 
 
 class ServicioAvisos:
-
     def __init__(
         self,
         repositorio: RepositorioAvisos,
@@ -54,18 +54,12 @@ class ServicioAvisos:
         mensaje = mensaje.strip()
 
         if not mensaje:
-            raise ValueError(
-                "El mensaje no puede estar vacío."
-            )
+            raise ValueError("El mensaje no puede estar vacío.")
 
-        usuario = self.repositorio.obtener_usuario(
-            usuario_id
-        )
+        usuario = self.repositorio.obtener_usuario(usuario_id)
 
         if usuario is None:
-            raise LookupError(
-                "El usuario destinatario no existe."
-            )
+            raise LookupError("El usuario destinatario no existe.")
 
         return self.repositorio.crear_notificacion(
             usuario_id=usuario_id,
@@ -113,14 +107,10 @@ class ServicioAvisos:
         study_id: int | None,
     ) -> bool:
 
-        user = self.obtener_destinatario_por_email(
-            recipient
-        )
+        user = self.obtener_destinatario_por_email(recipient)
 
         if user is None:
-            raise LookupError(
-                "Notification recipient not found."
-            )
+            raise LookupError("Notification recipient not found.")
 
         if user.bloqueado:
             return False
@@ -129,15 +119,9 @@ class ServicioAvisos:
 
         subject = "Notificación de GenLab"
 
-        idempotency_key = (
-            f"genlab-{event_key}-{user.id}"
-        )
+        idempotency_key = f"genlab-{event_key}-{user.id}"
 
-        reference = (
-            f"STUDY-{study_id}"
-            if study_id is not None
-            else None
-        )
+        reference = f"STUDY-{study_id}" if study_id is not None else None
 
         recipients = [
             DestinatarioAviso(
@@ -155,21 +139,17 @@ class ServicioAvisos:
         )
 
         try:
-            result = (
-                self.repositorio.register_notification_delivery_atomic(
-                    user_id=user.id,
-                    study_id=study_id,
-                    message=message,
-                    idempotency_key=idempotency_key,
-                    recipient_email=user.email,
-                    subject=subject,
-                )
+            result = self.repositorio.register_notification_delivery_atomic(
+                user_id=user.id,
+                study_id=study_id,
+                message=message,
+                idempotency_key=idempotency_key,
+                recipient_email=user.email,
+                subject=subject,
             )
 
         except ConflictoIdempotencia as error:
-            raise ValueError(
-                "The event does not match the existing notification."
-            ) from error
+            raise ValueError("The event does not match the existing notification.") from error
 
         delivery = self._send_registered_delivery(
             delivery=result.delivery,
@@ -191,25 +171,17 @@ class ServicioAvisos:
         """Create internal study notifications for active users of a role."""
 
         if study_id <= 0:
-            raise ValueError(
-                "Invalid study identifier."
-            )
+            raise ValueError("Invalid study identifier.")
 
         message = message.strip()
 
         if not message:
-            raise ValueError(
-                "Notification message cannot be empty."
-            )
+            raise ValueError("Notification message cannot be empty.")
 
-        recipients = self.listar_destinatarios_por_rol(
-            Rol(role)
-        )
+        recipients = self.listar_destinatarios_por_rol(Rol(role))
 
         active_recipients = {
-            recipient.id: recipient
-            for recipient in recipients
-            if not recipient.bloqueado
+            recipient.id: recipient for recipient in recipients if not recipient.bloqueado
         }
 
         if not active_recipients:
@@ -218,7 +190,6 @@ class ServicioAvisos:
         all_notified = True
 
         for recipient in active_recipients.values():
-
             try:
                 self.crear_notificacion(
                     usuario_id=recipient.id,
@@ -239,14 +210,10 @@ class ServicioAvisos:
     ) -> list[Notificacion]:
 
         if not 1 <= limite <= 100:
-            raise ValueError(
-                "El límite debe estar entre 1 y 100."
-            )
+            raise ValueError("El límite debe estar entre 1 y 100.")
 
         if desplazamiento < 0:
-            raise ValueError(
-                "El desplazamiento no puede ser negativo."
-            )
+            raise ValueError("El desplazamiento no puede ser negativo.")
 
         return self.repositorio.listar_notificaciones(
             usuario_id=usuario_id,
@@ -270,9 +237,7 @@ class ServicioAvisos:
         usuario_id: str,
     ) -> int:
 
-        return self.repositorio.contar_pendientes(
-            usuario_id
-        )
+        return self.repositorio.contar_pendientes(usuario_id)
 
     # ========================================================
     # RECIPIENT RESOLUTION
@@ -283,14 +248,10 @@ class ServicioAvisos:
         usuario_id: str,
     ) -> Destinatario:
 
-        usuario = self.repositorio.obtener_usuario(
-            usuario_id
-        )
+        usuario = self.repositorio.obtener_usuario(usuario_id)
 
         if usuario is None:
-            raise LookupError(
-                "El usuario destinatario no existe."
-            )
+            raise LookupError("El usuario destinatario no existe.")
 
         return usuario
 
@@ -299,18 +260,14 @@ class ServicioAvisos:
         email: str,
     ) -> Destinatario | None:
 
-        return self.repositorio.obtener_usuario_por_email(
-            email
-        )
+        return self.repositorio.obtener_usuario_por_email(email)
 
     def listar_destinatarios_por_rol(
         self,
         rol: Rol,
     ) -> list[Destinatario]:
 
-        return self.repositorio.listar_usuarios_por_rol(
-            rol
-        )
+        return self.repositorio.listar_usuarios_por_rol(rol)
 
     # ========================================================
     # EXTERNAL DELIVERIES
@@ -364,14 +321,10 @@ class ServicioAvisos:
         reference: str | None = None,
     ) -> Envio:
 
-        current_delivery = self.repositorio.obtener_envio(
-            delivery.id
-        )
+        current_delivery = self.repositorio.obtener_envio(delivery.id)
 
         if current_delivery is None:
-            raise LookupError(
-                "Registered delivery not found."
-            )
+            raise LookupError("Registered delivery not found.")
 
         delivery = current_delivery
 
@@ -400,12 +353,7 @@ class ServicioAvisos:
             )
 
         except AvisosError as error:
-
-            status = (
-                "incierto"
-                if error.resultado_incierto
-                else "rechazado"
-            )
+            status = "incierto" if error.resultado_incierto else "rechazado"
 
             return self.repositorio.actualizar_envio(
                 envio_id=delivery.id,
@@ -419,6 +367,7 @@ class ServicioAvisos:
             aviso_externo_id=result.id,
             consultado_en=datetime.now(UTC),
         )
+
     # ========================================================
     # DELIVERY STATUS TRACKING
     # ========================================================
@@ -428,14 +377,10 @@ class ServicioAvisos:
         envio_id: str,
     ) -> Envio:
 
-        envio = self.repositorio.obtener_envio(
-            envio_id
-        )
+        envio = self.repositorio.obtener_envio(envio_id)
 
         if envio is None:
-            raise LookupError(
-                "El envío indicado no existe."
-            )
+            raise LookupError("El envío indicado no existe.")
 
         # An external identifier is required to query MA7.
         if envio.aviso_externo_id is None:
@@ -447,21 +392,13 @@ class ServicioAvisos:
 
         ahora = datetime.now(UTC)
 
-        if (
-            envio.consultado_en is not None
-            and ahora - envio.consultado_en
-            < INTERVALO_CONSULTA
-        ):
+        if envio.consultado_en is not None and ahora - envio.consultado_en < INTERVALO_CONSULTA:
             return envio
 
         try:
-
-            resultado = self.integracion.consultar_aviso(
-                envio.aviso_externo_id
-            )
+            resultado = self.integracion.consultar_aviso(envio.aviso_externo_id)
 
         except AvisosError as error:
-
             # A failed status query does not imply delivery failure.
             return self.repositorio.actualizar_envio(
                 envio_id=envio.id,
@@ -513,9 +450,7 @@ def send_account_credentials(
         destinatario=email,
         asunto="Credenciales de acceso a GenLab",
         mensaje=message,
-        clave_idempotencia=(
-            f"genlab-account-credentials-{user_id}"
-        ),
+        clave_idempotencia=(f"genlab-account-credentials-{user_id}"),
         referencia=f"ACCOUNT-{user_id}",
     )
 
@@ -531,7 +466,6 @@ def send_account_credentials(
 
 
 class PersistentStudyNotifications(AvisosIntegracion):
-
     def __init__(
         self,
         service: ServicioAvisos,
