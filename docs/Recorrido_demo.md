@@ -67,6 +67,14 @@ npm run demo
    make seed ARGS=--reset
    ```
 
+   **Datos para el tablero de gerencia.** El seed también carga 30 estudios de relleno (cuentas `seed.relleno.*`, con su propio médico y sus propios pacientes). No terminan en ningún estado que muestre una bandeja de los usuarios de la demostración y no tienen turno, así que no ocupan ninguna franja del recorrido. Con `--retime` se les da fechas repartidas en unos siete meses, y lo mismo a los estudios de Paula, Diego, Carla y Hernán; los de Joel, Lucía, Sofía y Martín, y todos los turnos, no se tocan. El paso se puede repetir: el mismo día deja las mismas fechas.
+
+   ```
+   make seed ARGS="--reset --retime"
+   ```
+
+   Con `--without-filler` no se cargan los estudios de relleno. Lo único del relleno que se ve fuera del tablero es el registro financiero del administrativo, que lista todos los pagos.
+
    Variables opcionales (en el `.env` del backend, o delante del comando):
 
    | Variable | Para qué |
