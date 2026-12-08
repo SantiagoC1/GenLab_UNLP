@@ -77,7 +77,7 @@ describe('La página /dev/ui', () => {
     ).toBeInTheDocument()
   })
 
-    it('the application exposes the UI demonstration route in development', async () => {
+  it('the application exposes the UI demonstration route in development', async () => {
     expect(import.meta.env.DEV).toBe(true)
 
     const queryClient = new QueryClient({

@@ -1,12 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { SESSION_EXPIRED_EVENT } from '../lib/api'
-import {
-  clearSession,
-  readSession,
-  saveSession,
-  type Session,
-} from '../lib/session'
+import { clearSession, readSession, saveSession, type Session } from '../lib/session'
 import { RolContext } from './rol-context'
 
 export function RolProvider({ children }: { children: ReactNode }) {

@@ -3,16 +3,9 @@ import { clearSession, readSession } from './session'
 
 const BASE_PATH = '/bioinformatica'
 
-export type AnalysisOutcome =
-  | 'Negativo'
-  | 'ConVariantes'
-  | 'ADNInsuficiente'
+export type AnalysisOutcome = 'Negativo' | 'ConVariantes' | 'ADNInsuficiente'
 
-export type VariantClassification =
-  | 'Patogénica'
-  | 'Probablemente patogénica'
-  | 'Benigna'
-  | 'VUS'
+export type VariantClassification = 'Patogénica' | 'Probablemente patogénica' | 'Benigna' | 'VUS'
 
 export interface StudyGene {
   gene: string
@@ -84,10 +77,7 @@ export interface ResultAvailability {
   has_result: boolean
 }
 
-async function authenticatedFileRequest(
-  path: string,
-  init?: RequestInit,
-): Promise<Response> {
+async function authenticatedFileRequest(path: string, init?: RequestInit): Promise<Response> {
   const session = readSession()
 
   if (!session?.token) {
@@ -131,10 +121,7 @@ async function authenticatedFileRequest(
       )
     }
 
-    if (
-      response.status === 401 &&
-      body.code === 'invalid_session'
-    ) {
+    if (response.status === 401 && body.code === 'invalid_session') {
       clearSession()
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
     }
@@ -150,10 +137,7 @@ async function authenticatedFileRequest(
   return response
 }
 
-async function downloadFile(
-  path: string,
-  filename: string,
-): Promise<void> {
+async function downloadFile(path: string, filename: string): Promise<void> {
   const session = readSession()
 
   if (!session?.token) {
@@ -179,12 +163,7 @@ async function downloadFile(
   }
 
   if (blob.size === 0) {
-    throw new ApiError(
-      502,
-      'El archivo recibido está vacío. Volvé a intentarlo.',
-      'empty_file',
-      [],
-    )
+    throw new ApiError(502, 'El archivo recibido está vacío. Volvé a intentarlo.', 'empty_file', [])
   }
 
   const url = URL.createObjectURL(blob)
@@ -209,21 +188,15 @@ export function listStudiesInTransit(): Promise<AvailableStudy[]> {
   return api<AvailableStudy[]>(`${BASE_PATH}/studies/in-transit`)
 }
 
-export async function uploadRawData(
-  studyId: number,
-  file: File,
-): Promise<RawData> {
+export async function uploadRawData(studyId: number, file: File): Promise<RawData> {
   const formData = new FormData()
 
   formData.append('file', file)
 
-  const response = await authenticatedFileRequest(
-    `${BASE_PATH}/studies/${studyId}/raw-data`,
-    {
-      method: 'POST',
-      body: formData,
-    },
-  )
+  const response = await authenticatedFileRequest(`${BASE_PATH}/studies/${studyId}/raw-data`, {
+    method: 'POST',
+    body: formData,
+  })
 
   return response.json() as Promise<RawData>
 }
@@ -233,28 +206,18 @@ export function listAvailableStudies(): Promise<AvailableStudy[]> {
 }
 
 export function assignStudy(studyId: number): Promise<Analysis> {
-  return api<Analysis>(
-    `${BASE_PATH}/studies/${studyId}/assign`,
-    { method: 'POST' },
-  )
+  return api<Analysis>(`${BASE_PATH}/studies/${studyId}/assign`, { method: 'POST' })
 }
 
 export function listAssignedAnalyses(): Promise<Analysis[]> {
   return api<Analysis[]>(`${BASE_PATH}/analyses`)
 }
 
-export function getAnalysis(
-  analysisId: number,
-): Promise<AnalysisDetail> {
-  return api<AnalysisDetail>(
-    `${BASE_PATH}/analyses/${analysisId}`,
-  )
+export function getAnalysis(analysisId: number): Promise<AnalysisDetail> {
+  return api<AnalysisDetail>(`${BASE_PATH}/analyses/${analysisId}`)
 }
 
-export function downloadRawData(
-  analysisId: number,
-  studyId: number,
-): Promise<void> {
+export function downloadRawData(analysisId: number, studyId: number): Promise<void> {
   return downloadFile(
     `${BASE_PATH}/analyses/${analysisId}/raw-data`,
     `datos-crudos-estudio-${studyId}`,
@@ -267,66 +230,44 @@ export function registerVariant(
   variant: string,
   copies: number,
 ): Promise<AnalysisVariant> {
-  return api<AnalysisVariant>(
-    `${BASE_PATH}/analyses/${analysisId}/variants`,
-    {
-      method: 'POST',
-      ...json({ gene, variant, copies }),
-    },
-  )
+  return api<AnalysisVariant>(`${BASE_PATH}/analyses/${analysisId}/variants`, {
+    method: 'POST',
+    ...json({ gene, variant, copies }),
+  })
 }
 
-export async function removeVariant(
-  analysisId: number,
-  variantId: number,
-): Promise<void> {
-  await authenticatedFileRequest(
-    `${BASE_PATH}/analyses/${analysisId}/variants/${variantId}`,
-    { method: 'DELETE' },
-  )
+export async function removeVariant(analysisId: number, variantId: number): Promise<void> {
+  await authenticatedFileRequest(`${BASE_PATH}/analyses/${analysisId}/variants/${variantId}`, {
+    method: 'DELETE',
+  })
 }
 
 export function completeAnalysis(
   analysisId: number,
   outcome: AnalysisOutcome,
 ): Promise<AnalysisCompletion> {
-  return api<AnalysisCompletion>(
-    `${BASE_PATH}/analyses/${analysisId}/complete`,
-    {
-      method: 'POST',
-      ...json({ outcome }),
-    },
-  )
+  return api<AnalysisCompletion>(`${BASE_PATH}/analyses/${analysisId}/complete`, {
+    method: 'POST',
+    ...json({ outcome }),
+  })
 }
 
-export function getPhysicianResult(
-  studyId: number,
-): Promise<StudyResult> {
-  return api<StudyResult>(
-    `${BASE_PATH}/physician/studies/${studyId}/result`,
-  )
+export function getPhysicianResult(studyId: number): Promise<StudyResult> {
+  return api<StudyResult>(`${BASE_PATH}/physician/studies/${studyId}/result`)
 }
 
-export function downloadPhysicianResult(
-  studyId: number,
-): Promise<void> {
+export function downloadPhysicianResult(studyId: number): Promise<void> {
   return downloadFile(
     `${BASE_PATH}/physician/studies/${studyId}/result/pdf`,
     `resultado-estudio-${studyId}.pdf`,
   )
 }
 
-export function getPatientResultAvailability(
-  studyId: number,
-): Promise<ResultAvailability> {
-  return api<ResultAvailability>(
-    `${BASE_PATH}/patient/studies/${studyId}/result`,
-  )
+export function getPatientResultAvailability(studyId: number): Promise<ResultAvailability> {
+  return api<ResultAvailability>(`${BASE_PATH}/patient/studies/${studyId}/result`)
 }
 
-export function downloadPatientResult(
-  studyId: number,
-): Promise<void> {
+export function downloadPatientResult(studyId: number): Promise<void> {
   return downloadFile(
     `${BASE_PATH}/patient/studies/${studyId}/result/pdf`,
     `resultado-estudio-${studyId}.pdf`,
@@ -362,9 +303,7 @@ export function getVariantCatalog(
     limit: String(limit),
   })
 
-  return api<VariantCatalog>(
-    `${BASE_PATH}/analyses/${analysisId}/variant-catalog?${params}`,
-  )
+  return api<VariantCatalog>(`${BASE_PATH}/analyses/${analysisId}/variant-catalog?${params}`)
 }
 
 export interface ReanalysisPathology {
@@ -400,48 +339,34 @@ export interface ReanalysisRequest {
   payment_required: boolean | null
 }
 
-export function listReanalysisPathologies(): Promise<
-  ReanalysisPathology[]
-> {
-  return api<ReanalysisPathology[]>(
-    `${BASE_PATH}/physician/reanalysis/pathologies`,
-  )
+export function listReanalysisPathologies(): Promise<ReanalysisPathology[]> {
+  return api<ReanalysisPathology[]>(`${BASE_PATH}/physician/reanalysis/pathologies`)
 }
 
 export function previewReanalysis(
   studyId: number,
   pathologyCode: string,
 ): Promise<ReanalysisPreview> {
-  return api<ReanalysisPreview>(
-    `${BASE_PATH}/physician/studies/${studyId}/reanalysis/preview`,
-    {
-      method: 'POST',
-      ...json({
-        pathology_code: pathologyCode,
-      }),
-    },
-  )
+  return api<ReanalysisPreview>(`${BASE_PATH}/physician/studies/${studyId}/reanalysis/preview`, {
+    method: 'POST',
+    ...json({
+      pathology_code: pathologyCode,
+    }),
+  })
 }
 
 export function requestReanalysis(
   studyId: number,
   pathologyCode: string,
 ): Promise<ReanalysisRequest> {
-  return api<ReanalysisRequest>(
-    `${BASE_PATH}/physician/studies/${studyId}/reanalysis`,
-    {
-      method: 'POST',
-      ...json({
-        pathology_code: pathologyCode,
-      }),
-    },
-  )
+  return api<ReanalysisRequest>(`${BASE_PATH}/physician/studies/${studyId}/reanalysis`, {
+    method: 'POST',
+    ...json({
+      pathology_code: pathologyCode,
+    }),
+  })
 }
 
-export function getReanalysisRequest(
-  studyId: number,
-): Promise<ReanalysisRequest | null> {
-  return api<ReanalysisRequest | null>(
-    `${BASE_PATH}/physician/studies/${studyId}/reanalysis`,
-  )
+export function getReanalysisRequest(studyId: number): Promise<ReanalysisRequest | null> {
+  return api<ReanalysisRequest | null>(`${BASE_PATH}/physician/studies/${studyId}/reanalysis`)
 }

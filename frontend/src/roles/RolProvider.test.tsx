@@ -15,9 +15,7 @@ function TestConsumer() {
     <div>
       <span data-testid="current-role">{rol}</span>
 
-      <span data-testid="session-status">
-        {session ? 'authenticated' : 'anonymous'}
-      </span>
+      <span data-testid="session-status">{session ? 'authenticated' : 'anonymous'}</span>
 
       <button
         onClick={() =>

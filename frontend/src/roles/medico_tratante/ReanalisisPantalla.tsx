@@ -22,17 +22,13 @@ interface ReanalysisFormProps {
 }
 
 function ReanalysisForm({ studyId }: ReanalysisFormProps) {
-  const [pathologies, setPathologies] = useState<
-    ReanalysisPathology[]
-  >([])
+  const [pathologies, setPathologies] = useState<ReanalysisPathology[]>([])
 
   const [pathologyCode, setPathologyCode] = useState('')
 
-  const [preview, setPreview] =
-    useState<ReanalysisPreview | null>(null)
+  const [preview, setPreview] = useState<ReanalysisPreview | null>(null)
 
-  const [request, setRequest] =
-    useState<ReanalysisRequest | null>(null)
+  const [request, setRequest] = useState<ReanalysisRequest | null>(null)
 
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -53,16 +49,14 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
       setPreview(null)
 
       try {
-        const existingRequest =
-          await getReanalysisRequest(studyId)
+        const existingRequest = await getReanalysisRequest(studyId)
 
         if (cancelled) return
 
         setRequest(existingRequest)
 
         if (!existingRequest) {
-          const catalog =
-            await listReanalysisPathologies()
+          const catalog = await listReanalysisPathologies()
 
           if (cancelled) return
 
@@ -89,11 +83,7 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
   }, [studyId, refreshCount])
 
   async function consultGenes() {
-    if (
-      !pathologyCode ||
-      !ready ||
-      operationLock.current
-    ) {
+    if (!pathologyCode || !ready || operationLock.current) {
       return
     }
 
@@ -105,16 +95,12 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
     setPreview(null)
 
     try {
-      const response = await previewReanalysis(
-        studyId,
-        pathologyCode,
-      )
+      const response = await previewReanalysis(studyId, pathologyCode)
 
       setPreview(response)
 
       if (response.has_pending_request) {
-        const existingRequest =
-          await getReanalysisRequest(studyId)
+        const existingRequest = await getReanalysisRequest(studyId)
 
         setRequest(existingRequest)
       }
@@ -142,36 +128,25 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
     setSuccess('')
 
     try {
-      const response = await requestReanalysis(
-        studyId,
-        preview.pathology_code,
-      )
+      const response = await requestReanalysis(studyId, preview.pathology_code)
 
       setRequest(response)
       setPreview(null)
 
-      setSuccess(
-        'La solicitud de reanálisis quedó registrada correctamente.',
-      )
+      setSuccess('La solicitud de reanálisis quedó registrada correctamente.')
     } catch (caught) {
       setPreview(null)
       setError(errorMessage(caught))
 
       try {
-        const existingRequest =
-          await getReanalysisRequest(studyId)
+        const existingRequest = await getReanalysisRequest(studyId)
 
         if (existingRequest) {
           setRequest(existingRequest)
           setError('')
 
-          setSuccess(
-            'La solicitud de reanálisis se encuentra registrada.',
-          )
-        } else if (
-          caught instanceof ApiError &&
-          caught.status === 409
-        ) {
+          setSuccess('La solicitud de reanálisis se encuentra registrada.')
+        } else if (caught instanceof ApiError && caught.status === 409) {
           setSuccess('')
         }
       } catch {
@@ -190,9 +165,7 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
   return (
     <div className="space-y-5 rounded-card border border-hair bg-panel shadow-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">
-          Reanálisis del estudio #{studyId}
-        </h2>
+        <h2 className="text-lg font-semibold">Reanálisis del estudio #{studyId}</h2>
 
         <Button
           variant="secondary"
@@ -207,30 +180,22 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
       </div>
 
       <p className="text-sm text-muted">
-        Seleccioná una nueva patología sospechada.
-        Se reutilizarán los datos crudos existentes
-        y se excluirán los genes previamente analizados.
+        Seleccioná una nueva patología sospechada. Se reutilizarán los datos crudos existentes y se
+        excluirán los genes previamente analizados.
       </p>
 
       {error && <Alert kind="error">{error}</Alert>}
 
-      {success && (
-        <Alert kind="success">{success}</Alert>
-      )}
+      {success && <Alert kind="success">{success}</Alert>}
 
-      {loading && (
-        <LoadingRows rows={3} label="Cargando información..." />
-      )}
+      {loading && <LoadingRows rows={3} label="Cargando información..." />}
 
       {!loading && request && (
         <div className="space-y-3 rounded-control border border-hair bg-panel-2 p-4">
-          <p className="font-semibold">
-            Solicitud #{request.id} registrada
-          </p>
+          <p className="font-semibold">Solicitud #{request.id} registrada</p>
 
           <p className="text-sm">
-            <strong>Patología:</strong>{' '}
-            {request.pathology_name}
+            <strong>Patología:</strong> {request.pathology_name}
           </p>
 
           <p className="text-sm">
@@ -239,8 +204,7 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
           </p>
 
           <p className="text-sm">
-            <strong>Genes excluidos:</strong>{' '}
-            {request.excluded_genes.join(', ') || 'Ninguno'}
+            <strong>Genes excluidos:</strong> {request.excluded_genes.join(', ') || 'Ninguno'}
           </p>
 
           <p className="text-sm">
@@ -262,8 +226,8 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
           </p>
 
           <Alert kind="info">
-            La solicitud fue registrada. Todavía no se inició
-            un nuevo análisis ni se generó un cobro.
+            La solicitud fue registrada. Todavía no se inició un nuevo análisis ni se generó un
+            cobro.
           </Alert>
         </div>
       )}
@@ -271,10 +235,7 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
       {!loading && ready && !request && (
         <>
           <div className="max-w-md space-y-2">
-            <label
-              htmlFor="reanalysis-pathology"
-              className="block text-sm font-medium"
-            >
+            <label htmlFor="reanalysis-pathology" className="block text-sm font-medium">
               Nueva patología sospechada
             </label>
 
@@ -290,15 +251,10 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
                 setSuccess('')
               }}
             >
-              <option value="">
-                Seleccionar patología
-              </option>
+              <option value="">Seleccionar patología</option>
 
               {pathologies.map((pathology) => (
-                <option
-                  key={pathology.code}
-                  value={pathology.code}
-                >
+                <option key={pathology.code} value={pathology.code}>
                   {pathology.name}
                 </option>
               ))}
@@ -306,9 +262,7 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
           </div>
 
           {pathologies.length === 0 && (
-            <p className="text-sm text-muted">
-              No hay patologías disponibles para consultar.
-            </p>
+            <p className="text-sm text-muted">No hay patologías disponibles para consultar.</p>
           )}
 
           <Button
@@ -316,16 +270,12 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
             disabled={!pathologyCode || busy}
             onClick={() => void consultGenes()}
           >
-            {busy && !preview
-              ? 'Consultando...'
-              : 'Consultar genes'}
+            {busy && !preview ? 'Consultando...' : 'Consultar genes'}
           </Button>
 
           {preview && (
             <div className="space-y-4 rounded-control border border-hair bg-panel-2 p-4">
-              <p className="font-medium">
-                {preview.pathology_name}
-              </p>
+              <p className="font-medium">{preview.pathology_name}</p>
 
               <p className="text-sm">
                 <strong>Genes de la nueva patología:</strong>{' '}
@@ -349,8 +299,7 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
 
               {preview.pending_genes.length === 0 && (
                 <p className="text-sm text-warn">
-                  No hay genes nuevos para analizar.
-                  No se puede solicitar este reanálisis.
+                  No hay genes nuevos para analizar. No se puede solicitar este reanálisis.
                 </p>
               )}
 
@@ -364,18 +313,12 @@ function ReanalysisForm({ studyId }: ReanalysisFormProps) {
                 preview.pending_genes.length > 0 &&
                 !preview.has_pending_request && (
                   <p className="text-sm text-warn">
-                    El estudio no reúne las condiciones
-                    necesarias para solicitar el reanálisis.
+                    El estudio no reúne las condiciones necesarias para solicitar el reanálisis.
                   </p>
                 )}
 
-              <Button
-                disabled={!preview.can_request || busy}
-                onClick={() => void submitRequest()}
-              >
-                {busy
-                  ? 'Registrando solicitud...'
-                  : 'Confirmar solicitud de reanálisis'}
+              <Button disabled={!preview.can_request || busy} onClick={() => void submitRequest()}>
+                {busy ? 'Registrando solicitud...' : 'Confirmar solicitud de reanálisis'}
               </Button>
             </div>
           )}
@@ -397,17 +340,13 @@ export default function ReanalisisPantalla() {
 
   const studiesQuery = useDoctorStudies()
 
-  const requestedStudyId = Number(
-    searchParams.get('study_id'),
-  )
+  const requestedStudyId = Number(searchParams.get('study_id'))
 
   const eligibleStudies = (studiesQuery.data ?? []).filter(
     (study) => study.state === 'ResultadoDisponible',
   )
 
-  const selectedStudy = eligibleStudies.find(
-    (study) => study.id === requestedStudyId,
-  )
+  const selectedStudy = eligibleStudies.find((study) => study.id === requestedStudyId)
 
   return (
     <section className="space-y-6">
@@ -417,17 +356,11 @@ export default function ReanalisisPantalla() {
         description="Solicitá el análisis de nuevos genes sin realizar otra extracción."
       />
 
-      {studiesQuery.isError && (
-        <Alert kind="error">
-          {errorMessage(studiesQuery.error)}
-        </Alert>
-      )}
+      {studiesQuery.isError && <Alert kind="error">{errorMessage(studiesQuery.error)}</Alert>}
 
       <div className="space-y-4 rounded-card border border-hair bg-panel shadow-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">
-            Seleccionar estudio
-          </h2>
+          <h2 className="text-lg font-semibold">Seleccionar estudio</h2>
 
           <Button
             variant="secondary"
@@ -438,25 +371,17 @@ export default function ReanalisisPantalla() {
           </Button>
         </div>
 
-        {studiesQuery.isLoading && (
-          <LoadingRows rows={3} label="Cargando estudios..." />
-        )}
+        {studiesQuery.isLoading && <LoadingRows rows={3} label="Cargando estudios..." />}
 
-        {!studiesQuery.isLoading &&
-          !studiesQuery.isError &&
-          eligibleStudies.length === 0 && (
-            <p className="text-sm text-muted">
-              No hay estudios finalizados disponibles
-              para solicitar un reanálisis.
-            </p>
-          )}
+        {!studiesQuery.isLoading && !studiesQuery.isError && eligibleStudies.length === 0 && (
+          <p className="text-sm text-muted">
+            No hay estudios finalizados disponibles para solicitar un reanálisis.
+          </p>
+        )}
 
         {eligibleStudies.length > 0 && (
           <div className="max-w-lg space-y-2">
-            <label
-              htmlFor="reanalysis-study"
-              className="block text-sm font-medium"
-            >
+            <label htmlFor="reanalysis-study" className="block text-sm font-medium">
               Estudio
             </label>
 
@@ -474,9 +399,7 @@ export default function ReanalisisPantalla() {
                 }
               }}
             >
-              <option value="">
-                Seleccionar estudio
-              </option>
+              <option value="">Seleccionar estudio</option>
 
               {eligibleStudies.map((study) => (
                 <option key={study.id} value={study.id}>
@@ -492,18 +415,12 @@ export default function ReanalisisPantalla() {
           requestedStudyId > 0 &&
           !selectedStudy && (
             <p className="text-sm text-muted">
-              El estudio solicitado no está disponible
-              para reanálisis.
+              El estudio solicitado no está disponible para reanálisis.
             </p>
           )}
       </div>
 
-      {selectedStudy && (
-        <ReanalysisForm
-          key={selectedStudy.id}
-          studyId={selectedStudy.id}
-        />
-      )}
+      {selectedStudy && <ReanalysisForm key={selectedStudy.id} studyId={selectedStudy.id} />}
     </section>
   )
 }

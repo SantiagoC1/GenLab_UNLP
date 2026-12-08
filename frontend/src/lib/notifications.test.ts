@@ -156,7 +156,7 @@ describe('notifications API', () => {
     })
   })
 
-    it('does not send legacy development authentication headers', async () => {
+  it('does not send legacy development authentication headers', async () => {
     vi.stubEnv('DEV', true)
     vi.stubEnv('VITE_DEV_AUTH', 'true')
 
@@ -201,10 +201,9 @@ describe('notifications API', () => {
 
     const headers = new Headers(mock.mock.calls[0][1]?.headers)
 
-    expect(headers.get('Authorization')).toBe(
-      'Bearer authenticated-patient-token',
-    )
+    expect(headers.get('Authorization')).toBe('Bearer authenticated-patient-token')
 
     expect(headers.has('X-Dev-Role')).toBe(false)
     expect(headers.has('X-Dev-User')).toBe(false)
-  })})
+  })
+})

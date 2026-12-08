@@ -42,31 +42,24 @@ function getStatusTone(state: BatchState): BadgeTone {
 
 export default function LotesPantalla() {
   const [batches, setBatches] = useState<Batch[]>([])
-  const [expandedBatchIds, setExpandedBatchIds] =
-    useState<number[]>([])
+  const [expandedBatchIds, setExpandedBatchIds] = useState<number[]>([])
 
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [refreshVersion, setRefreshVersion] = useState(0)
 
-  const [authorizingBatchIds, setAuthorizingBatchIds] =
-    useState<number[]>([])
+  const [authorizingBatchIds, setAuthorizingBatchIds] = useState<number[]>([])
 
-  const [downloadingDocuments, setDownloadingDocuments] =
-    useState<string[]>([])
+  const [downloadingDocuments, setDownloadingDocuments] = useState<string[]>([])
 
-  const [operationErrors, setOperationErrors] =
-    useState<Record<number, string>>({})
+  const [operationErrors, setOperationErrors] = useState<Record<number, string>>({})
 
-  const [operationMessages, setOperationMessages] =
-    useState<Record<number, string>>({})
+  const [operationMessages, setOperationMessages] = useState<Record<number, string>>({})
 
   const authorizationLocks = useRef(new Set<number>())
   const downloadLocks = useRef(new Set<string>())
 
-  const hasPendingAuthorizations = batches.some(
-    isBatchAuthorizationPending,
-  )
+  const hasPendingAuthorizations = batches.some(isBatchAuthorizationPending)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -82,9 +75,7 @@ export default function LotesPantalla() {
         setBatches(result)
 
         setExpandedBatchIds((currentIds) =>
-          currentIds.filter((id) =>
-            result.some((batch) => batch.id === id),
-          ),
+          currentIds.filter((id) => result.some((batch) => batch.id === id)),
         )
       })
       .catch((requestError: unknown) => {
@@ -105,11 +96,7 @@ export default function LotesPantalla() {
   }, [refreshVersion])
 
   useEffect(() => {
-    if (
-      !hasPendingAuthorizations ||
-      isLoading ||
-      authorizingBatchIds.length > 0
-    ) {
+    if (!hasPendingAuthorizations || isLoading || authorizingBatchIds.length > 0) {
       return
     }
 
@@ -125,9 +112,7 @@ export default function LotesPantalla() {
         }
       } catch (requestError) {
         if (isActive) {
-          setError(
-            logisticsErrorMessage(requestError),
-          )
+          setError(logisticsErrorMessage(requestError))
         }
       }
     }, 2000)
@@ -137,19 +122,10 @@ export default function LotesPantalla() {
       window.clearTimeout(timeout)
       controller.abort()
     }
-  }, [
-    batches,
-    hasPendingAuthorizations,
-    isLoading,
-    authorizingBatchIds.length,
-    refreshVersion,
-  ])
+  }, [batches, hasPendingAuthorizations, isLoading, authorizingBatchIds.length, refreshVersion])
 
   function refreshBatches() {
-    if (
-      isLoading ||
-      authorizationLocks.current.size > 0
-    ) {
+    if (isLoading || authorizationLocks.current.size > 0) {
       return
     }
 
@@ -179,54 +155,34 @@ export default function LotesPantalla() {
   }
 
   async function handleAuthorization(batch: Batch) {
-    if (
-      isLoading ||
-      !canAuthorizeBatch(batch) ||
-      authorizationLocks.current.has(batch.id)
-    ) {
+    if (isLoading || !canAuthorizeBatch(batch) || authorizationLocks.current.has(batch.id)) {
       return
     }
 
     authorizationLocks.current.add(batch.id)
 
-    setAuthorizingBatchIds((current) => [
-      ...current,
-      batch.id,
-    ])
+    setAuthorizingBatchIds((current) => [...current, batch.id])
 
     clearOperationFeedback(batch.id)
 
     try {
-      const authorization = await authorizeBatch(
-        batch.id,
-      )
+      const authorization = await authorizeBatch(batch.id)
 
-      setBatches((current) =>
-        current.map((item) =>
-          applyBatchAuthorization(
-            item,
-            authorization,
-          ),
-        ),
-      )
+      setBatches((current) => current.map((item) => applyBatchAuthorization(item, authorization)))
 
       setOperationMessages((current) => ({
         ...current,
-        [batch.id]:
-          'El Ministerio de Salud autorizó el lote correctamente.',
+        [batch.id]: 'El Ministerio de Salud autorizó el lote correctamente.',
       }))
     } catch (requestError) {
       setOperationErrors((current) => ({
         ...current,
-        [batch.id]:
-          ministryErrorMessage(requestError),
+        [batch.id]: ministryErrorMessage(requestError),
       }))
     } finally {
       authorizationLocks.current.delete(batch.id)
 
-      setAuthorizingBatchIds((current) =>
-        current.filter((id) => id !== batch.id),
-      )
+      setAuthorizingBatchIds((current) => current.filter((id) => id !== batch.id))
 
       if (authorizationLocks.current.size === 0) {
         setRefreshVersion((version) => version + 1)
@@ -234,12 +190,8 @@ export default function LotesPantalla() {
     }
   }
 
-  async function handleDocumentDownload(
-    batchId: number,
-    documentType: BatchDocumentType,
-  ) {
-    const downloadKey =
-      `${batchId}-${documentType}`
+  async function handleDocumentDownload(batchId: number, documentType: BatchDocumentType) {
+    const downloadKey = `${batchId}-${documentType}`
 
     if (downloadLocks.current.has(downloadKey)) {
       return
@@ -247,10 +199,7 @@ export default function LotesPantalla() {
 
     downloadLocks.current.add(downloadKey)
 
-    setDownloadingDocuments((current) => [
-      ...current,
-      downloadKey,
-    ])
+    setDownloadingDocuments((current) => [...current, downloadKey])
 
     setOperationErrors((current) => ({
       ...current,
@@ -258,24 +207,16 @@ export default function LotesPantalla() {
     }))
 
     try {
-      await downloadBatchDocument(
-        batchId,
-        documentType,
-      )
+      await downloadBatchDocument(batchId, documentType)
     } catch (requestError) {
       setOperationErrors((current) => ({
         ...current,
-        [batchId]:
-          ministryErrorMessage(requestError),
+        [batchId]: ministryErrorMessage(requestError),
       }))
     } finally {
       downloadLocks.current.delete(downloadKey)
 
-      setDownloadingDocuments((current) =>
-        current.filter(
-          (key) => key !== downloadKey,
-        ),
-      )
+      setDownloadingDocuments((current) => current.filter((key) => key !== downloadKey))
     }
   }
 
@@ -288,92 +229,59 @@ export default function LotesPantalla() {
           <Button
             variant="secondary"
             onClick={refreshBatches}
-            disabled={
-              isLoading ||
-              authorizingBatchIds.length > 0
-            }
+            disabled={isLoading || authorizingBatchIds.length > 0}
           >
             Actualizar
           </Button>
         }
       />
 
-      {isLoading && (
-        <LoadingRows
-          rows={3}
-          label="Cargando lotes..."
-        />
-      )}
+      {isLoading && <LoadingRows rows={3} label="Cargando lotes..." />}
 
       {error && (
-        <ErrorState
-          retryLabel="Reintentar"
-          retrying={isLoading}
-          onRetry={refreshBatches}
-        >
+        <ErrorState retryLabel="Reintentar" retrying={isLoading} onRetry={refreshBatches}>
           {error}
         </ErrorState>
       )}
 
       {!isLoading && !error && batches.length === 0 && (
         <EmptyState>
-          Todavía no se registraron lotes de estudios.
-          Los lotes se generan automáticamente cuando las
-          muestras llegan al laboratorio central.
+          Todavía no se registraron lotes de estudios. Los lotes se generan automáticamente cuando
+          las muestras llegan al laboratorio central.
         </EmptyState>
       )}
 
       {!isLoading && !error && batches.length > 0 && (
         <div className="grid gap-4">
           {batches.map((batch) => {
-            const isExpanded = expandedBatchIds.includes(
-              batch.id,
-            )
+            const isExpanded = expandedBatchIds.includes(batch.id)
 
             const isAuthorizing =
-              authorizingBatchIds.includes(batch.id) ||
-              isBatchAuthorizationPending(batch)
+              authorizingBatchIds.includes(batch.id) || isBatchAuthorizationPending(batch)
 
-            const isDownloadingCsv =
-              downloadingDocuments.includes(
-                `${batch.id}-csv`,
-              )
+            const isDownloadingCsv = downloadingDocuments.includes(`${batch.id}-csv`)
 
-            const isDownloadingPermit =
-              downloadingDocuments.includes(
-                `${batch.id}-permit`,
-              )
+            const isDownloadingPermit = downloadingDocuments.includes(`${batch.id}-permit`)
 
-            const progress = Math.min(
-              (batch.study_count / 10) * 100,
-              100,
-            )
+            const progress = Math.min((batch.study_count / 10) * 100, 100)
 
             return (
               <Card key={batch.id}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-semibold">
-                      Lote #{batch.id}
-                    </h2>
+                    <h2 className="text-lg font-semibold">Lote #{batch.id}</h2>
 
                     {batch.is_urgent && (
                       <span className="mt-2 inline-flex">
-                        <Badge tone="error">
-                          Pompe urgente
-                        </Badge>
+                        <Badge tone="error">Pompe urgente</Badge>
                       </span>
                     )}
 
-                    <p className="mt-2 text-sm text-muted">
-                      {batch.study_count} de 10 estudios
-                    </p>
+                    <p className="mt-2 text-sm text-muted">{batch.study_count} de 10 estudios</p>
                   </div>
 
                   <Badge tone={getStatusTone(batch.state)}>
-                    {isAuthorizing
-                      ? 'En evaluación'
-                      : formatBatchState(batch.state)}
+                    {isAuthorizing ? 'En evaluación' : formatBatchState(batch.state)}
                   </Badge>
                 </div>
 
@@ -383,10 +291,7 @@ export default function LotesPantalla() {
                   aria-label="Capacidad del lote"
                   aria-valuemin={0}
                   aria-valuemax={10}
-                  aria-valuenow={Math.min(
-                    batch.study_count,
-                    10,
-                  )}
+                  aria-valuenow={Math.min(batch.study_count, 10)}
                 >
                   <div
                     className="h-full rounded-full bg-brand-solid"
@@ -395,84 +300,45 @@ export default function LotesPantalla() {
                 </div>
 
                 <div className="mt-4 space-y-2 text-sm text-muted">
-                  <p>
-                    Creación:{' '}
-                    {formatLogisticsDateTime(
-                      batch.created_at,
-                    )}
-                  </p>
+                  <p>Creación: {formatLogisticsDateTime(batch.created_at)}</p>
 
-                  {batch.closed_at && (
-                    <p>
-                      Cierre:{' '}
-                      {formatLogisticsDateTime(
-                        batch.closed_at,
-                      )}
-                    </p>
-                  )}
+                  {batch.closed_at && <p>Cierre: {formatLogisticsDateTime(batch.closed_at)}</p>}
 
                   {batch.closure_reason && (
-                    <p>
-                      Motivo de cierre:{' '}
-                      {formatBatchClosureReason(
-                        batch.closure_reason,
-                      )}
-                    </p>
+                    <p>Motivo de cierre: {formatBatchClosureReason(batch.closure_reason)}</p>
                   )}
 
                   {batch.authorized_at && (
-                    <p>
-                      Autorización:{' '}
-                      {formatLogisticsDateTime(
-                        batch.authorized_at,
-                      )}
-                    </p>
+                    <p>Autorización: {formatLogisticsDateTime(batch.authorized_at)}</p>
                   )}
 
                   {batch.scheduled_pickup_at && (
-                    <p>
-                      Retiro programado:{' '}
-                      {formatLogisticsDateTime(
-                        batch.scheduled_pickup_at,
-                      )}
-                    </p>
+                    <p>Retiro programado: {formatLogisticsDateTime(batch.scheduled_pickup_at)}</p>
                   )}
 
                   {batch.collected_at && (
-                    <p>
-                      Retiro confirmado:{' '}
-                      {formatLogisticsDateTime(
-                        batch.collected_at,
-                      )}
-                    </p>
+                    <p>Retiro confirmado: {formatLogisticsDateTime(batch.collected_at)}</p>
                   )}
 
-                  {batch.closure_reason ===
-                    'pompe_urgent' && (
+                  {batch.closure_reason === 'pompe_urgent' && (
                     <Alert kind="info">
-                      Este lote se cerró anticipadamente
-                      debido a la llegada de un estudio
-                      con prioridad Pompe urgente.
+                      Este lote se cerró anticipadamente debido a la llegada de un estudio con
+                      prioridad Pompe urgente.
                     </Alert>
                   )}
 
                   {batch.state === 'Abierto' && (
                     <p>
-                      El lote continúa recibiendo estudios.
-                      Se cerrará al completar 10 estudios
-                      o al recibir un estudio con prioridad
-                      Pompe urgente.
+                      El lote continúa recibiendo estudios. Se cerrará al completar 10 estudios o al
+                      recibir un estudio con prioridad Pompe urgente.
                     </p>
                   )}
 
-                  {batch.state === 'Cerrado' &&
-                    !isAuthorizing && (
-                      <p className="text-warn">
-                        El lote está cerrado y pendiente
-                        de autorización del Ministerio
-                        de Salud.
-                      </p>
-                    )}
+                  {batch.state === 'Cerrado' && !isAuthorizing && (
+                    <p className="text-warn">
+                      El lote está cerrado y pendiente de autorización del Ministerio de Salud.
+                    </p>
+                  )}
 
                   {isAuthorizing && (
                     <div
@@ -488,13 +354,11 @@ export default function LotesPantalla() {
 
                       <div>
                         <p className="font-semibold">
-                          El Ministerio de Salud está
-                          evaluando el archivo...
+                          El Ministerio de Salud está evaluando el archivo...
                         </p>
 
                         <p className="mt-1 text-sm text-muted">
-                          Esperá mientras se procesa
-                          la solicitud de autorización.
+                          Esperá mientras se procesa la solicitud de autorización.
                         </p>
                       </div>
                     </div>
@@ -502,117 +366,73 @@ export default function LotesPantalla() {
 
                   {batch.state === 'Autorizado' && (
                     <p className="text-ok">
-                      El lote cuenta con la autorización
-                      del Ministerio de Salud.
+                      El lote cuenta con la autorización del Ministerio de Salud.
                     </p>
                   )}
 
                   {batch.state === 'RetiroProgramado' && (
-                    <p className="text-ok">
-                      El retiro del lote está programado.
-                    </p>
+                    <p className="text-ok">El retiro del lote está programado.</p>
                   )}
 
                   {batch.state === 'EnViajeACorea' && (
-                    <p className="text-ok">
-                      El lote fue retirado y se encuentra
-                      en viaje a Corea.
-                    </p>
+                    <p className="text-ok">El lote fue retirado y se encuentra en viaje a Corea.</p>
                   )}
 
-                  {batch.authorization_error &&
-                    !isAuthorizing &&
-                    !operationErrors[batch.id] && (
-                      <Alert kind="error">
-                        {batch.authorization_error}
-                      </Alert>
-                    )}
+                  {batch.authorization_error && !isAuthorizing && !operationErrors[batch.id] && (
+                    <Alert kind="error">{batch.authorization_error}</Alert>
+                  )}
 
                   {operationErrors[batch.id] && (
-                    <Alert kind="error">
-                      {operationErrors[batch.id]}
-                    </Alert>
+                    <Alert kind="error">{operationErrors[batch.id]}</Alert>
                   )}
 
                   {operationMessages[batch.id] && (
-                    <Alert kind="success">
-                      {operationMessages[batch.id]}
-                    </Alert>
+                    <Alert kind="success">{operationMessages[batch.id]}</Alert>
                   )}
                 </div>
 
                 <div className="mt-5 flex flex-wrap gap-3 border-t pt-4">
                   <Button
                     variant="secondary"
-                    onClick={() =>
-                      toggleBatchStudies(batch.id)
-                    }
+                    onClick={() => toggleBatchStudies(batch.id)}
                     aria-expanded={isExpanded}
                   >
-                    {isExpanded
-                      ? 'Ocultar estudios'
-                      : 'Ver estudios'}
+                    {isExpanded ? 'Ocultar estudios' : 'Ver estudios'}
                   </Button>
 
                   {batch.state === 'Cerrado' && (
                     <Button
-                      onClick={() =>
-                        void handleAuthorization(batch)
-                      }
-                      disabled={
-                        isAuthorizing ||
-                        !canAuthorizeBatch(batch)
-                      }
+                      onClick={() => void handleAuthorization(batch)}
+                      disabled={isAuthorizing || !canAuthorizeBatch(batch)}
                     >
-                      {isAuthorizing
-                        ? 'Evaluando archivo...'
-                        : 'Solicitar autorización'}
+                      {isAuthorizing ? 'Evaluando archivo...' : 'Solicitar autorización'}
                     </Button>
                   )}
 
-                  {batch.authorized_at &&
-                    batch.has_csv && (
-                      <Button
-                        variant="secondary"
-                        disabled={isDownloadingCsv}
-                        onClick={() =>
-                          void handleDocumentDownload(
-                            batch.id,
-                            'csv',
-                          )
-                        }
-                      >
-                        {isDownloadingCsv
-                          ? 'Descargando CSV...'
-                          : 'Descargar CSV'}
-                      </Button>
-                    )}
+                  {batch.authorized_at && batch.has_csv && (
+                    <Button
+                      variant="secondary"
+                      disabled={isDownloadingCsv}
+                      onClick={() => void handleDocumentDownload(batch.id, 'csv')}
+                    >
+                      {isDownloadingCsv ? 'Descargando CSV...' : 'Descargar CSV'}
+                    </Button>
+                  )}
 
-                  {batch.authorized_at &&
-                    batch.has_permit && (
-                      <Button
-                        variant="secondary"
-                        disabled={isDownloadingPermit}
-                        onClick={() =>
-                          void handleDocumentDownload(
-                            batch.id,
-                            'permit',
-                          )
-                        }
-                      >
-                        {isDownloadingPermit
-                          ? 'Descargando permiso...'
-                          : 'Descargar permiso PDF'}
-                      </Button>
-                    )}
+                  {batch.authorized_at && batch.has_permit && (
+                    <Button
+                      variant="secondary"
+                      disabled={isDownloadingPermit}
+                      onClick={() => void handleDocumentDownload(batch.id, 'permit')}
+                    >
+                      {isDownloadingPermit ? 'Descargando permiso...' : 'Descargar permiso PDF'}
+                    </Button>
+                  )}
                 </div>
 
                 {isExpanded && (
                   <div className="mt-4 border-t pt-4">
-                    <BatchStudies
-                      key={`${batch.id}-${refreshVersion}`}
-                      batchId={batch.id}
-                    />
+                    <BatchStudies key={`${batch.id}-${refreshVersion}`} batchId={batch.id} />
                   </div>
                 )}
               </Card>

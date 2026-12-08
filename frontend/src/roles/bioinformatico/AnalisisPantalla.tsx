@@ -1,9 +1,5 @@
 import { useRef, useState } from 'react'
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { errorMessage } from '../../lib/api'
 
@@ -30,10 +26,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { FIELD_CLASS } from '../../components/TextField'
 import { TD_CLASS, TH_CLASS } from '../../components/Table'
 
-const ASSIGNED_ANALYSES_KEY = [
-  'bioinformatics',
-  'assigned-analyses',
-]
+const ASSIGNED_ANALYSES_KEY = ['bioinformatics', 'assigned-analyses']
 
 const PAGE_SIZE = 50
 
@@ -69,11 +62,9 @@ export default function AnalisisPantalla() {
   const [selectedVariant, setSelectedVariant] = useState('')
   const [copies, setCopies] = useState(1)
 
-  const [pendingRemoval, setPendingRemoval] =
-    useState<AnalysisVariant | null>(null)
+  const [pendingRemoval, setPendingRemoval] = useState<AnalysisVariant | null>(null)
 
-  const [pendingOutcome, setPendingOutcome] =
-    useState<AnalysisOutcome | null>(null)
+  const [pendingOutcome, setPendingOutcome] = useState<AnalysisOutcome | null>(null)
 
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -94,29 +85,11 @@ export default function AnalisisPantalla() {
   const detail = analysis.data
 
   const catalog = useQuery({
-    queryKey: [
-      'bioinformatics',
-      'variant-catalog',
-      analysisId,
-      gene,
-      search,
-      offset,
-    ],
+    queryKey: ['bioinformatics', 'variant-catalog', analysisId, gene, search, offset],
 
-    queryFn: () =>
-      getVariantCatalog(
-        analysisId!,
-        gene,
-        search,
-        offset,
-        PAGE_SIZE,
-      ),
+    queryFn: () => getVariantCatalog(analysisId!, gene, search, offset, PAGE_SIZE),
 
-    enabled:
-      analysisId !== null &&
-      Boolean(gene) &&
-      Boolean(detail) &&
-      !detail?.finished_at,
+    enabled: analysisId !== null && Boolean(gene) && Boolean(detail) && !detail?.finished_at,
 
     retry: false,
   })
@@ -126,13 +99,7 @@ export default function AnalisisPantalla() {
   )
 
   const download = useMutation({
-    mutationFn: ({
-      id,
-      studyId,
-    }: {
-      id: number
-      studyId: number
-    }) => downloadRawData(id, studyId),
+    mutationFn: ({ id, studyId }: { id: number; studyId: number }) => downloadRawData(id, studyId),
 
     onSuccess: () => {
       setSuccess('Los datos crudos se descargaron correctamente.')
@@ -156,28 +123,16 @@ export default function AnalisisPantalla() {
       selectedGene: string
       variant: string
       variantCopies: number
-    }) =>
-      registerVariant(
-        id,
-        selectedGene,
-        variant,
-        variantCopies,
-      ),
+    }) => registerVariant(id, selectedGene, variant, variantCopies),
 
     onSuccess: async (variant) => {
       setSelectedVariant('')
       setCopies(1)
 
-      setSuccess(
-        `La variante ${variant.variant} se registró correctamente.`,
-      )
+      setSuccess(`La variante ${variant.variant} se registró correctamente.`)
 
       await queryClient.invalidateQueries({
-        queryKey: [
-          'bioinformatics',
-          'analysis',
-          variant.analysis_id,
-        ],
+        queryKey: ['bioinformatics', 'analysis', variant.analysis_id],
       })
     },
 
@@ -190,13 +145,8 @@ export default function AnalisisPantalla() {
   })
 
   const removal = useMutation({
-    mutationFn: ({
-      id,
-      variantId,
-    }: {
-      id: number
-      variantId: number
-    }) => removeVariant(id, variantId),
+    mutationFn: ({ id, variantId }: { id: number; variantId: number }) =>
+      removeVariant(id, variantId),
 
     onSuccess: async () => {
       setPendingRemoval(null)
@@ -216,13 +166,8 @@ export default function AnalisisPantalla() {
   })
 
   const completion = useMutation({
-    mutationFn: ({
-      id,
-      outcome,
-    }: {
-      id: number
-      outcome: AnalysisOutcome
-    }) => completeAnalysis(id, outcome),
+    mutationFn: ({ id, outcome }: { id: number; outcome: AnalysisOutcome }) =>
+      completeAnalysis(id, outcome),
 
     onSuccess: async (result) => {
       setPendingOutcome(null)
@@ -265,10 +210,7 @@ export default function AnalisisPantalla() {
   })
 
   const busy =
-    download.isPending ||
-    registration.isPending ||
-    removal.isPending ||
-    completion.isPending
+    download.isPending || registration.isPending || removal.isPending || completion.isPending
 
   const isClosed = Boolean(detail?.finished_at)
 
@@ -340,12 +282,7 @@ export default function AnalisisPantalla() {
   }
 
   function handleDownload() {
-    if (
-      !detail ||
-      !detail.has_raw_data ||
-      isClosed ||
-      !acquireLock()
-    ) {
+    if (!detail || !detail.has_raw_data || isClosed || !acquireLock()) {
       return
     }
 
@@ -356,13 +293,7 @@ export default function AnalisisPantalla() {
   }
 
   function handleRegistration() {
-    if (
-      !detail ||
-      !gene ||
-      !selectedCatalogVariant ||
-      isClosed ||
-      !acquireLock()
-    ) {
+    if (!detail || !gene || !selectedCatalogVariant || isClosed || !acquireLock()) {
       return
     }
 
@@ -375,12 +306,7 @@ export default function AnalisisPantalla() {
   }
 
   function confirmRemoval() {
-    if (
-      !detail ||
-      !pendingRemoval ||
-      isClosed ||
-      !acquireLock()
-    ) {
+    if (!detail || !pendingRemoval || isClosed || !acquireLock()) {
       return
     }
 
@@ -391,12 +317,7 @@ export default function AnalisisPantalla() {
   }
 
   function confirmCompletion() {
-    if (
-      !detail ||
-      !pendingOutcome ||
-      isClosed ||
-      !acquireLock()
-    ) {
+    if (!detail || !pendingOutcome || isClosed || !acquireLock()) {
       return
     }
 
@@ -426,11 +347,7 @@ export default function AnalisisPantalla() {
         actions={
           <Button
             variant="secondary"
-            disabled={
-              busy ||
-              assignedAnalyses.isFetching ||
-              analysis.isFetching
-            }
+            disabled={busy || assignedAnalyses.isFetching || analysis.isFetching}
             onClick={refreshScreen}
           >
             Actualizar
@@ -443,15 +360,10 @@ export default function AnalisisPantalla() {
       {success && <Alert kind="success">{success}</Alert>}
 
       <Card className="space-y-4">
-        <h2 className="text-lg font-semibold text-ink">
-          Mis estudios asignados
-        </h2>
+        <h2 className="text-lg font-semibold text-ink">Mis estudios asignados</h2>
 
         {assignedAnalyses.isPending ? (
-          <LoadingRows
-            rows={3}
-            label="Cargando estudios asignados..."
-          />
+          <LoadingRows rows={3} label="Cargando estudios asignados..." />
         ) : assignedAnalyses.isError ? (
           <ErrorState
             retrying={assignedAnalyses.isFetching}
@@ -460,15 +372,10 @@ export default function AnalisisPantalla() {
             {errorMessage(assignedAnalyses.error)}
           </ErrorState>
         ) : assignedAnalyses.data.length === 0 ? (
-          <EmptyState>
-            No tenés estudios pendientes de análisis.
-          </EmptyState>
+          <EmptyState>No tenés estudios pendientes de análisis.</EmptyState>
         ) : (
           <div>
-            <label
-              htmlFor="analysis-study"
-              className="block text-sm font-medium"
-            >
+            <label htmlFor="analysis-study" className="block text-sm font-medium">
               Seleccioná un estudio
             </label>
 
@@ -477,13 +384,9 @@ export default function AnalisisPantalla() {
               className={FIELD_CLASS}
               value={analysisId ?? ''}
               disabled={busy}
-              onChange={(event) =>
-                selectAnalysis(event.target.value)
-              }
+              onChange={(event) => selectAnalysis(event.target.value)}
             >
-              <option value="">
-                Seleccioná un estudio asignado
-              </option>
+              <option value="">Seleccioná un estudio asignado</option>
 
               {assignedAnalyses.data.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -496,17 +399,11 @@ export default function AnalisisPantalla() {
       </Card>
 
       {analysisId !== null && analysis.isPending && (
-        <LoadingRows
-          rows={4}
-          label="Cargando información del análisis..."
-        />
+        <LoadingRows rows={4} label="Cargando información del análisis..." />
       )}
 
       {analysisId !== null && analysis.isError && (
-        <ErrorState
-          retrying={analysis.isFetching}
-          onRetry={() => void analysis.refetch()}
-        >
+        <ErrorState retrying={analysis.isFetching} onRetry={() => void analysis.refetch()}>
           {errorMessage(analysis.error)}
         </ErrorState>
       )}
@@ -514,9 +411,7 @@ export default function AnalisisPantalla() {
       {detail && !analysis.isError && (
         <>
           <Card className="space-y-4">
-            <h2 className="text-lg font-semibold text-ink">
-              Estudio #{detail.study_id}
-            </h2>
+            <h2 className="text-lg font-semibold text-ink">Estudio #{detail.study_id}</h2>
 
             <div className="grid gap-4 text-sm sm:grid-cols-2">
               <p>
@@ -524,38 +419,29 @@ export default function AnalisisPantalla() {
               </p>
 
               <p>
-                <strong>Asignado el:</strong>{' '}
-                {formatDate(detail.started_at)}
+                <strong>Asignado el:</strong> {formatDate(detail.started_at)}
               </p>
 
               <p>
-                <strong>Estado:</strong>{' '}
-                {isClosed ? 'Finalizado' : 'En análisis'}
+                <strong>Estado:</strong> {isClosed ? 'Finalizado' : 'En análisis'}
               </p>
 
               <p>
                 <strong>Datos crudos:</strong>{' '}
-                {detail.has_raw_data
-                  ? 'Disponibles'
-                  : 'No disponibles'}
+                {detail.has_raw_data ? 'Disponibles' : 'No disponibles'}
               </p>
             </div>
 
             {isClosed && (
               <Alert kind="warning">
-                Este análisis ya está finalizado y no admite
-                modificaciones.
+                Este análisis ya está finalizado y no admite modificaciones.
               </Alert>
             )}
 
             <Button
               variant="secondary"
               loading={download.isPending}
-              disabled={
-                busy ||
-                isClosed ||
-                !detail.has_raw_data
-              }
+              disabled={busy || isClosed || !detail.has_raw_data}
               onClick={handleDownload}
             >
               Descargar datos crudos
@@ -563,14 +449,10 @@ export default function AnalisisPantalla() {
           </Card>
 
           <Card className="space-y-4">
-            <h2 className="text-lg font-semibold text-ink">
-              Genes solicitados
-            </h2>
+            <h2 className="text-lg font-semibold text-ink">Genes solicitados</h2>
 
             {detail.genes.length === 0 ? (
-              <EmptyState>
-                No hay genes registrados para este estudio.
-              </EmptyState>
+              <EmptyState>No hay genes registrados para este estudio.</EmptyState>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {detail.genes.map((item) => (
@@ -587,20 +469,14 @@ export default function AnalisisPantalla() {
 
           {!isClosed && (
             <Card className="space-y-5">
-              <h2 className="text-lg font-semibold text-ink">
-                Registrar variante
-              </h2>
+              <h2 className="text-lg font-semibold text-ink">Registrar variante</h2>
 
               <p className="text-sm text-muted">
-                Seleccioná un gen y consultá las variantes
-                disponibles en el catálogo de APIGen.
+                Seleccioná un gen y consultá las variantes disponibles en el catálogo de APIGen.
               </p>
 
               <div>
-                <label
-                  htmlFor="variant-gene"
-                  className="block text-sm font-medium"
-                >
+                <label htmlFor="variant-gene" className="block text-sm font-medium">
                   Gen
                 </label>
 
@@ -609,17 +485,12 @@ export default function AnalisisPantalla() {
                   className={FIELD_CLASS}
                   value={gene}
                   disabled={busy}
-                  onChange={(event) =>
-                    selectGene(event.target.value)
-                  }
+                  onChange={(event) => selectGene(event.target.value)}
                 >
                   <option value="">Seleccioná un gen</option>
 
                   {detail.genes.map((item) => (
-                    <option
-                      key={item.gene}
-                      value={item.gene}
-                    >
+                    <option key={item.gene} value={item.gene}>
                       {item.gene}
                     </option>
                   ))}
@@ -636,10 +507,7 @@ export default function AnalisisPantalla() {
                     }}
                   >
                     <div className="min-w-0 flex-1">
-                      <label
-                        htmlFor="variant-search"
-                        className="block text-sm font-medium"
-                      >
+                      <label htmlFor="variant-search" className="block text-sm font-medium">
                         Buscar variante
                       </label>
 
@@ -650,26 +518,17 @@ export default function AnalisisPantalla() {
                         maxLength={200}
                         disabled={busy}
                         placeholder="Ingresá una nomenclatura HGVS"
-                        onChange={(event) =>
-                          setSearchInput(event.target.value)
-                        }
+                        onChange={(event) => setSearchInput(event.target.value)}
                       />
                     </div>
 
-                    <Button
-                      type="submit"
-                      variant="secondary"
-                      disabled={busy || catalog.isFetching}
-                    >
+                    <Button type="submit" variant="secondary" disabled={busy || catalog.isFetching}>
                       Buscar
                     </Button>
                   </form>
 
                   {catalog.isPending ? (
-                    <LoadingRows
-                      rows={3}
-                      label="Consultando variantes en APIGen..."
-                    />
+                    <LoadingRows rows={3} label="Consultando variantes en APIGen..." />
                   ) : catalog.isError ? (
                     <ErrorState
                       retrying={catalog.isFetching}
@@ -678,17 +537,11 @@ export default function AnalisisPantalla() {
                       {errorMessage(catalog.error)}
                     </ErrorState>
                   ) : catalog.data.items.length === 0 ? (
-                    <EmptyState>
-                      No se encontraron variantes para la
-                      búsqueda realizada.
-                    </EmptyState>
+                    <EmptyState>No se encontraron variantes para la búsqueda realizada.</EmptyState>
                   ) : (
                     <>
                       <div>
-                        <label
-                          htmlFor="catalog-variant"
-                          className="block text-sm font-medium"
-                        >
+                        <label htmlFor="catalog-variant" className="block text-sm font-medium">
                           Variante
                         </label>
 
@@ -697,23 +550,13 @@ export default function AnalisisPantalla() {
                           className={FIELD_CLASS}
                           value={selectedVariant}
                           disabled={busy}
-                          onChange={(event) =>
-                            setSelectedVariant(event.target.value)
-                          }
+                          onChange={(event) => setSelectedVariant(event.target.value)}
                         >
-                          <option value="">
-                            Seleccioná una variante
-                          </option>
+                          <option value="">Seleccioná una variante</option>
 
                           {catalog.data.items.map((item) => (
-                            <option
-                              key={item.variant}
-                              value={item.variant}
-                            >
-                              {item.hgvs_c} —{' '}
-                              {classificationLabel(
-                                item.classification,
-                              )}
+                            <option key={item.variant} value={item.variant}>
+                              {item.hgvs_c} — {classificationLabel(item.classification)}
                             </option>
                           ))}
                         </select>
@@ -721,24 +564,16 @@ export default function AnalisisPantalla() {
 
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <p className="text-sm text-muted">
-                          Mostrando{' '}
-                          {catalog.data.offset + 1} a{' '}
-                          {catalog.data.offset +
-                            catalog.data.items.length}{' '}
-                          de {catalog.data.total} variantes.
+                          Mostrando {catalog.data.offset + 1} a{' '}
+                          {catalog.data.offset + catalog.data.items.length} de {catalog.data.total}{' '}
+                          variantes.
                         </p>
 
                         <div className="flex gap-2">
                           <Button
                             variant="secondary"
-                            disabled={
-                              busy ||
-                              catalog.isFetching ||
-                              offset === 0
-                            }
-                            onClick={() =>
-                              changePage(offset - PAGE_SIZE)
-                            }
+                            disabled={busy || catalog.isFetching || offset === 0}
+                            onClick={() => changePage(offset - PAGE_SIZE)}
                           >
                             Anterior
                           </Button>
@@ -746,14 +581,9 @@ export default function AnalisisPantalla() {
                           <Button
                             variant="secondary"
                             disabled={
-                              busy ||
-                              catalog.isFetching ||
-                              offset + PAGE_SIZE >=
-                                catalog.data.total
+                              busy || catalog.isFetching || offset + PAGE_SIZE >= catalog.data.total
                             }
-                            onClick={() =>
-                              changePage(offset + PAGE_SIZE)
-                            }
+                            onClick={() => changePage(offset + PAGE_SIZE)}
                           >
                             Siguiente
                           </Button>
@@ -766,34 +596,26 @@ export default function AnalisisPantalla() {
                     <>
                       <div className="space-y-2 rounded-control bg-panel-2 p-4 text-sm">
                         <p>
-                          <strong>Gen:</strong>{' '}
-                          {selectedCatalogVariant.gene}
+                          <strong>Gen:</strong> {selectedCatalogVariant.gene}
                         </p>
 
                         <p>
-                          <strong>Variante:</strong>{' '}
-                          {selectedCatalogVariant.hgvs_c}
+                          <strong>Variante:</strong> {selectedCatalogVariant.hgvs_c}
                         </p>
 
                         <p>
                           <strong>Proteína:</strong>{' '}
-                          {selectedCatalogVariant.protein ||
-                            'No informada'}
+                          {selectedCatalogVariant.protein || 'No informada'}
                         </p>
 
                         <p>
                           <strong>Clasificación:</strong>{' '}
-                          {classificationLabel(
-                            selectedCatalogVariant.classification,
-                          )}
+                          {classificationLabel(selectedCatalogVariant.classification)}
                         </p>
                       </div>
 
                       <div>
-                        <label
-                          htmlFor="variant-copies"
-                          className="block text-sm font-medium"
-                        >
+                        <label htmlFor="variant-copies" className="block text-sm font-medium">
                           Cantidad de copias
                         </label>
 
@@ -802,9 +624,7 @@ export default function AnalisisPantalla() {
                           className={FIELD_CLASS}
                           value={copies}
                           disabled={busy}
-                          onChange={(event) =>
-                            setCopies(Number(event.target.value))
-                          }
+                          onChange={(event) => setCopies(Number(event.target.value))}
                         >
                           <option value={1}>Una copia</option>
                           <option value={2}>Dos copias</option>
@@ -813,11 +633,7 @@ export default function AnalisisPantalla() {
 
                       <Button
                         loading={registration.isPending}
-                        disabled={
-                          busy ||
-                          !detail.has_raw_data ||
-                          catalog.isFetching
-                        }
+                        disabled={busy || !detail.has_raw_data || catalog.isFetching}
                         onClick={handleRegistration}
                       >
                         Registrar variante
@@ -835,9 +651,7 @@ export default function AnalisisPantalla() {
             </h2>
 
             {detail.variants.length === 0 ? (
-              <EmptyState>
-                Todavía no se registraron variantes.
-              </EmptyState>
+              <EmptyState>Todavía no se registraron variantes.</EmptyState>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -845,46 +659,30 @@ export default function AnalisisPantalla() {
                     <tr>
                       <th className={TH_CLASS}>Gen</th>
                       <th className={TH_CLASS}>Variante</th>
-                      <th className={TH_CLASS}>
-                        Clasificación
-                      </th>
+                      <th className={TH_CLASS}>Clasificación</th>
                       <th className={TH_CLASS}>Copias</th>
 
-                      {!isClosed && (
-                        <th className={TH_CLASS}>Acciones</th>
-                      )}
+                      {!isClosed && <th className={TH_CLASS}>Acciones</th>}
                     </tr>
                   </thead>
 
                   <tbody>
                     {detail.variants.map((item) => (
                       <tr key={item.id}>
-                        <td className={TD_CLASS}>
-                          {item.gene}
-                        </td>
+                        <td className={TD_CLASS}>{item.gene}</td>
 
-                        <td className={TD_CLASS}>
-                          {item.variant}
-                        </td>
+                        <td className={TD_CLASS}>{item.variant}</td>
 
-                        <td className={TD_CLASS}>
-                          {classificationLabel(
-                            item.classification,
-                          )}
-                        </td>
+                        <td className={TD_CLASS}>{classificationLabel(item.classification)}</td>
 
-                        <td className={TD_CLASS}>
-                          {item.copies}
-                        </td>
+                        <td className={TD_CLASS}>{item.copies}</td>
 
                         {!isClosed && (
                           <td className={TD_CLASS}>
                             <Button
                               variant="secondary"
                               disabled={busy}
-                              onClick={() =>
-                                setPendingRemoval(item)
-                              }
+                              onClick={() => setPendingRemoval(item)}
                             >
                               Eliminar
                             </Button>
@@ -900,29 +698,18 @@ export default function AnalisisPantalla() {
 
           {!isClosed && (
             <Card className="space-y-4">
-              <h2 className="text-lg font-semibold text-ink">
-                Finalizar análisis
-              </h2>
+              <h2 className="text-lg font-semibold text-ink">Finalizar análisis</h2>
 
               <p className="text-sm text-muted">
-                Verificá las variantes registradas antes de
-                confirmar el resultado. Una vez finalizado,
-                el análisis no podrá modificarse.
+                Verificá las variantes registradas antes de confirmar el resultado. Una vez
+                finalizado, el análisis no podrá modificarse.
               </p>
 
               <div className="flex flex-wrap gap-3">
                 <Button
-                  disabled={
-                    busy ||
-                    !detail.has_raw_data ||
-                    analysis.isFetching
-                  }
+                  disabled={busy || !detail.has_raw_data || analysis.isFetching}
                   onClick={() =>
-                    setPendingOutcome(
-                      detail.variants.length > 0
-                        ? 'ConVariantes'
-                        : 'Negativo',
-                    )
+                    setPendingOutcome(detail.variants.length > 0 ? 'ConVariantes' : 'Negativo')
                   }
                 >
                   {detail.variants.length > 0
@@ -932,14 +719,8 @@ export default function AnalisisPantalla() {
 
                 <Button
                   variant="secondary"
-                  disabled={
-                    busy ||
-                    !detail.has_raw_data ||
-                    analysis.isFetching
-                  }
-                  onClick={() =>
-                    setPendingOutcome('ADNInsuficiente')
-                  }
+                  disabled={busy || !detail.has_raw_data || analysis.isFetching}
+                  onClick={() => setPendingOutcome('ADNInsuficiente')}
                 >
                   Informar ADN insuficiente
                 </Button>
@@ -956,18 +737,11 @@ export default function AnalisisPantalla() {
         onClose={() => setPendingRemoval(null)}
         actions={
           <>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => setPendingRemoval(null)}
-            >
+            <Button variant="secondary" disabled={busy} onClick={() => setPendingRemoval(null)}>
               Cancelar
             </Button>
 
-            <Button
-              loading={removal.isPending}
-              onClick={confirmRemoval}
-            >
+            <Button loading={removal.isPending} onClick={confirmRemoval}>
               Confirmar eliminación
             </Button>
           </>
@@ -975,8 +749,7 @@ export default function AnalisisPantalla() {
       >
         {pendingRemoval && (
           <p>
-            ¿Confirmás que querés eliminar la variante{' '}
-            <strong>{pendingRemoval.variant}</strong> del
+            ¿Confirmás que querés eliminar la variante <strong>{pendingRemoval.variant}</strong> del
             análisis?
           </p>
         )}
@@ -989,18 +762,11 @@ export default function AnalisisPantalla() {
         onClose={() => setPendingOutcome(null)}
         actions={
           <>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => setPendingOutcome(null)}
-            >
+            <Button variant="secondary" disabled={busy} onClick={() => setPendingOutcome(null)}>
               Cancelar
             </Button>
 
-            <Button
-              loading={completion.isPending}
-              onClick={confirmCompletion}
-            >
+            <Button loading={completion.isPending} onClick={confirmCompletion}>
               Confirmar finalización
             </Button>
           </>
@@ -1013,31 +779,26 @@ export default function AnalisisPantalla() {
             </p>
 
             <p>
-              <strong>Resultado:</strong>{' '}
-              {OUTCOME_LABELS[pendingOutcome]}
+              <strong>Resultado:</strong> {OUTCOME_LABELS[pendingOutcome]}
             </p>
 
             <p>
-              <strong>Variantes registradas:</strong>{' '}
-              {detail.variants.length}
+              <strong>Variantes registradas:</strong> {detail.variants.length}
             </p>
 
             {pendingOutcome === 'ADNInsuficiente' ? (
               <Alert kind="warning">
-                Se finalizará el análisis por ADN insuficiente
-                y se solicitará un remuestreo. No se generará
-                un informe de resultados.
+                Se finalizará el análisis por ADN insuficiente y se solicitará un remuestreo. No se
+                generará un informe de resultados.
               </Alert>
             ) : (
               <p>
-                Se generará el informe de resultados y quedará
-                disponible para el médico tratante y el paciente.
+                Se generará el informe de resultados y quedará disponible para el médico tratante y
+                el paciente.
               </p>
             )}
 
-            <p className="font-medium">
-              Esta operación no podrá deshacerse.
-            </p>
+            <p className="font-medium">Esta operación no podrá deshacerse.</p>
           </div>
         )}
       </Modal>

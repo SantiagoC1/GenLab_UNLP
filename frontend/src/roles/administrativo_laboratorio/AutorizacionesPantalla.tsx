@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { ErrorState } from '../../components/ErrorState'
@@ -97,14 +97,10 @@ export default function AutorizacionesPantalla() {
 
   const requestedStudy = searchParams.get('study_id')
   const requestedStudyId =
-    requestedStudy !== null && /^\d+$/.test(requestedStudy)
-      ? Number(requestedStudy)
-      : null
+    requestedStudy !== null && /^\d+$/.test(requestedStudy) ? Number(requestedStudy) : null
 
   const seleccionado =
-    requestedStudyId !== null &&
-    Number.isSafeInteger(requestedStudyId) &&
-    requestedStudyId > 0
+    requestedStudyId !== null && Number.isSafeInteger(requestedStudyId) && requestedStudyId > 0
       ? requestedStudyId
       : null
 
@@ -136,11 +132,9 @@ export default function AutorizacionesPantalla() {
   const [estado, setEstado] = useState<EstadoSolicitud | null>(null)
   const [resolvedStudyId, setResolvedStudyId] = useState<number | null>(null)
 
-  useEffect(() => {
-    if (resolvedStudyId !== null && seleccionado !== resolvedStudyId) {
-      setResolvedStudyId(null)
-    }
-  }, [resolvedStudyId, seleccionado])
+  if (resolvedStudyId !== null && seleccionado !== resolvedStudyId) {
+    setResolvedStudyId(null)
+  }
 
   const bandeja = useQuery({
     queryKey: PENDIENTES_KEY,
@@ -239,26 +233,17 @@ export default function AutorizacionesPantalla() {
       <div className="mt-4 space-y-3">
         {requestedStudyUnavailable && (
           <>
-            <Alert kind="info">
-              El estudio solicitado no está disponible para autorización.
-            </Alert>
+            <Alert kind="info">El estudio solicitado no está disponible para autorización.</Alert>
 
-            <Button
-              variant="secondary"
-              onClick={() => setSeleccionado(null)}
-            >
+            <Button variant="secondary" onClick={() => setSeleccionado(null)}>
               Ver todas las autorizaciones pendientes
             </Button>
           </>
         )}
 
-        {registrar.isError && (
-          <Alert kind="error">{errorMessage(registrar.error)}</Alert>
-        )}
+        {registrar.isError && <Alert kind="error">{errorMessage(registrar.error)}</Alert>}
 
-        {actualizar.isError && (
-          <Alert kind="error">{errorMessage(actualizar.error)}</Alert>
-        )}
+        {actualizar.isError && <Alert kind="error">{errorMessage(actualizar.error)}</Alert>}
         {registrar.isSuccess && (
           <Alert kind="success">
             Respuesta registrada: estudio {registrar.data.resultado}

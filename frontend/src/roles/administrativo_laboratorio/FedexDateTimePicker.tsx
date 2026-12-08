@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '../../components/Button'
-import {
-  buildFedexScheduledAt,
-  getOperationalDate,
-} from '../../lib/logistics'
+import { buildFedexScheduledAt, getOperationalDate } from '../../lib/logistics'
 
 type Props = {
   value: string
@@ -23,11 +20,7 @@ const TIME_OPTIONS = Array.from({ length: 19 }, (_, index) => {
 })
 
 function toDateKey(year: number, month: number, day: number): string {
-  return [
-    year,
-    String(month + 1).padStart(2, '0'),
-    String(day).padStart(2, '0'),
-  ].join('-')
+  return [year, String(month + 1).padStart(2, '0'), String(day).padStart(2, '0')].join('-')
 }
 
 function getCalendarMonth(dateKey: string): Date {
@@ -36,11 +29,7 @@ function getCalendarMonth(dateKey: string): Date {
   return new Date(Date.UTC(year, month - 1, 1))
 }
 
-function isPastTime(
-  dateKey: string,
-  time: string,
-  now: number = Date.now(),
-): boolean {
+function isPastTime(dateKey: string, time: string, now: number = Date.now()): boolean {
   if (!dateKey || !time) {
     return false
   }
@@ -54,10 +43,7 @@ function isPastTime(
   }
 }
 
-function isBusinessDate(
-  dateKey: string,
-  holidays: Set<string>,
-): boolean {
+function isBusinessDate(dateKey: string, holidays: Set<string>): boolean {
   if (!dateKey || holidays.has(dateKey)) {
     return false
   }
@@ -86,15 +72,10 @@ export default function FedexDateTimePicker({
   const operationalDate = getOperationalDate(new Date(now))
 
   const [visibleMonth, setVisibleMonth] = useState(() =>
-    getCalendarMonth(
-      selectedDate || getOperationalDate(),
-    ),
+    getCalendarMonth(selectedDate || getOperationalDate()),
   )
 
-  const holidaySet = useMemo(
-    () => new Set(holidays),
-    [holidays],
-  )
+  const holidaySet = useMemo(() => new Set(holidays), [holidays])
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -118,44 +99,21 @@ export default function FedexDateTimePicker({
     if (!isValidSelection) {
       onChange('')
     }
-  }, [
-    value,
-    selectedDate,
-    selectedTime,
-    operationalDate,
-    holidaySet,
-    now,
-    onChange,
-  ])
+  }, [value, selectedDate, selectedTime, operationalDate, holidaySet, now, onChange])
 
   const year = visibleMonth.getUTCFullYear()
   const month = visibleMonth.getUTCMonth()
 
-  const daysInMonth = new Date(
-    Date.UTC(year, month + 1, 0),
-  ).getUTCDate()
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
 
-  const firstWeekday = new Date(
-    Date.UTC(year, month, 1),
-  ).getUTCDay()
+  const firstWeekday = new Date(Date.UTC(year, month, 1)).getUTCDay()
 
-  const weekdayOffset =
-    firstWeekday === 0 || firstWeekday === 6
-      ? 0
-      : firstWeekday - 1
+  const weekdayOffset = firstWeekday === 0 || firstWeekday === 6 ? 0 : firstWeekday - 1
 
   const cells: (number | null)[] = [
-    ...Array.from(
-      { length: weekdayOffset },
-      () => null,
-    ),
-    ...Array.from(
-      { length: daysInMonth },
-      (_, index) => index + 1,
-    ).filter((day) => {
-      const weekday = new Date(
-        Date.UTC(year, month, day),
-      ).getUTCDay()
+    ...Array.from({ length: weekdayOffset }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, index) => index + 1).filter((day) => {
+      const weekday = new Date(Date.UTC(year, month, day)).getUTCDay()
 
       return weekday !== 0 && weekday !== 6
     }),
@@ -167,26 +125,16 @@ export default function FedexDateTimePicker({
 
   const currentMonth = getCalendarMonth(operationalDate)
 
-  const previousMonth = new Date(
-    Date.UTC(year, month - 1, 1),
-  )
+  const previousMonth = new Date(Date.UTC(year, month - 1, 1))
 
-  const canGoPrevious =
-    previousMonth.getTime() >= currentMonth.getTime()
+  const canGoPrevious = previousMonth.getTime() >= currentMonth.getTime()
 
   function changeMonth(offset: number) {
-    const nextMonth = new Date(
-      Date.UTC(year, month + offset, 1),
-    )
+    const nextMonth = new Date(Date.UTC(year, month + offset, 1))
 
-    const currentOperationalMonth = getCalendarMonth(
-      getOperationalDate(),
-    )
+    const currentOperationalMonth = getCalendarMonth(getOperationalDate())
 
-    if (
-      disabled ||
-      nextMonth.getTime() < currentOperationalMonth.getTime()
-    ) {
+    if (disabled || nextMonth.getTime() < currentOperationalMonth.getTime()) {
       return
     }
 
@@ -194,26 +142,18 @@ export default function FedexDateTimePicker({
   }
 
   function selectDate(dateKey: string) {
-    if (
-      disabled ||
-      dateKey < getOperationalDate() ||
-      !isBusinessDate(dateKey, holidaySet)
-    ) {
+    if (disabled || dateKey < getOperationalDate() || !isBusinessDate(dateKey, holidaySet)) {
       return
     }
 
-    const validTime = TIME_OPTIONS.find(
-      (time) => !isPastTime(dateKey, time),
-    )
+    const validTime = TIME_OPTIONS.find((time) => !isPastTime(dateKey, time))
 
     if (!validTime) {
       return
     }
 
     const nextTime =
-      selectedTime &&
-      TIME_OPTIONS.includes(selectedTime) &&
-      !isPastTime(dateKey, selectedTime)
+      selectedTime && TIME_OPTIONS.includes(selectedTime) && !isPastTime(dateKey, selectedTime)
         ? selectedTime
         : validTime
 
@@ -221,11 +161,7 @@ export default function FedexDateTimePicker({
   }
 
   function selectTime(time: string) {
-    if (
-      disabled ||
-      !selectedDate ||
-      !isBusinessDate(selectedDate, holidaySet)
-    ) {
+    if (disabled || !selectedDate || !isBusinessDate(selectedDate, holidaySet)) {
       return
     }
 
@@ -234,10 +170,7 @@ export default function FedexDateTimePicker({
       return
     }
 
-    if (
-      !TIME_OPTIONS.includes(time) ||
-      isPastTime(selectedDate, time)
-    ) {
+    if (!TIME_OPTIONS.includes(time) || isPastTime(selectedDate, time)) {
       return
     }
 
@@ -263,9 +196,7 @@ export default function FedexDateTimePicker({
             ‹
           </Button>
 
-          <h3 className="font-semibold capitalize">
-            {monthLabel}
-          </h3>
+          <h3 className="font-semibold capitalize">{monthLabel}</h3>
 
           <Button
             variant="secondary"
@@ -279,10 +210,7 @@ export default function FedexDateTimePicker({
 
         <div className="grid grid-cols-5 gap-1 text-center">
           {WEEKDAYS.map((weekday) => (
-            <div
-              key={weekday}
-              className="py-2 text-xs font-semibold text-muted"
-            >
+            <div key={weekday} className="py-2 text-xs font-semibold text-muted">
               {weekday}
             </div>
           ))}
@@ -298,12 +226,9 @@ export default function FedexDateTimePicker({
 
             const isPast = dateKey < operationalDate
 
-            const hasAvailableTime = TIME_OPTIONS.some(
-              (time) => !isPastTime(dateKey, time, now),
-            )
+            const hasAvailableTime = TIME_OPTIONS.some((time) => !isPastTime(dateKey, time, now))
 
-            const isUnavailable =
-              isHoliday || isPast || !hasAvailableTime
+            const isUnavailable = isHoliday || isPast || !hasAvailableTime
 
             const isSelected = selectedDate === dateKey
 
@@ -314,11 +239,7 @@ export default function FedexDateTimePicker({
                 : undefined
 
             return (
-              <div
-                key={dateKey}
-                title={tooltip}
-                className="relative"
-              >
+              <div key={dateKey} title={tooltip} className="relative">
                 <button
                   type="button"
                   disabled={disabled || isUnavailable}
@@ -344,49 +265,33 @@ export default function FedexDateTimePicker({
 
         <div className="mt-4 flex flex-wrap gap-3 text-xs text-muted">
           <span>Gris: no disponible</span>
-          <span className="line-through">
-            Tachado: feriado
-          </span>
+          <span className="line-through">Tachado: feriado</span>
         </div>
       </div>
 
       <div className="max-w-sm">
-        <label
-          htmlFor="fedex-pickup-time"
-          className="mb-2 block text-sm font-medium"
-        >
+        <label htmlFor="fedex-pickup-time" className="mb-2 block text-sm font-medium">
           Horario de retiro
         </label>
 
         <select
           id="fedex-pickup-time"
           value={selectedTime}
-          disabled={
-            disabled ||
-            !selectedDate ||
-            !isBusinessDate(selectedDate, holidaySet)
-          }
+          disabled={disabled || !selectedDate || !isBusinessDate(selectedDate, holidaySet)}
           onChange={(event) => selectTime(event.target.value)}
           className="w-full rounded-lg border border-line bg-panel p-3 disabled:bg-panel-2"
         >
-          <option value="">
-            Seleccioná un horario
-          </option>
+          <option value="">Seleccioná un horario</option>
 
           {TIME_OPTIONS.map((time) => (
-            <option
-              key={time}
-              value={time}
-              disabled={isPastTime(selectedDate, time, now)}
-            >
+            <option key={time} value={time} disabled={isPastTime(selectedDate, time, now)}>
               {time}
             </option>
           ))}
         </select>
 
         <p className="mt-2 text-xs text-muted">
-          Horarios disponibles: de 9:00 a 18:00,
-          cada 30 minutos, en horario argentino.
+          Horarios disponibles: de 9:00 a 18:00, cada 30 minutos, en horario argentino.
         </p>
       </div>
     </div>

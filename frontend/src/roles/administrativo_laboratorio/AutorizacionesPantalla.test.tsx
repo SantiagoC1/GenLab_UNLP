@@ -853,7 +853,7 @@ describe('Navigation from study notifications', () => {
     ).not.toBeInTheDocument()
   })
 
-    it('clears the selected study after registering the response', async () => {
+  it('clears the selected study after registering the response', async () => {
     let pendingStudies = [CON_DEMANDA]
 
     const mock = mockApi({
@@ -901,9 +901,7 @@ describe('Navigation from study notifications', () => {
       }),
     )
 
-    expect(
-      await screen.findByText('No hay autorizaciones pendientes.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('No hay autorizaciones pendientes.')).toBeInTheDocument()
 
     expect(screen.queryByText(UNAVAILABLE_MESSAGE)).not.toBeInTheDocument()
 
@@ -915,9 +913,7 @@ describe('Navigation from study notifications', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    expect(sentTo(mock, RESPONDER)).toEqual([
-      { resultado: 'Autorizado' },
-    ])
+    expect(sentTo(mock, RESPONDER)).toEqual([{ resultado: 'Autorizado' }])
   })
 
   it('clears the selected study after an external authorization', async () => {

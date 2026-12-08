@@ -1,10 +1,7 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { errorMessage } from '../../lib/api'
-import {
-  listStudiesInTransit,
-  uploadRawData,
-} from '../../lib/bioinformatics'
+import { listStudiesInTransit, uploadRawData } from '../../lib/bioinformatics'
 import { Button } from '../../components/Button'
 import { Modal } from '../../components/Modal'
 import { Alert } from '../../components/Alert'
@@ -32,30 +29,20 @@ export default function DatosCrudosPantalla() {
     retry: false,
   })
 
-  const selectedStudy = studies.data?.find(
-    (study) => study.id === Number(selectedStudyId),
-  )
+  const selectedStudy = studies.data?.find((study) => study.id === Number(selectedStudyId))
 
   const upload = useMutation({
-    mutationFn: ({
-      studyId,
-      file,
-    }: {
-      studyId: number
-      file: File
-    }) => uploadRawData(studyId, file),
+    mutationFn: ({ studyId, file }: { studyId: number; file: File }) =>
+      uploadRawData(studyId, file),
 
     onSuccess: (result) => {
       setIsModalOpen(false)
       setSelectedStudyId('')
       resetFile()
 
-      queryClient.setQueryData<
-        Awaited<ReturnType<typeof listStudiesInTransit>>
-      >(
+      queryClient.setQueryData<Awaited<ReturnType<typeof listStudiesInTransit>>>(
         ['bioinformatics', 'studies-in-transit'],
-        (current) =>
-          current?.filter((study) => study.id !== result.study_id),
+        (current) => current?.filter((study) => study.id !== result.study_id),
       )
 
       setSuccess(
@@ -102,9 +89,7 @@ export default function DatosCrudosPantalla() {
     setSuccess('')
   }
 
-  function handleFileChange(
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) {
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     setSelectedFile(event.target.files?.[0] ?? null)
     setError('')
     setSuccess('')
@@ -131,12 +116,7 @@ export default function DatosCrudosPantalla() {
   }
 
   function handleUpload() {
-    if (
-      !selectedStudy ||
-      !selectedFile ||
-      selectedFile.size === 0 ||
-      uploadLock.current
-    ) {
+    if (!selectedStudy || !selectedFile || selectedFile.size === 0 || uploadLock.current) {
       return
     }
 
@@ -173,30 +153,21 @@ export default function DatosCrudosPantalla() {
       {studies.isPending ? (
         <LoadingRows rows={3} label="Cargando estudios..." />
       ) : studies.isError ? (
-        <ErrorState
-          retrying={studies.isFetching}
-          onRetry={() => void studies.refetch()}
-        >
+        <ErrorState retrying={studies.isFetching} onRetry={() => void studies.refetch()}>
           {errorMessage(studies.error)}
         </ErrorState>
       ) : studies.data.length === 0 ? (
         <EmptyState>
-          <p className="font-medium text-ink">
-            No hay estudios pendientes de carga.
-          </p>
+          <p className="font-medium text-ink">No hay estudios pendientes de carga.</p>
 
           <p className="mt-1">
-            Los estudios aparecerán aquí cuando FedEx haya
-            confirmado el retiro de sus lotes.
+            Los estudios aparecerán aquí cuando FedEx haya confirmado el retiro de sus lotes.
           </p>
         </EmptyState>
       ) : (
         <Card className="max-w-2xl space-y-5">
           <div>
-            <label
-              htmlFor="raw-data-study"
-              className="block text-sm font-medium"
-            >
+            <label htmlFor="raw-data-study" className="block text-sm font-medium">
               Estudio
             </label>
 
@@ -204,9 +175,7 @@ export default function DatosCrudosPantalla() {
               id="raw-data-study"
               value={selectedStudyId}
               disabled={upload.isPending}
-              onChange={(event) =>
-                handleStudyChange(event.target.value)
-              }
+              onChange={(event) => handleStudyChange(event.target.value)}
               className={FIELD_CLASS}
             >
               <option value="">Seleccioná un estudio</option>
@@ -233,23 +202,16 @@ export default function DatosCrudosPantalla() {
 
                 <p>
                   <strong>Genes solicitados:</strong>{' '}
-                  {selectedStudy.genes
-                    .map((item) => item.gene)
-                    .join(', ') || 'No registrados'}
+                  {selectedStudy.genes.map((item) => item.gene).join(', ') || 'No registrados'}
                 </p>
 
                 {selectedStudy.pompe_urgent && (
-                  <p className="font-semibold text-error">
-                    Prioridad Pompe urgente
-                  </p>
+                  <p className="font-semibold text-error">Prioridad Pompe urgente</p>
                 )}
               </div>
 
               <div>
-                <label
-                  htmlFor="raw-data-file"
-                  className="block text-sm font-medium"
-                >
+                <label htmlFor="raw-data-file" className="block text-sm font-medium">
                   Archivo de datos crudos
                 </label>
 
@@ -263,8 +225,7 @@ export default function DatosCrudosPantalla() {
                 />
 
                 <p className="mt-2 text-xs text-muted">
-                  Seleccioná el archivo recibido desde Corea
-                  correspondiente a este estudio.
+                  Seleccioná el archivo recibido desde Corea correspondiente a este estudio.
                 </p>
               </div>
 
@@ -275,18 +236,13 @@ export default function DatosCrudosPantalla() {
                   </p>
 
                   <p>
-                    <strong>Tamaño:</strong>{' '}
-                    {selectedFile.size.toLocaleString('es-AR')} bytes
+                    <strong>Tamaño:</strong> {selectedFile.size.toLocaleString('es-AR')} bytes
                   </p>
                 </div>
               )}
 
               <Button
-                disabled={
-                  !selectedFile ||
-                  selectedFile.size === 0 ||
-                  upload.isPending
-                }
+                disabled={!selectedFile || selectedFile.size === 0 || upload.isPending}
                 onClick={openConfirmation}
               >
                 Cargar datos crudos
@@ -297,10 +253,7 @@ export default function DatosCrudosPantalla() {
       )}
 
       <Modal
-        open={
-          isModalOpen &&
-          Boolean(selectedStudy && selectedFile)
-        }
+        open={isModalOpen && Boolean(selectedStudy && selectedFile)}
         title="Confirmar carga de datos crudos"
         dismissible={!upload.isPending}
         onClose={() => setIsModalOpen(false)}
@@ -314,13 +267,8 @@ export default function DatosCrudosPantalla() {
               Cancelar
             </Button>
 
-            <Button
-              loading={upload.isPending}
-              onClick={handleUpload}
-            >
-              {upload.isPending
-                ? 'Cargando...'
-                : 'Confirmar carga'}
+            <Button loading={upload.isPending} onClick={handleUpload}>
+              {upload.isPending ? 'Cargando...' : 'Confirmar carga'}
             </Button>
           </>
         }
@@ -328,15 +276,11 @@ export default function DatosCrudosPantalla() {
         {selectedStudy && selectedFile && (
           <div className="space-y-3">
             <p>
-              ¿Confirmás que el archivo{' '}
-              <strong>{selectedFile.name}</strong> corresponde
-              al estudio <strong>#{selectedStudy.id}</strong>?
+              ¿Confirmás que el archivo <strong>{selectedFile.name}</strong> corresponde al estudio{' '}
+              <strong>#{selectedStudy.id}</strong>?
             </p>
 
-            <p>
-              Al confirmar, el estudio pasará a
-              «En el área de bioinformática».
-            </p>
+            <p>Al confirmar, el estudio pasará a «En el área de bioinformática».</p>
           </div>
         )}
       </Modal>

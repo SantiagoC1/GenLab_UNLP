@@ -53,9 +53,7 @@ const SECOND_STOP: RouteStop = {
   ],
 }
 
-function createRoute(
-  overrides: Partial<DailyRoute> = {},
-): DailyRoute {
+function createRoute(overrides: Partial<DailyRoute> = {}): DailyRoute {
   return {
     id: 1,
     date: ROUTE_DATE,
@@ -81,25 +79,15 @@ afterEach(() => {
 
 describe('Logistics operational date', () => {
   it('uses the Argentine date before midnight', () => {
-    expect(
-      getOperationalDate(
-        new Date('2026-12-04T02:59:59Z'),
-      ),
-    ).toBe('2026-12-03')
+    expect(getOperationalDate(new Date('2026-12-04T02:59:59Z'))).toBe('2026-12-03')
   })
 
   it('changes the operational date at midnight in Argentina', () => {
-    expect(
-      getOperationalDate(
-        new Date('2026-12-04T03:00:00Z'),
-      ),
-    ).toBe('2026-12-04')
+    expect(getOperationalDate(new Date('2026-12-04T03:00:00Z'))).toBe('2026-12-04')
   })
 
   it('formats timestamps using Argentine local time', () => {
-    expect(
-      formatLogisticsDateTime(PICKUP_TIME),
-    ).toContain('12:00:00')
+    expect(formatLogisticsDateTime(PICKUP_TIME)).toContain('12:00:00')
   })
 })
 
@@ -118,9 +106,7 @@ describe('Logistics API', () => {
     expect(mock).toHaveBeenCalledOnce()
 
     expect(mock.mock.calls[0][0]).toEqual(
-      expect.stringContaining(
-        `/logistics/daily-route?date=${ROUTE_DATE}`,
-      ),
+      expect.stringContaining(`/logistics/daily-route?date=${ROUTE_DATE}`),
     )
   })
 
@@ -137,16 +123,12 @@ describe('Logistics API', () => {
       },
     })
 
-    await expect(
-      registerPickup(1, ROUTE_DATE),
-    ).resolves.toEqual(confirmation)
+    await expect(registerPickup(1, ROUTE_DATE)).resolves.toEqual(confirmation)
 
     expect(mock).toHaveBeenCalledOnce()
 
     expect(mock.mock.calls[0][0]).toEqual(
-      expect.stringContaining(
-        `/logistics/daily-route/stops/1/pickup?date=${ROUTE_DATE}`,
-      ),
+      expect.stringContaining(`/logistics/daily-route/stops/1/pickup?date=${ROUTE_DATE}`),
     )
 
     expect(mock.mock.calls[0][1]?.method).toBe('POST')
@@ -158,19 +140,13 @@ describe('Logistics route order', () => {
   it('sorts stops without mutating the original array', () => {
     const stops = [SECOND_STOP, FIRST_STOP]
 
-    expect(
-      sortRouteStops(stops).map((stop) => stop.position),
-    ).toEqual([1, 2])
+    expect(sortRouteStops(stops).map((stop) => stop.position)).toEqual([1, 2])
 
-    expect(
-      stops.map((stop) => stop.position),
-    ).toEqual([2, 1])
+    expect(stops.map((stop) => stop.position)).toEqual([2, 1])
   })
 
   it('identifies the first pending stop', () => {
-    expect(
-      getNextPendingStop(createRoute())?.laboratory_id,
-    ).toBe(1)
+    expect(getNextPendingStop(createRoute())?.laboratory_id).toBe(1)
   })
 
   it('identifies the next stop after a completed pickup', () => {
@@ -184,29 +160,19 @@ describe('Logistics route order', () => {
       ],
     })
 
-    expect(
-      getNextPendingStop(route)?.laboratory_id,
-    ).toBe(2)
+    expect(getNextPendingStop(route)?.laboratory_id).toBe(2)
   })
 
   it('returns no pending stop for an empty route', () => {
-    expect(
-      getNextPendingStop(createRoute({ stops: [] })),
-    ).toBeUndefined()
+    expect(getNextPendingStop(createRoute({ stops: [] }))).toBeUndefined()
   })
 
   it('returns no pending stop for a delivered route', () => {
-    expect(
-      getNextPendingStop(
-        createRoute({ arrived_at: PICKUP_TIME }),
-      ),
-    ).toBeUndefined()
+    expect(getNextPendingStop(createRoute({ arrived_at: PICKUP_TIME }))).toBeUndefined()
   })
 
   it('returns no pending stop when the route does not exist', () => {
-    expect(
-      getNextPendingStop(createRoute({ id: null })),
-    ).toBeUndefined()
+    expect(getNextPendingStop(createRoute({ id: null }))).toBeUndefined()
   })
 
   it('returns no pending stop when all pickups are completed', () => {
@@ -223,87 +189,51 @@ describe('Logistics route order', () => {
 
 describe('Pickup eligibility', () => {
   it('allows the first pending stop on the operational date', () => {
-    expect(
-      canRegisterPickup(createRoute(), 1, ROUTE_DATE),
-    ).toBe(true)
+    expect(canRegisterPickup(createRoute(), 1, ROUTE_DATE)).toBe(true)
   })
 
   it('does not allow skipping previous stops', () => {
-    expect(
-      canRegisterPickup(createRoute(), 2, ROUTE_DATE),
-    ).toBe(false)
+    expect(canRegisterPickup(createRoute(), 2, ROUTE_DATE)).toBe(false)
   })
 
   it('does not allow confirming an unknown laboratory', () => {
-    expect(
-      canRegisterPickup(createRoute(), 999, ROUTE_DATE),
-    ).toBe(false)
+    expect(canRegisterPickup(createRoute(), 999, ROUTE_DATE)).toBe(false)
   })
 
   it('does not allow confirming a historical route', () => {
-    expect(
-      canRegisterPickup(createRoute(), 1, '2026-12-04'),
-    ).toBe(false)
+    expect(canRegisterPickup(createRoute(), 1, '2026-12-04')).toBe(false)
   })
 
   it('does not allow confirming a future route', () => {
-    expect(
-      canRegisterPickup(createRoute(), 1, '2026-12-02'),
-    ).toBe(false)
+    expect(canRegisterPickup(createRoute(), 1, '2026-12-02')).toBe(false)
   })
 
   it('does not allow confirming a delivered route', () => {
-    expect(
-      canRegisterPickup(
-        createRoute({ arrived_at: PICKUP_TIME }),
-        1,
-        ROUTE_DATE,
-      ),
-    ).toBe(false)
+    expect(canRegisterPickup(createRoute({ arrived_at: PICKUP_TIME }), 1, ROUTE_DATE)).toBe(false)
   })
 
   it('does not allow confirming a stop without samples', () => {
     const route = createRoute({
-      stops: [
-        { ...FIRST_STOP, samples: [] },
-        SECOND_STOP,
-      ],
+      stops: [{ ...FIRST_STOP, samples: [] }, SECOND_STOP],
     })
 
-    expect(
-      canRegisterPickup(route, 1, ROUTE_DATE),
-    ).toBe(false)
+    expect(canRegisterPickup(route, 1, ROUTE_DATE)).toBe(false)
 
-    expect(
-      canRegisterPickup(route, 2, ROUTE_DATE),
-    ).toBe(false)
+    expect(canRegisterPickup(route, 2, ROUTE_DATE)).toBe(false)
   })
 
   it('does not allow confirming an already completed stop', () => {
     const route = createRoute({
-      stops: [
-        { ...FIRST_STOP, picked_up_at: PICKUP_TIME },
-        SECOND_STOP,
-      ],
+      stops: [{ ...FIRST_STOP, picked_up_at: PICKUP_TIME }, SECOND_STOP],
     })
 
-    expect(
-      canRegisterPickup(route, 1, ROUTE_DATE),
-    ).toBe(false)
+    expect(canRegisterPickup(route, 1, ROUTE_DATE)).toBe(false)
 
-    expect(
-      canRegisterPickup(route, 2, ROUTE_DATE),
-    ).toBe(true)
+    expect(canRegisterPickup(route, 2, ROUTE_DATE)).toBe(true)
   })
 
   it('does not allow confirming a nonexistent route', () => {
-    expect(
-      canRegisterPickup(
-        createRoute({ id: null }),
-        1,
-        ROUTE_DATE,
-      ),
-    ).toBe(false)
+    expect(canRegisterPickup(createRoute({ id: null }), 1, ROUTE_DATE)).toBe(false)
   })
 })
 
@@ -320,9 +250,7 @@ describe('Pickup confirmation', () => {
     expect(updatedRoute.stops[0].picked_up_at).toBe(PICKUP_TIME)
     expect(updatedRoute.stops[1]).toEqual(route.stops[1])
 
-    expect(updatedRoute.stops[0].samples).toEqual(
-      route.stops[0].samples,
-    )
+    expect(updatedRoute.stops[0].samples).toEqual(route.stops[0].samples)
 
     expect(route.stops[0].picked_up_at).toBeNull()
     expect(updatedRoute.arrived_at).toBeNull()
@@ -331,32 +259,21 @@ describe('Pickup confirmation', () => {
 })
 
 describe('Logistics error messages', () => {
-  it.each([403, 404, 409])(
-    'preserves the business error returned with HTTP %s',
-    (status) => {
-      const message = 'No se puede confirmar el retiro.'
+  it.each([403, 404, 409])('preserves the business error returned with HTTP %s', (status) => {
+    const message = 'No se puede confirmar el retiro.'
 
-      expect(
-        logisticsErrorMessage(
-          new ApiError(status, message),
-        ),
-      ).toBe(message)
-    },
-  )
+    expect(logisticsErrorMessage(new ApiError(status, message))).toBe(message)
+  })
 
   it('does not expose internal server error details', () => {
-    expect(
-      logisticsErrorMessage(
-        new ApiError(500, 'Internal database error'),
-      ),
-    ).not.toContain('Internal database error')
+    expect(logisticsErrorMessage(new ApiError(500, 'Internal database error'))).not.toContain(
+      'Internal database error',
+    )
   })
 
   it('shows a safe message for connection errors', () => {
-    expect(
-      logisticsErrorMessage(
-        new TypeError('Failed to fetch'),
-      ),
-    ).toContain('Verificá tu conexión')
+    expect(logisticsErrorMessage(new TypeError('Failed to fetch'))).toContain(
+      'Verificá tu conexión',
+    )
   })
 })

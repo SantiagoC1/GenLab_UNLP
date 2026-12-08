@@ -1,10 +1,6 @@
 import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { errorMessage } from '../../lib/api'
 import {
   assignStudy,
@@ -22,15 +18,9 @@ import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { TD_CLASS, TH_CLASS } from '../../components/Table'
 
-const AVAILABLE_STUDIES_KEY = [
-  'bioinformatics',
-  'available-studies',
-]
+const AVAILABLE_STUDIES_KEY = ['bioinformatics', 'available-studies']
 
-const ASSIGNED_ANALYSES_KEY = [
-  'bioinformatics',
-  'assigned-analyses',
-]
+const ASSIGNED_ANALYSES_KEY = ['bioinformatics', 'assigned-analyses']
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString('es-AR')
@@ -47,12 +37,9 @@ export default function EstudiosDisponiblesPantalla() {
   const hasRequestedStudy = requestedStudy !== null
 
   const isValidRequestedStudy =
-    hasRequestedStudy &&
-    Number.isSafeInteger(requestedStudyId) &&
-    requestedStudyId > 0
+    hasRequestedStudy && Number.isSafeInteger(requestedStudyId) && requestedStudyId > 0
 
-  const [selectedStudy, setSelectedStudy] =
-    useState<AvailableStudy | null>(null)
+  const [selectedStudy, setSelectedStudy] = useState<AvailableStudy | null>(null)
 
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -69,21 +56,14 @@ export default function EstudiosDisponiblesPantalla() {
     retry: false,
   })
 
-  const visibleAvailableStudies =
-    (availableStudies.data ?? []).filter(
-      (study) =>
-        !hasRequestedStudy ||
-        (isValidRequestedStudy &&
-          study.id === requestedStudyId),
-    )
+  const visibleAvailableStudies = (availableStudies.data ?? []).filter(
+    (study) => !hasRequestedStudy || (isValidRequestedStudy && study.id === requestedStudyId),
+  )
 
-  const visibleAssignedAnalyses =
-    (assignedAnalyses.data ?? []).filter(
-      (analysis) =>
-        !hasRequestedStudy ||
-        (isValidRequestedStudy &&
-          analysis.study_id === requestedStudyId),
-    )
+  const visibleAssignedAnalyses = (assignedAnalyses.data ?? []).filter(
+    (analysis) =>
+      !hasRequestedStudy || (isValidRequestedStudy && analysis.study_id === requestedStudyId),
+  )
 
   const requestedStudyNotFound =
     isValidRequestedStudy &&
@@ -103,12 +83,8 @@ export default function EstudiosDisponiblesPantalla() {
           'correctamente. Ya podés comenzar su análisis.',
       )
 
-      queryClient.setQueryData<AvailableStudy[]>(
-        AVAILABLE_STUDIES_KEY,
-        (current) =>
-          current?.filter(
-            (study) => study.id !== analysis.study_id,
-          ),
+      queryClient.setQueryData<AvailableStudy[]>(AVAILABLE_STUDIES_KEY, (current) =>
+        current?.filter((study) => study.id !== analysis.study_id),
       )
 
       void queryClient.invalidateQueries({
@@ -175,9 +151,7 @@ export default function EstudiosDisponiblesPantalla() {
           <Button
             variant="secondary"
             disabled={
-              availableStudies.isFetching ||
-              assignedAnalyses.isFetching ||
-              assignment.isPending
+              availableStudies.isFetching || assignedAnalyses.isFetching || assignment.isPending
             }
             onClick={refreshStudies}
           >
@@ -186,53 +160,35 @@ export default function EstudiosDisponiblesPantalla() {
         }
       />
 
-      {error && (
-        <Alert kind="error">{error}</Alert>
-      )}
+      {error && <Alert kind="error">{error}</Alert>}
 
-      {success && (
-        <Alert kind="success">{success}</Alert>
-      )}
+      {success && <Alert kind="success">{success}</Alert>}
 
       {hasRequestedStudy && (
         <Card className="space-y-3">
           {isValidRequestedStudy ? (
-            <p className="text-sm font-medium">
-              Mostrando el estudio #{requestedStudyId}.
-            </p>
+            <p className="text-sm font-medium">Mostrando el estudio #{requestedStudyId}.</p>
           ) : (
-            <Alert kind="warning">
-              El identificador del estudio no es válido.
-            </Alert>
+            <Alert kind="warning">El identificador del estudio no es válido.</Alert>
           )}
 
           {requestedStudyNotFound && (
             <Alert kind="warning">
-              El estudio solicitado ya no se encuentra disponible
-              ni está asignado a tu cuenta.
+              El estudio solicitado ya no se encuentra disponible ni está asignado a tu cuenta.
             </Alert>
           )}
 
-          <Button
-            variant="secondary"
-            disabled={assignment.isPending}
-            onClick={clearStudyFilter}
-          >
+          <Button variant="secondary" disabled={assignment.isPending} onClick={clearStudyFilter}>
             Ver todos los estudios
           </Button>
         </Card>
       )}
 
       <Card className="space-y-4">
-        <h2 className="text-lg font-semibold text-ink">
-          Estudios pendientes de asignación
-        </h2>
+        <h2 className="text-lg font-semibold text-ink">Estudios pendientes de asignación</h2>
 
         {availableStudies.isPending ? (
-          <LoadingRows
-            rows={3}
-            label="Cargando estudios disponibles..."
-          />
+          <LoadingRows rows={3} label="Cargando estudios disponibles..." />
         ) : availableStudies.isError ? (
           <ErrorState
             retrying={availableStudies.isFetching}
@@ -262,29 +218,21 @@ export default function EstudiosDisponiblesPantalla() {
               <tbody>
                 {visibleAvailableStudies.map((study) => (
                   <tr key={study.id}>
-                    <td className={TD_CLASS}>
-                      #{study.id}
-                    </td>
+                    <td className={TD_CLASS}>#{study.id}</td>
 
                     <td className={TD_CLASS}>
                       {study.pompe_urgent ? (
-                        <span className="font-semibold text-error">
-                          Pompe urgente
-                        </span>
+                        <span className="font-semibold text-error">Pompe urgente</span>
                       ) : (
                         'Normal'
                       )}
                     </td>
 
                     <td className={TD_CLASS}>
-                      {study.genes
-                        .map((item) => item.gene)
-                        .join(', ') || 'No registrados'}
+                      {study.genes.map((item) => item.gene).join(', ') || 'No registrados'}
                     </td>
 
-                    <td className={TD_CLASS}>
-                      {formatDate(study.state_changed_at)}
-                    </td>
+                    <td className={TD_CLASS}>{formatDate(study.state_changed_at)}</td>
 
                     <td className={TD_CLASS}>
                       <Button
@@ -304,15 +252,10 @@ export default function EstudiosDisponiblesPantalla() {
       </Card>
 
       <Card className="space-y-4">
-        <h2 className="text-lg font-semibold text-ink">
-          Mis estudios asignados
-        </h2>
+        <h2 className="text-lg font-semibold text-ink">Mis estudios asignados</h2>
 
         {assignedAnalyses.isPending ? (
-          <LoadingRows
-            rows={3}
-            label="Cargando estudios asignados..."
-          />
+          <LoadingRows rows={3} label="Cargando estudios asignados..." />
         ) : assignedAnalyses.isError ? (
           <ErrorState
             retrying={assignedAnalyses.isFetching}
@@ -342,21 +285,13 @@ export default function EstudiosDisponiblesPantalla() {
                 <tbody>
                   {visibleAssignedAnalyses.map((analysis) => (
                     <tr key={analysis.id}>
-                      <td className={TD_CLASS}>
-                        #{analysis.study_id}
-                      </td>
+                      <td className={TD_CLASS}>#{analysis.study_id}</td>
 
-                      <td className={TD_CLASS}>
-                        #{analysis.id}
-                      </td>
+                      <td className={TD_CLASS}>#{analysis.id}</td>
 
-                      <td className={TD_CLASS}>
-                        {formatDate(analysis.started_at)}
-                      </td>
+                      <td className={TD_CLASS}>{formatDate(analysis.started_at)}</td>
 
-                      <td className={TD_CLASS}>
-                        En análisis
-                      </td>
+                      <td className={TD_CLASS}>En análisis</td>
                     </tr>
                   ))}
                 </tbody>
@@ -364,8 +299,8 @@ export default function EstudiosDisponiblesPantalla() {
             </div>
 
             <p className="text-sm text-muted">
-              Ingresá a la sección de análisis para continuar
-              trabajando sobre tus estudios asignados.
+              Ingresá a la sección de análisis para continuar trabajando sobre tus estudios
+              asignados.
             </p>
           </>
         )}
@@ -386,10 +321,7 @@ export default function EstudiosDisponiblesPantalla() {
               Cancelar
             </Button>
 
-            <Button
-              loading={assignment.isPending}
-              onClick={confirmAssignment}
-            >
+            <Button loading={assignment.isPending} onClick={confirmAssignment}>
               Confirmar asignación
             </Button>
           </>
@@ -398,26 +330,20 @@ export default function EstudiosDisponiblesPantalla() {
         {selectedStudy && (
           <div className="space-y-4">
             <p>
-              ¿Confirmás que querés tomar el estudio{' '}
-              <strong>#{selectedStudy.id}</strong>?
+              ¿Confirmás que querés tomar el estudio <strong>#{selectedStudy.id}</strong>?
             </p>
 
             {selectedStudy.pompe_urgent && (
               <Alert kind="warning">
-                Este estudio tiene prioridad por sospecha
-                urgente de enfermedad de Pompe.
+                Este estudio tiene prioridad por sospecha urgente de enfermedad de Pompe.
               </Alert>
             )}
 
             <div className="rounded-control bg-panel-2 p-4">
-              <p className="mb-2 font-medium">
-                Genes solicitados
-              </p>
+              <p className="mb-2 font-medium">Genes solicitados</p>
 
               {selectedStudy.genes.length === 0 ? (
-                <p className="text-sm text-muted">
-                  No hay genes registrados.
-                </p>
+                <p className="text-sm text-muted">No hay genes registrados.</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {selectedStudy.genes.map((item) => (
@@ -433,8 +359,7 @@ export default function EstudiosDisponiblesPantalla() {
             </div>
 
             <p className="text-sm text-muted">
-              El estudio quedará asignado a tu cuenta y
-              dejará de estar disponible para los demás
+              El estudio quedará asignado a tu cuenta y dejará de estar disponible para los demás
               bioinformáticos.
             </p>
           </div>

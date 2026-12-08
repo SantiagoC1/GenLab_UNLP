@@ -17,8 +17,7 @@ import {
 
 export default function EntregaDeMuestrasPantalla() {
   const [selectedDate, setSelectedDate] = useState(getOperationalDate)
-  const [deliveryStatus, setDeliveryStatus] =
-    useState<DeliveryStatus | null>(null)
+  const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus | null>(null)
 
   const [isLoading, setIsLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -33,9 +32,6 @@ export default function EntregaDeMuestrasPantalla() {
   useEffect(() => {
     const controller = new AbortController()
     let isActive = true
-
-    setIsLoading(true)
-    setError('')
 
     getDeliveryStatus(selectedDate, controller.signal)
       .then((status) => {
@@ -70,12 +66,7 @@ export default function EntregaDeMuestrasPantalla() {
     canRegisterDelivery(deliveryStatus)
 
   function refreshStatus() {
-    if (
-      isLoading ||
-      isSubmitting ||
-      submissionLock.current ||
-      isModalOpen
-    ) {
+    if (isLoading || isSubmitting || submissionLock.current || isModalOpen) {
       return
     }
 
@@ -110,12 +101,7 @@ export default function EntregaDeMuestrasPantalla() {
   }
 
   async function handleDelivery() {
-    if (
-      !isModalOpen ||
-      !deliveryStatus ||
-      !deliveryAllowed ||
-      submissionLock.current
-    ) {
+    if (!isModalOpen || !deliveryStatus || !deliveryAllowed || submissionLock.current) {
       return
     }
 
@@ -134,17 +120,11 @@ export default function EntregaDeMuestrasPantalla() {
       const confirmation = await registerDelivery(routeDate)
 
       setDeliveryStatus((currentStatus) => {
-        if (
-          currentStatus === null ||
-          currentStatus.date !== routeDate
-        ) {
+        if (currentStatus === null || currentStatus.date !== routeDate) {
           return currentStatus
         }
 
-        return applyDeliveryConfirmation(
-          currentStatus,
-          confirmation,
-        )
+        return applyDeliveryConfirmation(currentStatus, confirmation)
       })
 
       deliveryConfirmed = true
@@ -165,9 +145,7 @@ export default function EntregaDeMuestrasPantalla() {
 
       if (!deliveryConfirmed && updatedStatus.delivered_at) {
         setError('')
-        setSuccess(
-          'La entrega figura registrada correctamente en el sistema.',
-        )
+        setSuccess('La entrega figura registrada correctamente en el sistema.')
       }
     } catch {
       setRequiresRefresh(true)
@@ -196,11 +174,7 @@ export default function EntregaDeMuestrasPantalla() {
         actions={
           <Button
             variant="secondary"
-            disabled={
-              isLoading ||
-              isSubmitting ||
-              isModalOpen
-            }
+            disabled={isLoading || isSubmitting || isModalOpen}
             onClick={refreshStatus}
           >
             Actualizar
@@ -209,48 +183,34 @@ export default function EntregaDeMuestrasPantalla() {
       />
 
       {isLoading ? (
-        <LoadingRows
-          rows={3}
-          label="Cargando información de la entrega..."
-        />
+        <LoadingRows rows={3} label="Cargando información de la entrega..." />
       ) : !deliveryStatus ? (
-        !error && (
-          <Alert kind="info">
-            No hay información disponible sobre la entrega.
-          </Alert>
-        )
+        !error && <Alert kind="info">No hay información disponible sobre la entrega.</Alert>
       ) : deliveryStatus.route_id === null ? (
-        <Alert kind="info">
-          No tenés un recorrido asignado para hoy.
-        </Alert>
+        <Alert kind="info">No tenés un recorrido asignado para hoy.</Alert>
       ) : (
         <div className="max-w-2xl space-y-4">
           {deliveryStatus.date !== getOperationalDate() && (
             <Alert kind="info">
-              El recorrido corresponde a una fecha anterior.
-              Actualizá la información para consultar el día actual.
+              El recorrido corresponde a una fecha anterior. Actualizá la información para consultar
+              el día actual.
             </Alert>
           )}
 
           {requiresRefresh && (
             <Alert kind="info">
-              La confirmación está temporalmente deshabilitada
-              hasta recuperar el estado actual de la entrega.
+              La confirmación está temporalmente deshabilitada hasta recuperar el estado actual de
+              la entrega.
             </Alert>
           )}
 
           <div className="rounded-lg border bg-panel p-5">
-            <h2 className="text-lg font-semibold">
-              Estado del recorrido
-            </h2>
+            <h2 className="text-lg font-semibold">Estado del recorrido</h2>
 
-            <p className="mt-3 text-sm text-muted">
-              Laboratorios completados
-            </p>
+            <p className="mt-3 text-sm text-muted">Laboratorios completados</p>
 
             <p className="mt-1 text-xl font-semibold">
-              {deliveryStatus.completed_stops} de{' '}
-              {deliveryStatus.total_stops}
+              {deliveryStatus.completed_stops} de {deliveryStatus.total_stops}
             </p>
 
             {deliveryStatus.study_count !== null && (
@@ -274,23 +234,17 @@ export default function EntregaDeMuestrasPantalla() {
                   ? 'Sin muestras para entregar'
                   : deliveryAllowed
                     ? 'Listo para entregar'
-                    : deliveryStatus.completed_stops <
-                        deliveryStatus.total_stops
+                    : deliveryStatus.completed_stops < deliveryStatus.total_stops
                       ? 'Retiro de muestras pendiente'
                       : 'Entrega no habilitada'}
             </p>
 
             {deliveryStatus.delivered_at && (
               <div className="mt-4 rounded-lg bg-ok-soft p-4">
-                <p className="font-medium text-ok">
-                  Las muestras fueron entregadas correctamente.
-                </p>
+                <p className="font-medium text-ok">Las muestras fueron entregadas correctamente.</p>
 
                 <p className="mt-2 text-sm text-ok">
-                  Fecha y hora:{' '}
-                  {formatLogisticsDateTime(
-                    deliveryStatus.delivered_at,
-                  )}
+                  Fecha y hora: {formatLogisticsDateTime(deliveryStatus.delivered_at)}
                 </p>
 
                 {deliveryStatus.study_count !== null && (
@@ -301,32 +255,22 @@ export default function EntregaDeMuestrasPantalla() {
               </div>
             )}
 
-            {!deliveryStatus.delivered_at &&
-              deliveryStatus.total_stops > 0 && (
-                <Button
-                  disabled={!deliveryAllowed}
-                  onClick={openConfirmation}
-                  className="mt-5"
-                >
-                  Confirmar entrega
-                </Button>
-              )}
+            {!deliveryStatus.delivered_at && deliveryStatus.total_stops > 0 && (
+              <Button disabled={!deliveryAllowed} onClick={openConfirmation} className="mt-5">
+                Confirmar entrega
+              </Button>
+            )}
           </div>
 
-          {!deliveryStatus.delivered_at &&
-            deliveryStatus.total_stops === 0 && (
-              <Alert kind="info">
-                No hay muestras pendientes de entrega para hoy.
-              </Alert>
-            )}
+          {!deliveryStatus.delivered_at && deliveryStatus.total_stops === 0 && (
+            <Alert kind="info">No hay muestras pendientes de entrega para hoy.</Alert>
+          )}
 
           {!deliveryStatus.delivered_at &&
-            deliveryStatus.completed_stops <
-              deliveryStatus.total_stops && (
+            deliveryStatus.completed_stops < deliveryStatus.total_stops && (
               <p className="text-sm text-muted">
-                Para registrar la entrega, primero debés completar
-                el retiro de muestras en todos los laboratorios
-                del recorrido.
+                Para registrar la entrega, primero debés completar el retiro de muestras en todos
+                los laboratorios del recorrido.
               </p>
             )}
         </div>
@@ -343,21 +287,12 @@ export default function EntregaDeMuestrasPantalla() {
         onClose={closeConfirmation}
         actions={
           <>
-            <Button
-              variant="secondary"
-              disabled={isSubmitting}
-              onClick={closeConfirmation}
-            >
+            <Button variant="secondary" disabled={isSubmitting} onClick={closeConfirmation}>
               Cancelar
             </Button>
 
-            <Button
-              disabled={!deliveryAllowed}
-              onClick={handleDelivery}
-            >
-              {isSubmitting
-                ? 'Registrando...'
-                : 'Confirmar entrega'}
+            <Button disabled={!deliveryAllowed} onClick={handleDelivery}>
+              {isSubmitting ? 'Registrando...' : 'Confirmar entrega'}
             </Button>
           </>
         }
@@ -365,22 +300,18 @@ export default function EntregaDeMuestrasPantalla() {
         {isModalOpen && (
           <div className="space-y-3">
             <p className="text-sm text-muted">
-              ¿Confirmás que llegaste al laboratorio central
-              y entregaste todas las muestras recolectadas
-              durante el recorrido?
+              ¿Confirmás que llegaste al laboratorio central y entregaste todas las muestras
+              recolectadas durante el recorrido?
             </p>
 
             {deliveryStatus?.study_count != null && (
               <div className="rounded-lg bg-panel-2 p-4">
-                <p className="font-medium">
-                  Estudios a entregar: {deliveryStatus.study_count}
-                </p>
+                <p className="font-medium">Estudios a entregar: {deliveryStatus.study_count}</p>
               </div>
             )}
 
             <p className="text-sm text-muted">
-              Una vez registrada, la entrega no podrá
-              confirmarse nuevamente.
+              Una vez registrada, la entrega no podrá confirmarse nuevamente.
             </p>
           </div>
         )}

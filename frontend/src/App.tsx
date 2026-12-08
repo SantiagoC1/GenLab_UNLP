@@ -11,9 +11,7 @@ import AvisosPantalla from './roles/comun/AvisosPantalla'
 
 // Development only: the page that shows every component of the UI kit (/dev/ui).
 // This page is excluded from production builds.
-const DevUiPage = import.meta.env.DEV
-  ? lazy(() => import('./components/ui/DevUiPage'))
-  : null
+const DevUiPage = import.meta.env.DEV ? lazy(() => import('./components/ui/DevUiPage')) : null
 
 function ProtectedRoute() {
   const { session } = useRol()
@@ -22,9 +20,7 @@ function ProtectedRoute() {
   if (!session) {
     // Only an expired session carries the notice and the way back.
     // A manual logout does not.
-    const state = isSessionExpired()
-      ? { expired: true, from: location }
-      : undefined
+    const state = isSessionExpired() ? { expired: true, from: location } : undefined
 
     return <Navigate to="/ingresar" replace state={state} />
   }
@@ -41,14 +37,10 @@ export default function App() {
 
   const initialRoute = initialScreen(rol)
 
-  const publicScreens = PANTALLAS.filter(
-    (screen) => screen.rol === 'publico',
-  )
+  const publicScreens = PANTALLAS.filter((screen) => screen.rol === 'publico')
 
   const authorizedScreens = PANTALLAS.filter(
-    (screen) =>
-      screen.rol !== 'publico' &&
-      screen.rol === rol,
+    (screen) => screen.rol !== 'publico' && screen.rol === rol,
   )
 
   return (
@@ -91,29 +83,16 @@ export default function App() {
         )}
 
         <Route element={<ProtectedRoute />}>
-          {authorizedScreens.map(
-            ({ rol: role, ruta, componente: Screen }) => (
-              <Route
-                key={`${role}/${ruta}`}
-                path={`/${role}/${ruta}`}
-                element={<Screen />}
-              />
-            ),
-          )}
+          {authorizedScreens.map(({ rol: role, ruta, componente: Screen }) => (
+            <Route key={`${role}/${ruta}`} path={`/${role}/${ruta}`} element={<Screen />} />
+          ))}
 
           <Route path="/avisos" element={<AvisosPantalla />} />
 
           <Route
             path="*"
             element={
-              <Navigate
-                to={
-                  initialRoute
-                    ? `/${rol}/${initialRoute}`
-                    : '/ingresar'
-                }
-                replace
-              />
+              <Navigate to={initialRoute ? `/${rol}/${initialRoute}` : '/ingresar'} replace />
             }
           />
         </Route>

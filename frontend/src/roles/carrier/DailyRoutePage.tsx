@@ -21,17 +21,11 @@ export default function DailyRoutePage() {
 
   useEffect(() => {
     if (!selectedDate) {
-      setDailyRoute(null)
-      setError('')
-      setIsLoading(false)
       return
     }
 
     const controller = new AbortController()
     let isActive = true
-
-    setIsLoading(true)
-    setError('')
 
     getDailyRoute(selectedDate, controller.signal)
       .then((route) => {
@@ -59,16 +53,14 @@ export default function DailyRoutePage() {
 
   const stops = sortRouteStops(dailyRoute?.stops ?? [])
 
-  const totalSamples = stops.reduce(
-    (total, stop) => total + stop.samples.length,
-    0,
-  )
+  const totalSamples = stops.reduce((total, stop) => total + stop.samples.length, 0)
 
   function refreshRoute() {
     if (!selectedDate || isLoading) {
       return
     }
 
+    setError('')
     setIsLoading(true)
     setRefreshVersion((version) => version + 1)
   }
@@ -83,7 +75,6 @@ export default function DailyRoutePage() {
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex max-w-xs flex-col gap-1 text-sm">
           Fecha
-
           <input
             className="rounded border p-2"
             type="date"
@@ -101,11 +92,7 @@ export default function DailyRoutePage() {
           />
         </label>
 
-        <Button
-          variant="secondary"
-          disabled={!selectedDate || isLoading}
-          onClick={refreshRoute}
-        >
+        <Button variant="secondary" disabled={!selectedDate || isLoading} onClick={refreshRoute}>
           Actualizar recorrido
         </Button>
       </div>
@@ -123,39 +110,30 @@ export default function DailyRoutePage() {
           <p>
             Provincia: {dailyRoute.province}
             {' · '}
-            {stops.length}{' '}
-            {stops.length === 1 ? 'parada' : 'paradas'}
+            {stops.length} {stops.length === 1 ? 'parada' : 'paradas'}
             {' · '}
-            {totalSamples}{' '}
-            {totalSamples === 1 ? 'muestra' : 'muestras'}
+            {totalSamples} {totalSamples === 1 ? 'muestra' : 'muestras'}
           </p>
 
           {dailyRoute.arrived_at !== null && (
             <Alert kind="success">
-              Recorrido entregado en el laboratorio central.
-              {' '}
-              Fecha y hora de entrega:{' '}
+              Recorrido entregado en el laboratorio central. Fecha y hora de entrega:{' '}
               {formatLogisticsDateTime(dailyRoute.arrived_at)}.
             </Alert>
           )}
 
           {stops.length === 0 ? (
-            <p>
-              No hay muestras pendientes de retiro para esta fecha.
-            </p>
+            <p>No hay muestras pendientes de retiro para esta fecha.</p>
           ) : (
             <>
               <p className="text-sm text-muted">
-                El recorrido tiene un orden establecido.
-                Las paradas no se pueden saltear ni reordenar.
+                El recorrido tiene un orden establecido. Las paradas no se pueden saltear ni
+                reordenar.
               </p>
 
               <ol className="space-y-3">
                 {stops.map((stop) => (
-                  <li
-                    key={stop.laboratory_id}
-                    className="rounded-control bg-panel-2 p-4"
-                  >
+                  <li key={stop.laboratory_id} className="rounded-control bg-panel-2 p-4">
                     <strong>
                       {stop.position}. {stop.laboratory}
                     </strong>
@@ -166,20 +144,15 @@ export default function DailyRoutePage() {
 
                     <p
                       className={`mt-2 text-sm font-medium ${
-                        stop.picked_up_at
-                          ? 'text-ok'
-                          : 'text-warn'
+                        stop.picked_up_at ? 'text-ok' : 'text-warn'
                       }`}
                     >
-                      {stop.picked_up_at
-                        ? 'Completado'
-                        : 'Sin recolectar'}
+                      {stop.picked_up_at ? 'Completado' : 'Sin recolectar'}
                     </p>
 
                     {stop.picked_up_at !== null && (
                       <p className="mt-1 text-sm text-muted">
-                        Retiro registrado:{' '}
-                        {formatLogisticsDateTime(stop.picked_up_at)}
+                        Retiro registrado: {formatLogisticsDateTime(stop.picked_up_at)}
                       </p>
                     )}
 
@@ -189,9 +162,7 @@ export default function DailyRoutePage() {
                       </h2>
 
                       {stop.samples.length === 0 ? (
-                        <p className="mt-2 text-sm text-muted">
-                          No hay muestras asignadas.
-                        </p>
+                        <p className="mt-2 text-sm text-muted">No hay muestras asignadas.</p>
                       ) : (
                         <ul className="mt-2 space-y-2">
                           {stop.samples.map((sample) => (
@@ -199,21 +170,14 @@ export default function DailyRoutePage() {
                               key={sample.sample_id}
                               className="rounded-control border p-3 text-sm"
                             >
-                              <p className="font-medium">
-                                Muestra #{sample.sample_id}
-                              </p>
+                              <p className="font-medium">Muestra #{sample.sample_id}</p>
 
-                              <p>
-                                Estudio #{sample.study_id}
-                              </p>
+                              <p>Estudio #{sample.study_id}</p>
 
-                              <p>
-                                Volumen: {sample.volume_ml} ml
-                              </p>
+                              <p>Volumen: {sample.volume_ml} ml</p>
 
                               <p className="text-muted">
-                                Extracción:{' '}
-                                {formatLogisticsDateTime(sample.taken_at)}
+                                Extracción: {formatLogisticsDateTime(sample.taken_at)}
                               </p>
                             </li>
                           ))}

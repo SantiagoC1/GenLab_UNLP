@@ -51,17 +51,12 @@ export default function RetiroFedexPantalla() {
 
   const isBusy = isSubmitting || isRefreshingPickup
 
-  const selectedBatch = batches.find(
-    (batch) => batch.id === Number(selectedBatchId),
-  )
+  const selectedBatch = batches.find((batch) => batch.id === Number(selectedBatchId))
 
-  const trackingUrl = getFedexTrackingUrl(
-    selectedBatch?.fedex_url ?? null,
-  )
+  const trackingUrl = getFedexTrackingUrl(selectedBatch?.fedex_url ?? null)
 
   const requiresVerification =
-    selectedBatch !== undefined &&
-    unverifiedBatchIds.includes(selectedBatch.id)
+    selectedBatch !== undefined && unverifiedBatchIds.includes(selectedBatch.id)
 
   const canSchedule =
     selectedBatch !== undefined &&
@@ -71,16 +66,9 @@ export default function RetiroFedexPantalla() {
     !isLoading &&
     !loadError
 
-  const loadBatches = useCallback(
-    async (signal?: AbortSignal): Promise<boolean> => {
-      if (mounted.current) {
-        setIsLoading(true)
-        setLoadError('')
-      }
-
-      try {
-        const result = await getBatches(signal)
-
+  const loadBatches = useCallback((signal?: AbortSignal): Promise<boolean> => {
+    return getBatches(signal)
+      .then((result) => {
         if (!mounted.current || signal?.aborted) {
           return false
         }
@@ -89,26 +77,31 @@ export default function RetiroFedexPantalla() {
         setUnverifiedBatchIds([])
 
         return true
-      } catch {
+      })
+      .catch(() => {
         if (mounted.current && !signal?.aborted) {
           setLoadError('No se pudieron consultar los lotes.')
         }
 
         return false
-      } finally {
+      })
+      .finally(() => {
         if (mounted.current && !signal?.aborted) {
           setIsLoading(false)
         }
-      }
-    },
-    [],
-  )
+      })
+  }, [])
+  function reloadBatches(): Promise<boolean> {
+    if (mounted.current) {
+      setIsLoading(true)
+      setLoadError('')
+    }
 
-  const loadHolidays = useCallback(
-    async (signal?: AbortSignal): Promise<void> => {
-      try {
-        const result = await getFedexHolidays(signal)
-
+    return loadBatches()
+  }
+  const loadHolidays = useCallback((signal?: AbortSignal): Promise<void> => {
+    return getFedexHolidays(signal)
+      .then((result) => {
         if (!mounted.current || signal?.aborted) {
           return
         }
@@ -116,17 +109,14 @@ export default function RetiroFedexPantalla() {
         setHolidays(result)
         setHolidaysLoaded(true)
         setCalendarError('')
-      } catch {
+      })
+      .catch(() => {
         if (mounted.current && !signal?.aborted) {
           setHolidaysLoaded(false)
-          setCalendarError(
-            'No se pudo consultar el calendario de días no laborables.',
-          )
+          setCalendarError('No se pudo consultar el calendario de días no laborables.')
         }
-      }
-    },
-    [],
-  )
+      })
+  }, [])
 
   useEffect(() => {
     mounted.current = true
@@ -158,21 +148,14 @@ export default function RetiroFedexPantalla() {
     operationLock.current = true
 
     try {
-      await Promise.all([
-        loadBatches(),
-        loadHolidays(),
-      ])
+      await Promise.all([loadBatches(), loadHolidays()])
     } finally {
       operationLock.current = false
     }
   }
 
   async function handleSchedule() {
-    if (
-      !selectedBatch ||
-      !canSchedule ||
-      operationLock.current
-    ) {
+    if (!selectedBatch || !canSchedule || operationLock.current) {
       return
     }
 
@@ -181,9 +164,7 @@ export default function RetiroFedexPantalla() {
     try {
       pickupDate = buildFedexScheduledAt(scheduledAt)
     } catch {
-      setOperationError(
-        'Seleccioná una fecha y un horario válidos.',
-      )
+      setOperationError('Seleccioná una fecha y un horario válidos.')
       return
     }
 
@@ -195,10 +176,7 @@ export default function RetiroFedexPantalla() {
     setSuccess('')
 
     try {
-      const shipment = await scheduleFedexPickup(
-        batchId,
-        pickupDate,
-      )
+      const shipment = await scheduleFedexPickup(batchId, pickupDate)
 
       if (!mounted.current) {
         return
@@ -209,27 +187,23 @@ export default function RetiroFedexPantalla() {
       }
 
       setBatches((currentBatches) =>
-        currentBatches.map((batch) =>
-          applyFedexShipment(batch, shipment),
-        ),
+        currentBatches.map((batch) => applyFedexShipment(batch, shipment)),
       )
 
       setScheduledAt('')
       setSuccess('El retiro se programó correctamente.')
 
-      await loadBatches()
+      await reloadBatches()
     } catch (error) {
       if (!mounted.current) {
         return
       }
 
-      setUnverifiedBatchIds((currentIds) =>
-        [...new Set([...currentIds, batchId])],
-      )
+      setUnverifiedBatchIds((currentIds) => [...new Set([...currentIds, batchId])])
 
       setOperationError(fedexErrorMessage(error))
 
-      await loadBatches()
+      await reloadBatches()
     } finally {
       operationLock.current = false
 
@@ -241,11 +215,7 @@ export default function RetiroFedexPantalla() {
   }
 
   async function handleRefreshPickup() {
-    if (
-      !selectedBatch ||
-      selectedBatch.state !== 'RetiroProgramado' ||
-      operationLock.current
-    ) {
+    if (!selectedBatch || selectedBatch.state !== 'RetiroProgramado' || operationLock.current) {
       return
     }
 
@@ -268,9 +238,7 @@ export default function RetiroFedexPantalla() {
       }
 
       setBatches((currentBatches) =>
-        currentBatches.map((batch) =>
-          applyFedexShipment(batch, shipment),
-        ),
+        currentBatches.map((batch) => applyFedexShipment(batch, shipment)),
       )
 
       setSuccess(
@@ -279,7 +247,7 @@ export default function RetiroFedexPantalla() {
           : 'FedEx todavía informa que el retiro está programado.',
       )
 
-      await loadBatches()
+      await reloadBatches()
     } catch (error) {
       if (!mounted.current) {
         return
@@ -287,7 +255,7 @@ export default function RetiroFedexPantalla() {
 
       setOperationError(fedexErrorMessage(error))
 
-      await loadBatches()
+      await reloadBatches()
     } finally {
       operationLock.current = false
 
@@ -313,55 +281,28 @@ export default function RetiroFedexPantalla() {
         }
       />
 
-      {isLoading && (
-        <LoadingRows
-          rows={3}
-          label="Cargando lotes..."
-        />
-      )}
+      {isLoading && <LoadingRows rows={3} label="Cargando lotes..." />}
 
       {loadError && (
-        <ErrorState
-          retrying={isLoading}
-          onRetry={() => void handleRefresh()}
-        >
+        <ErrorState retrying={isLoading} onRetry={() => void handleRefresh()}>
           {loadError}
         </ErrorState>
       )}
 
-      {calendarError && (
-        <Alert kind="error">
-          {calendarError}
-        </Alert>
-      )}
+      {calendarError && <Alert kind="error">{calendarError}</Alert>}
 
-      {operationError && (
-        <Alert kind="error">
-          {operationError}
-        </Alert>
-      )}
+      {operationError && <Alert kind="error">{operationError}</Alert>}
 
-      {success && (
-        <Alert kind="success">
-          {success}
-        </Alert>
-      )}
+      {success && <Alert kind="success">{success}</Alert>}
 
-      {!isLoading &&
-        !loadError &&
-        batches.length === 0 && (
-          <EmptyState>
-            No hay lotes disponibles.
-          </EmptyState>
-        )}
+      {!isLoading && !loadError && batches.length === 0 && (
+        <EmptyState>No hay lotes disponibles.</EmptyState>
+      )}
 
       {!isLoading && batches.length > 0 && (
         <div className="space-y-4">
           <div className="max-w-xl rounded-card border border-hair bg-panel shadow-card p-5">
-            <label
-              htmlFor="fedex-batch"
-              className="block text-sm font-medium"
-            >
+            <label htmlFor="fedex-batch" className="block text-sm font-medium">
               Seleccionar lote
             </label>
 
@@ -369,20 +310,13 @@ export default function RetiroFedexPantalla() {
               id="fedex-batch"
               value={selectedBatchId}
               disabled={isBusy}
-              onChange={(event) =>
-                handleBatchChange(event.target.value)
-              }
+              onChange={(event) => handleBatchChange(event.target.value)}
               className="mt-2 w-full rounded-control bg-panel-2 p-2"
             >
-              <option value="">
-                Elegí un lote
-              </option>
+              <option value="">Elegí un lote</option>
 
               {batches.map((batch) => (
-                <option
-                  key={batch.id}
-                  value={batch.id}
-                >
+                <option key={batch.id} value={batch.id}>
                   Lote #{batch.id} — {formatBatchState(batch.state)}
                   {batch.is_urgent ? ' — Pompe urgente' : ''}
                 </option>
@@ -391,13 +325,9 @@ export default function RetiroFedexPantalla() {
 
             {selectedBatch && (
               <div className="mt-5 space-y-3">
-                <p className="text-sm">
-                  Estudios: {selectedBatch.study_count}
-                </p>
+                <p className="text-sm">Estudios: {selectedBatch.study_count}</p>
 
-                <p className="text-sm">
-                  Estado: {formatBatchState(selectedBatch.state)}
-                </p>
+                <p className="text-sm">Estado: {formatBatchState(selectedBatch.state)}</p>
 
                 {selectedBatch.is_urgent && (
                   <p className="rounded-lg bg-error-soft p-3 text-sm text-error">
@@ -405,17 +335,15 @@ export default function RetiroFedexPantalla() {
                   </p>
                 )}
 
-                {requiresVerification ||
-                isFedexRequestPending(selectedBatch) ? (
+                {requiresVerification || isFedexRequestPending(selectedBatch) ? (
                   <div className="space-y-3">
                     <p className="text-sm text-warn">
-                      Existe una solicitud de retiro cuyo resultado
-                      todavía no pudo verificarse.
+                      Existe una solicitud de retiro cuyo resultado todavía no pudo verificarse.
                     </p>
 
                     <p className="text-sm text-muted">
-                      No vuelvas a programar el retiro hasta confirmar
-                      si FedEx registró la solicitud.
+                      No vuelvas a programar el retiro hasta confirmar si FedEx registró la
+                      solicitud.
                     </p>
 
                     <Button
@@ -428,16 +356,12 @@ export default function RetiroFedexPantalla() {
                   </div>
                 ) : selectedBatch.state === 'RetiroProgramado' ? (
                   <div className="space-y-3">
-                    <p className="text-sm text-brand">
-                      El retiro ya está programado.
-                    </p>
+                    <p className="text-sm text-brand">El retiro ya está programado.</p>
 
                     {selectedBatch.scheduled_pickup_at && (
                       <p className="text-sm">
                         Fecha programada:{' '}
-                        {formatLogisticsDateTime(
-                          selectedBatch.scheduled_pickup_at,
-                        )}
+                        {formatLogisticsDateTime(selectedBatch.scheduled_pickup_at)}
                       </p>
                     )}
 
@@ -466,16 +390,12 @@ export default function RetiroFedexPantalla() {
                 ) : selectedBatch.state === 'EnViajeACorea' ? (
                   <div className="space-y-3">
                     <p className="text-sm text-ok">
-                      FedEx confirmó el retiro.
-                      El lote está en viaje a Corea.
+                      FedEx confirmó el retiro. El lote está en viaje a Corea.
                     </p>
 
                     {selectedBatch.collected_at && (
                       <p className="text-sm">
-                        Confirmado el:{' '}
-                        {formatLogisticsDateTime(
-                          selectedBatch.collected_at,
-                        )}
+                        Confirmado el: {formatLogisticsDateTime(selectedBatch.collected_at)}
                       </p>
                     )}
 
@@ -494,15 +414,11 @@ export default function RetiroFedexPantalla() {
                   <>
                     {selectedBatch.fedex_request_status === 'rejected' && (
                       <p className="text-sm text-warn">
-                        La solicitud anterior fue rechazada.
-                        Podés programar un nuevo retiro.
+                        La solicitud anterior fue rechazada. Podés programar un nuevo retiro.
                       </p>
                     )}
 
-                    <label
-                      htmlFor="fedex-date"
-                      className="block text-sm font-medium"
-                    >
+                    <label htmlFor="fedex-date" className="block text-sm font-medium">
                       Fecha y hora del retiro
                     </label>
 
@@ -514,27 +430,21 @@ export default function RetiroFedexPantalla() {
                     />
 
                     <p className="text-xs text-muted">
-                      Solo días hábiles, de 9:00 a 18:00,
-                      en horario argentino.
-                      Los feriados están excluidos.
+                      Solo días hábiles, de 9:00 a 18:00, en horario argentino. Los feriados están
+                      excluidos.
                     </p>
 
                     <Button
                       onClick={() => setIsModalOpen(true)}
-                      disabled={
-                        !scheduledAt ||
-                        !canSchedule ||
-                        isBusy
-                      }
+                      disabled={!scheduledAt || !canSchedule || isBusy}
                     >
                       Programar retiro
                     </Button>
                   </>
                 ) : (
                   <p className="text-sm text-warn">
-                    Este lote no está habilitado para programar
-                    su retiro. Debe estar autorizado, contener
-                    estudios y contar con el permiso del Ministerio.
+                    Este lote no está habilitado para programar su retiro. Debe estar autorizado,
+                    contener estudios y contar con el permiso del Ministerio.
                   </p>
                 )}
               </div>
@@ -563,18 +473,15 @@ export default function RetiroFedexPantalla() {
               disabled={!canSchedule}
               onClick={() => void handleSchedule()}
             >
-              {isSubmitting
-                ? 'Programando...'
-                : 'Confirmar retiro'}
+              {isSubmitting ? 'Programando...' : 'Confirmar retiro'}
             </Button>
           </>
         }
       >
         {selectedBatch && (
           <p>
-            ¿Confirmás la programación del retiro
-            del lote #{selectedBatch.id} para la
-            fecha y hora seleccionadas?
+            ¿Confirmás la programación del retiro del lote #{selectedBatch.id} para la fecha y hora
+            seleccionadas?
           </p>
         )}
       </Modal>

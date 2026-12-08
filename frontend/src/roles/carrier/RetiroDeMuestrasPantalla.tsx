@@ -41,9 +41,6 @@ export default function RetiroDeMuestrasPantalla() {
     const controller = new AbortController()
     let isActive = true
 
-    setIsLoading(true)
-    setError('')
-
     getDailyRoute(selectedDate, controller.signal)
       .then((route) => {
         if (isActive) {
@@ -71,15 +68,11 @@ export default function RetiroDeMuestrasPantalla() {
 
   const stops = sortRouteStops(dailyRoute?.stops ?? [])
 
-  const nextPendingStop = dailyRoute
-    ? getNextPendingStop(dailyRoute)
-    : undefined
+  const nextPendingStop = dailyRoute ? getNextPendingStop(dailyRoute) : undefined
 
   const isDelivered = Boolean(dailyRoute?.arrived_at)
 
-  const allPickupsCompleted =
-    stops.length > 0 &&
-    stops.every((stop) => stop.picked_up_at !== null)
+  const allPickupsCompleted = stops.length > 0 && stops.every((stop) => stop.picked_up_at !== null)
 
   function isPickupAllowed(laboratoryId: number): boolean {
     return (
@@ -116,12 +109,7 @@ export default function RetiroDeMuestrasPantalla() {
   }
 
   function refreshRoute() {
-    if (
-      isLoading ||
-      isSubmitting ||
-      submissionLock.current ||
-      selectedStop !== null
-    ) {
+    if (isLoading || isSubmitting || submissionLock.current || selectedStop !== null) {
       return
     }
 
@@ -140,10 +128,7 @@ export default function RetiroDeMuestrasPantalla() {
   }
 
   function openConfirmation(stop: RouteStop) {
-    if (
-      submissionLock.current ||
-      !isPickupAllowed(stop.laboratory_id)
-    ) {
+    if (submissionLock.current || !isPickupAllowed(stop.laboratory_id)) {
       return
     }
 
@@ -182,30 +167,19 @@ export default function RetiroDeMuestrasPantalla() {
     let pickupError = ''
 
     try {
-      const confirmation = await registerPickup(
-        stop.laboratory_id,
-        routeDate,
-      )
+      const confirmation = await registerPickup(stop.laboratory_id, routeDate)
 
       setDailyRoute((currentRoute) => {
-        if (
-          currentRoute === null ||
-          currentRoute.date !== routeDate
-        ) {
+        if (currentRoute === null || currentRoute.date !== routeDate) {
           return currentRoute
         }
 
-        return applyPickupConfirmation(
-          currentRoute,
-          confirmation,
-        )
+        return applyPickupConfirmation(currentRoute, confirmation)
       })
 
       pickupConfirmed = true
 
-      setSuccess(
-        `Se registró correctamente el retiro de muestras de ${stop.laboratory}.`,
-      )
+      setSuccess(`Se registró correctamente el retiro de muestras de ${stop.laboratory}.`)
     } catch (requestError: unknown) {
       pickupError = logisticsErrorMessage(requestError)
       setError(pickupError)
@@ -261,17 +235,12 @@ export default function RetiroDeMuestrasPantalla() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">
-          Los laboratorios deben completarse en el orden establecido
-          por el recorrido.
+          Los laboratorios deben completarse en el orden establecido por el recorrido.
         </p>
 
         <Button
           variant="secondary"
-          disabled={
-            isLoading ||
-            isSubmitting ||
-            selectedStop !== null
-          }
+          disabled={isLoading || isSubmitting || selectedStop !== null}
           onClick={refreshRoute}
         >
           Actualizar recorrido
@@ -281,9 +250,7 @@ export default function RetiroDeMuestrasPantalla() {
       {isLoading ? (
         <LoadingRows rows={3} label="Cargando recorrido..." />
       ) : !dailyRoute ? (
-        !error && (
-          <p>No tenés un recorrido asignado para hoy.</p>
-        )
+        !error && <p>No tenés un recorrido asignado para hoy.</p>
       ) : !dailyRoute.id ? (
         <p>No tenés un recorrido asignado para hoy.</p>
       ) : (
@@ -296,22 +263,18 @@ export default function RetiroDeMuestrasPantalla() {
 
           {dailyRoute.date !== getOperationalDate() && (
             <Alert kind="info">
-              El recorrido corresponde a una fecha anterior.
-              Actualizalo para consultar el recorrido del día actual.
+              El recorrido corresponde a una fecha anterior. Actualizalo para consultar el recorrido
+              del día actual.
             </Alert>
           )}
 
           {isDelivered ? (
             <Alert kind="success">
-              El recorrido ya fue entregado en el laboratorio central.
-              {' '}
-              Fecha y hora de entrega:{' '}
+              El recorrido ya fue entregado en el laboratorio central. Fecha y hora de entrega:{' '}
               {formatLogisticsDateTime(dailyRoute.arrived_at!)}.
             </Alert>
           ) : stops.length === 0 ? (
-            <Alert kind="info">
-              No hay muestras pendientes de retiro para hoy.
-            </Alert>
+            <Alert kind="info">No hay muestras pendientes de retiro para hoy.</Alert>
           ) : allPickupsCompleted ? (
             <p className="rounded-lg bg-ok-soft p-3 text-ok">
               Se completaron todos los retiros del recorrido.
@@ -320,9 +283,8 @@ export default function RetiroDeMuestrasPantalla() {
 
           {requiresRefresh && (
             <Alert kind="info">
-              Las confirmaciones de retiro están temporalmente
-              deshabilitadas hasta recuperar el estado actual
-              del recorrido.
+              Las confirmaciones de retiro están temporalmente deshabilitadas hasta recuperar el
+              estado actual del recorrido.
             </Alert>
           )}
 
@@ -332,10 +294,7 @@ export default function RetiroDeMuestrasPantalla() {
               const pickupAllowed = isPickupAllowed(stop.laboratory_id)
 
               return (
-                <li
-                  key={stop.laboratory_id}
-                  className="rounded-lg border bg-panel p-4"
-                >
+                <li key={stop.laboratory_id} className="rounded-lg border bg-panel p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h2 className="font-semibold">
@@ -351,15 +310,12 @@ export default function RetiroDeMuestrasPantalla() {
                           isCompleted ? 'text-ok' : 'text-warn'
                         }`}
                       >
-                        {isCompleted
-                          ? 'Completado'
-                          : 'Sin recolectar'}
+                        {isCompleted ? 'Completado' : 'Sin recolectar'}
                       </p>
 
                       {stop.picked_up_at !== null && (
                         <p className="mt-1 text-sm text-muted">
-                          Retiro registrado:{' '}
-                          {formatLogisticsDateTime(stop.picked_up_at)}
+                          Retiro registrado: {formatLogisticsDateTime(stop.picked_up_at)}
                         </p>
                       )}
                     </div>
@@ -367,11 +323,7 @@ export default function RetiroDeMuestrasPantalla() {
                     {!isCompleted && !isDelivered && (
                       <Button
                         disabled={!pickupAllowed}
-                        disabledReason={
-                          pickupAllowed
-                            ? undefined
-                            : getDisabledReason(stop)
-                        }
+                        disabledReason={pickupAllowed ? undefined : getDisabledReason(stop)}
                         onClick={() => openConfirmation(stop)}
                       >
                         Confirmar retiro
@@ -385,31 +337,19 @@ export default function RetiroDeMuestrasPantalla() {
                     </h3>
 
                     {stop.samples.length === 0 ? (
-                      <p className="mt-2 text-sm text-muted">
-                        No hay muestras asignadas.
-                      </p>
+                      <p className="mt-2 text-sm text-muted">No hay muestras asignadas.</p>
                     ) : (
                       <ul className="mt-2 space-y-2">
                         {stop.samples.map((sample) => (
-                          <li
-                            key={sample.sample_id}
-                            className="rounded-control border p-3 text-sm"
-                          >
-                            <p className="font-medium">
-                              Muestra #{sample.sample_id}
-                            </p>
+                          <li key={sample.sample_id} className="rounded-control border p-3 text-sm">
+                            <p className="font-medium">Muestra #{sample.sample_id}</p>
 
-                            <p>
-                              Estudio #{sample.study_id}
-                            </p>
+                            <p>Estudio #{sample.study_id}</p>
 
-                            <p>
-                              Volumen: {sample.volume_ml} ml
-                            </p>
+                            <p>Volumen: {sample.volume_ml} ml</p>
 
                             <p className="text-muted">
-                              Extracción:{' '}
-                              {formatLogisticsDateTime(sample.taken_at)}
+                              Extracción: {formatLogisticsDateTime(sample.taken_at)}
                             </p>
                           </li>
                         ))}
@@ -434,11 +374,7 @@ export default function RetiroDeMuestrasPantalla() {
         onClose={closeConfirmation}
         actions={
           <>
-            <Button
-              variant="secondary"
-              disabled={isSubmitting}
-              onClick={closeConfirmation}
-            >
+            <Button variant="secondary" disabled={isSubmitting} onClick={closeConfirmation}>
               Cancelar
             </Button>
 
@@ -450,9 +386,7 @@ export default function RetiroDeMuestrasPantalla() {
               }
               onClick={handlePickup}
             >
-              {isSubmitting
-                ? 'Registrando...'
-                : 'Confirmar retiro'}
+              {isSubmitting ? 'Registrando...' : 'Confirmar retiro'}
             </Button>
           </>
         }
@@ -460,14 +394,11 @@ export default function RetiroDeMuestrasPantalla() {
         {selectedStop && (
           <div className="space-y-3">
             <p className="text-sm text-muted">
-              ¿Confirmás que retiraste todas las muestras asignadas
-              al siguiente laboratorio?
+              ¿Confirmás que retiraste todas las muestras asignadas al siguiente laboratorio?
             </p>
 
             <div className="rounded-lg bg-panel-2 p-4">
-              <p className="font-medium text-ink">
-                {selectedStop.laboratory}
-              </p>
+              <p className="font-medium text-ink">{selectedStop.laboratory}</p>
 
               <p className="text-sm text-muted">
                 {selectedStop.address}, {selectedStop.province}
@@ -480,21 +411,12 @@ export default function RetiroDeMuestrasPantalla() {
 
                 <ul className="mt-2 space-y-2">
                   {selectedStop.samples.map((sample) => (
-                    <li
-                      key={sample.sample_id}
-                      className="rounded-control border p-2 text-sm"
-                    >
-                      <p className="font-medium">
-                        Muestra #{sample.sample_id}
-                      </p>
+                    <li key={sample.sample_id} className="rounded-control border p-2 text-sm">
+                      <p className="font-medium">Muestra #{sample.sample_id}</p>
 
-                      <p>
-                        Estudio #{sample.study_id}
-                      </p>
+                      <p>Estudio #{sample.study_id}</p>
 
-                      <p>
-                        Volumen: {sample.volume_ml} ml
-                      </p>
+                      <p>Volumen: {sample.volume_ml} ml</p>
                     </li>
                   ))}
                 </ul>
@@ -502,8 +424,7 @@ export default function RetiroDeMuestrasPantalla() {
             </div>
 
             <p className="text-sm text-muted">
-              Una vez confirmado, el laboratorio quedará marcado
-              como completado.
+              Una vez confirmado, el laboratorio quedará marcado como completado.
             </p>
           </div>
         )}

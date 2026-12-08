@@ -1,10 +1,4 @@
-import {
-  API_URL,
-  SESSION_EXPIRED_EVENT,
-  ApiError,
-  api,
-  errorMessage,
-} from './api'
+import { API_URL, SESSION_EXPIRED_EVENT, ApiError, api, errorMessage } from './api'
 import { clearSession, readSession } from './session'
 
 export const LOGISTICS_TIME_ZONE = 'America/Argentina/Buenos_Aires'
@@ -42,9 +36,7 @@ export interface PickupResponse {
   status: 'Completed'
 }
 
-export function getOperationalDate(
-  currentDate: Date = new Date(),
-): string {
+export function getOperationalDate(currentDate: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: LOGISTICS_TIME_ZONE,
     year: 'numeric',
@@ -67,20 +59,11 @@ export function formatLogisticsDateTime(value: string): string {
   }).format(new Date(value))
 }
 
-export function getDailyRoute(
-  routeDate: string,
-  signal?: AbortSignal,
-): Promise<DailyRoute> {
-  return api<DailyRoute>(
-    `/logistics/daily-route?date=${encodeURIComponent(routeDate)}`,
-    { signal },
-  )
+export function getDailyRoute(routeDate: string, signal?: AbortSignal): Promise<DailyRoute> {
+  return api<DailyRoute>(`/logistics/daily-route?date=${encodeURIComponent(routeDate)}`, { signal })
 }
 
-export function registerPickup(
-  laboratoryId: number,
-  routeDate: string,
-): Promise<PickupResponse> {
+export function registerPickup(laboratoryId: number, routeDate: string): Promise<PickupResponse> {
   return api<PickupResponse>(
     `/logistics/daily-route/stops/${laboratoryId}/pickup?date=${encodeURIComponent(routeDate)}`,
     { method: 'POST' },
@@ -88,21 +71,15 @@ export function registerPickup(
 }
 
 export function sortRouteStops(stops: RouteStop[]): RouteStop[] {
-  return [...stops].sort(
-    (first, second) => first.position - second.position,
-  )
+  return [...stops].sort((first, second) => first.position - second.position)
 }
 
-export function getNextPendingStop(
-  route: DailyRoute,
-): RouteStop | undefined {
+export function getNextPendingStop(route: DailyRoute): RouteStop | undefined {
   if (route.id === null || route.arrived_at !== null) {
     return undefined
   }
 
-  return sortRouteStops(route.stops).find(
-    (stop) => stop.picked_up_at === null,
-  )
+  return sortRouteStops(route.stops).find((stop) => stop.picked_up_at === null)
 }
 
 export function canRegisterPickup(
@@ -110,20 +87,14 @@ export function canRegisterPickup(
   laboratoryId: number,
   operationalDate: string = getOperationalDate(),
 ): boolean {
-  if (
-    route.id === null ||
-    route.arrived_at !== null ||
-    route.date !== operationalDate
-  ) {
+  if (route.id === null || route.arrived_at !== null || route.date !== operationalDate) {
     return false
   }
 
   const nextStop = getNextPendingStop(route)
 
   return (
-    nextStop !== undefined &&
-    nextStop.laboratory_id === laboratoryId &&
-    nextStop.samples.length > 0
+    nextStop !== undefined && nextStop.laboratory_id === laboratoryId && nextStop.samples.length > 0
   )
 }
 
@@ -150,10 +121,7 @@ export function logisticsErrorMessage(error: unknown): string {
       return 'No se pudo completar la operación. Intentá nuevamente en unos minutos.'
     }
 
-    if (
-      typeof error.message === 'string' &&
-      error.message.trim() !== ''
-    ) {
+    if (typeof error.message === 'string' && error.message.trim() !== '') {
       return errorMessage(error)
     }
   }
@@ -183,19 +151,15 @@ export function getDeliveryStatus(
   routeDate: string,
   signal?: AbortSignal,
 ): Promise<DeliveryStatus> {
-  return api<DeliveryStatus>(
-    `/logistics/delivery/status?date=${encodeURIComponent(routeDate)}`,
-    { signal },
-  )
+  return api<DeliveryStatus>(`/logistics/delivery/status?date=${encodeURIComponent(routeDate)}`, {
+    signal,
+  })
 }
 
-export function registerDelivery(
-  routeDate: string,
-): Promise<DeliveryResponse> {
-  return api<DeliveryResponse>(
-    `/logistics/delivery?date=${encodeURIComponent(routeDate)}`,
-    { method: 'POST' },
-  )
+export function registerDelivery(routeDate: string): Promise<DeliveryResponse> {
+  return api<DeliveryResponse>(`/logistics/delivery?date=${encodeURIComponent(routeDate)}`, {
+    method: 'POST',
+  })
 }
 
 export function canRegisterDelivery(
@@ -226,22 +190,11 @@ export function applyDeliveryConfirmation(
   }
 }
 
-export type BatchState =
-  | 'Abierto'
-  | 'Cerrado'
-  | 'Autorizado'
-  | 'RetiroProgramado'
-  | 'EnViajeACorea'
+export type BatchState = 'Abierto' | 'Cerrado' | 'Autorizado' | 'RetiroProgramado' | 'EnViajeACorea'
 
-export type BatchClosureReason =
-  | 'capacity'
-  | 'pompe_urgent'
+export type BatchClosureReason = 'capacity' | 'pompe_urgent'
 
-export type FedexRequestStatus =
-  | 'requesting'
-  | 'confirmed'
-  | 'rejected'
-  | 'uncertain'
+export type FedexRequestStatus = 'requesting' | 'confirmed' | 'rejected' | 'uncertain'
 
 export interface Batch {
   id: number
@@ -272,27 +225,17 @@ export interface BatchStudy {
   pompe_urgent: boolean
 }
 
-export function getBatches(
-  signal?: AbortSignal,
-): Promise<Batch[]> {
+export function getBatches(signal?: AbortSignal): Promise<Batch[]> {
   return api<Batch[]>('/logistics/batches', {
     signal,
   })
 }
 
-export function getBatchStudies(
-  batchId: number,
-  signal?: AbortSignal,
-): Promise<BatchStudy[]> {
-  return api<BatchStudy[]>(
-    `/logistics/batches/${batchId}/studies`,
-    { signal },
-  )
+export function getBatchStudies(batchId: number, signal?: AbortSignal): Promise<BatchStudy[]> {
+  return api<BatchStudy[]>(`/logistics/batches/${batchId}/studies`, { signal })
 }
 
-export function formatBatchState(
-  state: BatchState,
-): string {
+export function formatBatchState(state: BatchState): string {
   const labels: Record<BatchState, string> = {
     Abierto: 'Abierto',
     Cerrado: 'Cerrado',
@@ -304,9 +247,7 @@ export function formatBatchState(
   return labels[state] ?? state
 }
 
-export function formatBatchClosureReason(
-  reason: BatchClosureReason | null,
-): string {
+export function formatBatchClosureReason(reason: BatchClosureReason | null): string {
   switch (reason) {
     case 'capacity':
       return 'Capacidad máxima alcanzada'
@@ -327,55 +268,35 @@ export interface FedexShipment {
   tracking_url: string
 }
 
-export function getFedexHolidays(
-  signal?: AbortSignal,
-): Promise<string[]> {
+export function getFedexHolidays(signal?: AbortSignal): Promise<string[]> {
   return api<string[]>('/logistics/fedex/holidays', {
     signal,
   })
 }
 
-export function scheduleFedexPickup(
-  batchId: number,
-  scheduledAt: string,
-): Promise<FedexShipment> {
-  return api<FedexShipment>(
-    `/logistics/batches/${batchId}/schedule-pickup`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        scheduled_at: scheduledAt,
-      }),
+export function scheduleFedexPickup(batchId: number, scheduledAt: string): Promise<FedexShipment> {
+  return api<FedexShipment>(`/logistics/batches/${batchId}/schedule-pickup`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
     },
-  )
+    body: JSON.stringify({
+      scheduled_at: scheduledAt,
+    }),
+  })
 }
 
-export function refreshFedexPickup(
-  batchId: number,
-): Promise<FedexShipment> {
-  return api<FedexShipment>(
-    `/logistics/batches/${batchId}/refresh-pickup`,
-    {
-      method: 'POST',
-    },
-  )
+export function refreshFedexPickup(batchId: number): Promise<FedexShipment> {
+  return api<FedexShipment>(`/logistics/batches/${batchId}/refresh-pickup`, {
+    method: 'POST',
+  })
 }
 
-export function isFedexRequestPending(
-  batch: Batch,
-): boolean {
-  return (
-    batch.fedex_request_status === 'requesting' ||
-    batch.fedex_request_status === 'uncertain'
-  )
+export function isFedexRequestPending(batch: Batch): boolean {
+  return batch.fedex_request_status === 'requesting' || batch.fedex_request_status === 'uncertain'
 }
 
-export function canScheduleFedexPickup(
-  batch: Batch,
-): boolean {
+export function canScheduleFedexPickup(batch: Batch): boolean {
   return (
     batch.state === 'Autorizado' &&
     batch.has_permit &&
@@ -387,9 +308,7 @@ export function canScheduleFedexPickup(
   )
 }
 
-export function buildFedexScheduledAt(
-  value: string,
-): string {
+export function buildFedexScheduledAt(value: string): string {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
     throw new Error('Invalid pickup date or time')
   }
@@ -404,20 +323,14 @@ export function buildFedexScheduledAt(
   return scheduledAt
 }
 
-export function applyFedexShipment(
-  batch: Batch,
-  shipment: FedexShipment,
-): Batch {
+export function applyFedexShipment(batch: Batch, shipment: FedexShipment): Batch {
   if (batch.id !== shipment.batch_id) {
     return batch
   }
 
   return {
     ...batch,
-    state:
-      shipment.status === 'Retirado'
-        ? 'EnViajeACorea'
-        : 'RetiroProgramado',
+    state: shipment.status === 'Retirado' ? 'EnViajeACorea' : 'RetiroProgramado',
     scheduled_pickup_at: shipment.scheduled_pickup_at,
     collected_at: shipment.collected_at,
     fedex_url: shipment.tracking_url,
@@ -427,9 +340,7 @@ export function applyFedexShipment(
   }
 }
 
-export function fedexErrorMessage(
-  error: unknown,
-): string {
+export function fedexErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case 'fedex_request_rejected':
@@ -470,10 +381,7 @@ export function fedexErrorMessage(
     }
 
     if (error.status === 422) {
-      return (
-        'Verificá que la fecha sea futura, hábil ' +
-        'y entre las 9:00 y las 18:00.'
-      )
+      return 'Verificá que la fecha sea futura, hábil ' + 'y entre las 9:00 y las 18:00.'
     }
 
     if (error.status === 409) {
@@ -489,23 +397,17 @@ export function fedexErrorMessage(
 
     if (error.status >= 500) {
       return (
-        'No se pudo verificar la operación. ' +
-        'Actualizá el lote antes de volver a intentarlo.'
+        'No se pudo verificar la operación. ' + 'Actualizá el lote antes de volver a intentarlo.'
       )
     }
 
     return errorMessage(error)
   }
 
-  return (
-    'No se pudo verificar la operación. ' +
-    'Revisá la conexión y actualizá el lote.'
-  )
+  return 'No se pudo verificar la operación. ' + 'Revisá la conexión y actualizá el lote.'
 }
 
-export function getFedexTrackingUrl(
-  value: string | null,
-): string | null {
+export function getFedexTrackingUrl(value: string | null): string | null {
   if (!value) {
     return null
   }
@@ -513,11 +415,7 @@ export function getFedexTrackingUrl(
   try {
     const url = new URL(value)
 
-    if (
-      url.protocol !== 'https:' ||
-      url.username ||
-      url.password
-    ) {
+    if (url.protocol !== 'https:' || url.username || url.password) {
       return null
     }
 
@@ -537,29 +435,17 @@ export interface BatchAuthorization {
 
 export type BatchDocumentType = 'csv' | 'permit'
 
-export function authorizeBatch(
-  batchId: number,
-): Promise<BatchAuthorization> {
-  return api<BatchAuthorization>(
-    `/logistics/batches/${batchId}/authorize`,
-    {
-      method: 'POST',
-    },
-  )
+export function authorizeBatch(batchId: number): Promise<BatchAuthorization> {
+  return api<BatchAuthorization>(`/logistics/batches/${batchId}/authorize`, {
+    method: 'POST',
+  })
 }
 
-export function isBatchAuthorizationPending(
-  batch: Batch,
-): boolean {
-  return (
-    batch.state === 'Cerrado' &&
-    Boolean(batch.authorization_started_at)
-  )
+export function isBatchAuthorizationPending(batch: Batch): boolean {
+  return batch.state === 'Cerrado' && Boolean(batch.authorization_started_at)
 }
 
-export function canAuthorizeBatch(
-  batch: Batch,
-): boolean {
+export function canAuthorizeBatch(batch: Batch): boolean {
   return (
     batch.state === 'Cerrado' &&
     batch.study_count > 0 &&
@@ -570,10 +456,7 @@ export function canAuthorizeBatch(
   )
 }
 
-export function applyBatchAuthorization(
-  batch: Batch,
-  authorization: BatchAuthorization,
-): Batch {
+export function applyBatchAuthorization(batch: Batch, authorization: BatchAuthorization): Batch {
   if (batch.id !== authorization.batch_id) {
     return batch
   }
@@ -592,24 +475,16 @@ export function applyBatchAuthorization(
       authorization.has_permit &&
       batch.study_count > 0 &&
       !batch.fedex_url &&
-      (
-        batch.fedex_request_status == null ||
-        batch.fedex_request_status === 'rejected'
-      ),
+      (batch.fedex_request_status == null || batch.fedex_request_status === 'rejected'),
   }
 }
 
-export function ministryErrorMessage(
-  error: unknown,
-): string {
+export function ministryErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     return errorMessage(error)
   }
 
-  return (
-    'No se pudo confirmar la operación. ' +
-    'Verificá tu conexión y actualizá los lotes.'
-  )
+  return 'No se pudo confirmar la operación. ' + 'Verificá tu conexión y actualizá los lotes.'
 }
 
 export async function downloadBatchDocument(
@@ -619,11 +494,7 @@ export async function downloadBatchDocument(
   const session = readSession()
 
   if (!session) {
-    throw new ApiError(
-      401,
-      'Tu sesión no está disponible. Volvé a ingresar.',
-      'invalid_session',
-    )
+    throw new ApiError(401, 'Tu sesión no está disponible. Volvé a ingresar.', 'invalid_session')
   }
 
   const response = await fetch(
@@ -647,26 +518,19 @@ export async function downloadBatchDocument(
     ) {
       clearSession()
 
-      window.dispatchEvent(
-        new Event(SESSION_EXPIRED_EVENT),
-      )
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
     }
 
     throw new ApiError(
       response.status,
-      body.detalle ??
-        body.detail ??
-        'No se pudo descargar el documento.',
+      body.detalle ?? body.detail ?? 'No se pudo descargar el documento.',
       body.code,
       body.errors ?? [],
     )
   }
 
   if (readSession()?.token !== session.token) {
-    throw new ApiError(
-      401,
-      'La sesión cambió durante la descarga.',
-    )
+    throw new ApiError(401, 'La sesión cambió durante la descarga.')
   }
 
   const content = await response.blob()
@@ -676,10 +540,7 @@ export async function downloadBatchDocument(
   }
 
   if (readSession()?.token !== session.token) {
-    throw new ApiError(
-      401,
-      'La sesión cambió durante la descarga.',
-    )
+    throw new ApiError(401, 'La sesión cambió durante la descarga.')
   }
 
   const filename =

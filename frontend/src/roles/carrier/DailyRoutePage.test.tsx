@@ -1,24 +1,7 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest'
-import {
-  mockApi,
-  queriesTo,
-  startTestSession,
-} from '../../test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mockApi, queriesTo, startTestSession } from '../../test-utils'
 import {
   formatLogisticsDateTime,
   getOperationalDate,
@@ -70,9 +53,7 @@ const SECOND_STOP: RouteStop = {
   ],
 }
 
-function createRoute(
-  overrides: Partial<DailyRoute> = {},
-): DailyRoute {
+function createRoute(overrides: Partial<DailyRoute> = {}): DailyRoute {
   return {
     id: 1,
     date: getOperationalDate(),
@@ -83,10 +64,7 @@ function createRoute(
   }
 }
 
-function jsonResponse(
-  body: unknown,
-  status = 200,
-): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -125,15 +103,11 @@ describe('DailyRoutePage', () => {
     renderPage()
     await waitForRoute()
 
-    expect(screen.getByLabelText('Fecha')).toHaveValue(
-      getOperationalDate(),
-    )
+    expect(screen.getByLabelText('Fecha')).toHaveValue(getOperationalDate())
 
-    expect(
-      queriesTo(mock, ROUTE_ENDPOINT).map(
-        (query) => query.get('date'),
-      ),
-    ).toEqual([getOperationalDate()])
+    expect(queriesTo(mock, ROUTE_ENDPOINT).map((query) => query.get('date'))).toEqual([
+      getOperationalDate(),
+    ])
   })
 
   it('shows the loading indicator while requesting the route', async () => {
@@ -145,15 +119,11 @@ describe('DailyRoutePage', () => {
 
     renderPage()
 
-    expect(
-      screen.getByText('Cargando recorrido...'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Cargando recorrido...')).toBeInTheDocument()
 
     await waitForRoute()
 
-    expect(
-      screen.queryByText('Cargando recorrido...'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Cargando recorrido...')).not.toBeInTheDocument()
   })
 
   it('displays the assigned daily route', async () => {
@@ -166,17 +136,11 @@ describe('DailyRoutePage', () => {
     renderPage()
     await waitForRoute()
 
-    expect(
-      screen.getByText('2. Laboratorio Sur'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('2. Laboratorio Sur')).toBeInTheDocument()
 
-    expect(
-      screen.getByText('Calle 10 N.º 100, Buenos Aires'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Calle 10 N.º 100, Buenos Aires')).toBeInTheDocument()
 
-    expect(
-      screen.getByText('Calle 20 N.º 200, Buenos Aires'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Calle 20 N.º 200, Buenos Aires')).toBeInTheDocument()
   })
 
   it('displays stops in their assigned order', async () => {
@@ -194,10 +158,7 @@ describe('DailyRoutePage', () => {
     const first = screen.getByText('1. Laboratorio Norte')
     const second = screen.getByText('2. Laboratorio Sur')
 
-    expect(
-      first.compareDocumentPosition(second) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('displays the samples assigned to each laboratory', async () => {
@@ -220,9 +181,7 @@ describe('DailyRoutePage', () => {
     expect(screen.getByText('Volumen: 4 ml')).toBeInTheDocument()
 
     expect(
-      screen.getAllByText(
-        `Extracción: ${formatLogisticsDateTime(EXTRACTION_TIME)}`,
-      ),
+      screen.getAllByText(`Extracción: ${formatLogisticsDateTime(EXTRACTION_TIME)}`),
     ).toHaveLength(2)
   })
 
@@ -236,9 +195,7 @@ describe('DailyRoutePage', () => {
     renderPage()
     await waitForRoute()
 
-    expect(
-      screen.getByText('Provincia: Buenos Aires · 2 paradas · 2 muestras'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Provincia: Buenos Aires · 2 paradas · 2 muestras')).toBeInTheDocument()
   })
 
   it('distinguishes completed and pending pickups', async () => {
@@ -281,9 +238,7 @@ describe('DailyRoutePage', () => {
     await waitForRoute()
 
     expect(
-      screen.getByText(
-        `Retiro registrado: ${formatLogisticsDateTime(PICKUP_TIME)}`,
-      ),
+      screen.getByText(`Retiro registrado: ${formatLogisticsDateTime(PICKUP_TIME)}`),
     ).toBeInTheDocument()
   })
 
@@ -305,17 +260,9 @@ describe('DailyRoutePage', () => {
     renderPage()
     await waitForRoute()
 
-    expect(
-      screen.getByText(
-        /Recorrido entregado en el laboratorio central/,
-      ),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/Recorrido entregado en el laboratorio central/)).toBeInTheDocument()
 
-    expect(
-      screen.getByText(
-        /Fecha y hora de entrega:/,
-      ),
-    ).toHaveTextContent(
+    expect(screen.getByText(/Fecha y hora de entrega:/)).toHaveTextContent(
       formatLogisticsDateTime(PICKUP_TIME),
     )
   })
@@ -332,9 +279,7 @@ describe('DailyRoutePage', () => {
     renderPage()
 
     expect(
-      await screen.findByText(
-        'No hay muestras pendientes de retiro para esta fecha.',
-      ),
+      await screen.findByText('No hay muestras pendientes de retiro para esta fecha.'),
     ).toBeInTheDocument()
   })
 
@@ -352,9 +297,7 @@ describe('DailyRoutePage', () => {
     renderPage()
 
     expect(
-      await screen.findByText(
-        'No tenés un recorrido asignado para esta fecha.',
-      ),
+      await screen.findByText('No tenés un recorrido asignado para esta fecha.'),
     ).toBeInTheDocument()
   })
 
@@ -378,11 +321,7 @@ describe('DailyRoutePage', () => {
 
     await waitForRoute()
 
-    expect(
-      queriesTo(mock, ROUTE_ENDPOINT).map(
-        (query) => query.get('date'),
-      ),
-    ).toEqual([
+    expect(queriesTo(mock, ROUTE_ENDPOINT).map((query) => query.get('date'))).toEqual([
       getOperationalDate(),
       PREVIOUS_DATE,
     ])
@@ -405,9 +344,7 @@ describe('DailyRoutePage', () => {
     })
 
     expect(
-      screen.getByText(
-        'Seleccioná una fecha para consultar el recorrido.',
-      ),
+      screen.getByText('Seleccioná una fecha para consultar el recorrido.'),
     ).toBeInTheDocument()
 
     expect(
@@ -416,9 +353,7 @@ describe('DailyRoutePage', () => {
       }),
     ).toBeDisabled()
 
-    expect(
-      queriesTo(mock, ROUTE_ENDPOINT),
-    ).toHaveLength(1)
+    expect(queriesTo(mock, ROUTE_ENDPOINT)).toHaveLength(1)
   })
 
   it('allows refreshing the assigned route', async () => {
@@ -430,10 +365,7 @@ describe('DailyRoutePage', () => {
 
         return {
           body: createRoute({
-            stops:
-              requests === 1
-                ? [FIRST_STOP]
-                : [FIRST_STOP, SECOND_STOP],
+            stops: requests === 1 ? [FIRST_STOP] : [FIRST_STOP, SECOND_STOP],
           }),
         }
       },
@@ -444,9 +376,7 @@ describe('DailyRoutePage', () => {
     renderPage()
     await waitForRoute()
 
-    expect(
-      screen.queryByText('2. Laboratorio Sur'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('2. Laboratorio Sur')).not.toBeInTheDocument()
 
     await user.click(
       screen.getByRole('button', {
@@ -454,13 +384,9 @@ describe('DailyRoutePage', () => {
       }),
     )
 
-    expect(
-      await screen.findByText('2. Laboratorio Sur'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('2. Laboratorio Sur')).toBeInTheDocument()
 
-    expect(
-      queriesTo(mock, ROUTE_ENDPOINT),
-    ).toHaveLength(2)
+    expect(queriesTo(mock, ROUTE_ENDPOINT)).toHaveLength(2)
   })
 
   it('displays a business error returned by the backend', async () => {
@@ -475,9 +401,7 @@ describe('DailyRoutePage', () => {
 
     renderPage()
 
-    expect(
-      await screen.findByRole('alert'),
-    ).toHaveTextContent(
+    expect(await screen.findByRole('alert')).toHaveTextContent(
       'El transportista no está autorizado.',
     )
   })
@@ -506,11 +430,7 @@ describe('DailyRoutePage', () => {
 
     renderPage()
 
-    expect(
-      await screen.findByRole('alert'),
-    ).toHaveTextContent(
-      'No se pudo completar la operación.',
-    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo completar la operación.')
 
     await user.click(
       screen.getByRole('button', {
@@ -520,9 +440,7 @@ describe('DailyRoutePage', () => {
 
     await waitForRoute()
 
-    expect(
-      screen.queryByRole('alert'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
     expect(requests).toBe(2)
   })
@@ -530,31 +448,29 @@ describe('DailyRoutePage', () => {
   it('ignores responses belonging to a previously selected date', async () => {
     const initialDate = getOperationalDate()
 
-    let resolveInitialRequest:
-      | ((response: Response) => void)
-      | undefined
+    let resolveInitialRequest: ((response: Response) => void) | undefined
 
-    const fetchMock = vi.fn(
-      (input: RequestInfo | URL, _init?: RequestInit) => {
-        const url = new URL(String(input), 'http://localhost')
-        const date = url.searchParams.get('date')
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      void init
 
-        if (date === initialDate) {
-          return new Promise<Response>((resolve) => {
-            resolveInitialRequest = resolve
-          })
-        }
+      const url = new URL(String(input), 'http://localhost')
+      const date = url.searchParams.get('date')
 
-        return Promise.resolve(
-          jsonResponse(
-            createRoute({
-              date: PREVIOUS_DATE,
-              stops: [SECOND_STOP],
-            }),
-          ),
-        )
-      },
-    )
+      if (date === initialDate) {
+        return new Promise<Response>((resolve) => {
+          resolveInitialRequest = resolve
+        })
+      }
+
+      return Promise.resolve(
+        jsonResponse(
+          createRoute({
+            date: PREVIOUS_DATE,
+            stops: [SECOND_STOP],
+          }),
+        ),
+      )
+    })
 
     vi.stubGlobal('fetch', fetchMock)
 
@@ -570,9 +486,7 @@ describe('DailyRoutePage', () => {
       },
     })
 
-    expect(
-      await screen.findByText('2. Laboratorio Sur'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('2. Laboratorio Sur')).toBeInTheDocument()
 
     await act(async () => {
       resolveInitialRequest!(
@@ -585,17 +499,11 @@ describe('DailyRoutePage', () => {
       )
     })
 
-    expect(
-      screen.queryByText('1. Laboratorio Norte'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('1. Laboratorio Norte')).not.toBeInTheDocument()
 
-    expect(
-      screen.getByText('2. Laboratorio Sur'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('2. Laboratorio Sur')).toBeInTheDocument()
 
-    expect(screen.getByLabelText('Fecha')).toHaveValue(
-      PREVIOUS_DATE,
-    )
+    expect(screen.getByLabelText('Fecha')).toHaveValue(PREVIOUS_DATE)
 
     expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true)
   })

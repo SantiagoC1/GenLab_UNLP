@@ -1,24 +1,7 @@
-import {
-  act,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest'
-import {
-  mockApi,
-  queriesTo,
-  startTestSession,
-} from '../../test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mockApi, queriesTo, startTestSession } from '../../test-utils'
 import {
   formatLogisticsDateTime,
   getOperationalDate,
@@ -29,8 +12,7 @@ import {
 import RetiroDeMuestrasPantalla from './RetiroDeMuestrasPantalla'
 
 const ROUTE_ENDPOINT = 'GET /logistics/daily-route'
-const PICKUP_ENDPOINT =
-  'POST /logistics/daily-route/stops/1/pickup'
+const PICKUP_ENDPOINT = 'POST /logistics/daily-route/stops/1/pickup'
 
 const PICKUP_TIME = '2026-12-03T15:30:00Z'
 const EXTRACTION_TIME = '2026-12-03T14:00:00Z'
@@ -90,9 +72,7 @@ const PICKUP_CONFIRMATION: PickupResponse = {
   status: 'Completed',
 }
 
-function createRoute(
-  overrides: Partial<DailyRoute> = {},
-): DailyRoute {
+function createRoute(overrides: Partial<DailyRoute> = {}): DailyRoute {
   return {
     id: 1,
     date: getOperationalDate(),
@@ -103,10 +83,7 @@ function createRoute(
   }
 }
 
-function jsonResponse(
-  body: unknown,
-  status = 200,
-): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -119,9 +96,7 @@ function renderPage() {
   return render(<RetiroDeMuestrasPantalla />)
 }
 
-function getStopCard(
-  laboratory: string,
-): HTMLElement {
+function getStopCard(laboratory: string): HTMLElement {
   const heading = screen.getByRole('heading', {
     name: laboratory,
   })
@@ -136,17 +111,13 @@ function getStopCard(
 }
 
 function getFirstPickupButton() {
-  return within(
-    getStopCard('1. Laboratorio Norte'),
-  ).getByRole('button', {
+  return within(getStopCard('1. Laboratorio Norte')).getByRole('button', {
     name: 'Confirmar retiro',
   })
 }
 
 function getSecondPickupButton() {
-  return within(
-    getStopCard('2. Laboratorio Sur'),
-  ).getByRole('button', {
+  return within(getStopCard('2. Laboratorio Sur')).getByRole('button', {
     name: 'Confirmar retiro',
   })
 }
@@ -157,9 +128,7 @@ async function waitForRoute() {
   })
 }
 
-async function openConfirmation(
-  user: ReturnType<typeof userEvent.setup>,
-) {
+async function openConfirmation(user: ReturnType<typeof userEvent.setup>) {
   await waitForRoute()
   await user.click(getFirstPickupButton())
 
@@ -168,9 +137,7 @@ async function openConfirmation(
   })
 }
 
-async function confirmPickup(
-  user: ReturnType<typeof userEvent.setup>,
-) {
+async function confirmPickup(user: ReturnType<typeof userEvent.setup>) {
   const dialog = await openConfirmation(user)
 
   await user.click(
@@ -192,10 +159,7 @@ async function waitForConfirmationToClose() {
 
 function mockSuccessfulPickup(
   updatedRoute = createRoute({
-    stops: [
-      COMPLETED_FIRST_STOP,
-      SECOND_STOP,
-    ],
+    stops: [COMPLETED_FIRST_STOP, SECOND_STOP],
   }),
 ) {
   let currentRoute = createRoute()
@@ -230,29 +194,21 @@ beforeEach(() => {
   sessionStorage.clear()
   startTestSession('transportista')
 
-  Object.defineProperty(
-    HTMLDialogElement.prototype,
-    'showModal',
-    {
-      configurable: true,
-      writable: true,
-      value: function (this: HTMLDialogElement) {
-        this.setAttribute('open', '')
-      },
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    writable: true,
+    value: function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
     },
-  )
+  })
 
-  Object.defineProperty(
-    HTMLDialogElement.prototype,
-    'close',
-    {
-      configurable: true,
-      writable: true,
-      value: function (this: HTMLDialogElement) {
-        this.removeAttribute('open')
-      },
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true,
+    writable: true,
+    value: function (this: HTMLDialogElement) {
+      this.removeAttribute('open')
     },
-  )
+  })
 })
 
 afterEach(() => {
@@ -260,29 +216,15 @@ afterEach(() => {
   vi.restoreAllMocks()
 
   if (originalShowModalDescriptor) {
-    Object.defineProperty(
-      HTMLDialogElement.prototype,
-      'showModal',
-      originalShowModalDescriptor,
-    )
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', originalShowModalDescriptor)
   } else {
-    Reflect.deleteProperty(
-      HTMLDialogElement.prototype,
-      'showModal',
-    )
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
   }
 
   if (originalCloseDescriptor) {
-    Object.defineProperty(
-      HTMLDialogElement.prototype,
-      'close',
-      originalCloseDescriptor,
-    )
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', originalCloseDescriptor)
   } else {
-    Reflect.deleteProperty(
-      HTMLDialogElement.prototype,
-      'close',
-    )
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'close')
   }
 })
 
@@ -297,11 +239,9 @@ describe('RetiroDeMuestrasPantalla', () => {
     renderPage()
     await waitForRoute()
 
-    expect(
-      queriesTo(mock, ROUTE_ENDPOINT).map(
-        (query) => query.get('date'),
-      ),
-    ).toEqual([getOperationalDate()])
+    expect(queriesTo(mock, ROUTE_ENDPOINT).map((query) => query.get('date'))).toEqual([
+      getOperationalDate(),
+    ])
   })
 
   it('displays stops in their assigned order', async () => {
@@ -319,10 +259,7 @@ describe('RetiroDeMuestrasPantalla', () => {
     const first = getStopCard('1. Laboratorio Norte')
     const second = getStopCard('2. Laboratorio Sur')
 
-    expect(
-      first.compareDocumentPosition(second) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('displays the samples assigned to each laboratory', async () => {
@@ -335,13 +272,9 @@ describe('RetiroDeMuestrasPantalla', () => {
     renderPage()
     await waitForRoute()
 
-    const first = within(
-      getStopCard('1. Laboratorio Norte'),
-    )
+    const first = within(getStopCard('1. Laboratorio Norte'))
 
-    const second = within(
-      getStopCard('2. Laboratorio Sur'),
-    )
+    const second = within(getStopCard('2. Laboratorio Sur'))
 
     expect(first.getByText('Muestra #10')).toBeInTheDocument()
     expect(first.getByText('Estudio #20')).toBeInTheDocument()
@@ -380,16 +313,9 @@ describe('RetiroDeMuestrasPantalla', () => {
 
     await user.click(getSecondPickupButton())
 
-    expect(
-      screen.queryByRole('dialog'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    expect(
-      queriesTo(
-        mock,
-        'POST /logistics/daily-route/stops/2/pickup',
-      ),
-    ).toHaveLength(0)
+    expect(queriesTo(mock, 'POST /logistics/daily-route/stops/2/pickup')).toHaveLength(0)
   })
 
   it('does not allow confirming a stop without samples', async () => {
@@ -413,19 +339,14 @@ describe('RetiroDeMuestrasPantalla', () => {
     expect(getFirstPickupButton()).toBeDisabled()
     expect(getSecondPickupButton()).toBeDisabled()
 
-    expect(
-      screen.getByText('No hay muestras asignadas.'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('No hay muestras asignadas.')).toBeInTheDocument()
   })
 
   it('does not allow confirming an already completed stop', async () => {
     mockApi({
       [ROUTE_ENDPOINT]: {
         body: createRoute({
-          stops: [
-            COMPLETED_FIRST_STOP,
-            SECOND_STOP,
-          ],
+          stops: [COMPLETED_FIRST_STOP, SECOND_STOP],
         }),
       },
     })
@@ -434,9 +355,7 @@ describe('RetiroDeMuestrasPantalla', () => {
     await waitForRoute()
 
     expect(
-      within(
-        getStopCard('1. Laboratorio Norte'),
-      ).queryByRole('button', {
+      within(getStopCard('1. Laboratorio Norte')).queryByRole('button', {
         name: 'Confirmar retiro',
       }),
     ).not.toBeInTheDocument()
@@ -449,10 +368,7 @@ describe('RetiroDeMuestrasPantalla', () => {
       [ROUTE_ENDPOINT]: {
         body: createRoute({
           arrived_at: PICKUP_TIME,
-          stops: [
-            COMPLETED_FIRST_STOP,
-            COMPLETED_SECOND_STOP,
-          ],
+          stops: [COMPLETED_FIRST_STOP, COMPLETED_SECOND_STOP],
         }),
       },
     })
@@ -461,9 +377,7 @@ describe('RetiroDeMuestrasPantalla', () => {
     await waitForRoute()
 
     expect(
-      screen.getByText(
-        /El recorrido ya fue entregado en el laboratorio central/,
-      ),
+      screen.getByText(/El recorrido ya fue entregado en el laboratorio central/),
     ).toBeInTheDocument()
 
     expect(
@@ -488,11 +402,7 @@ describe('RetiroDeMuestrasPantalla', () => {
     expect(getFirstPickupButton()).toBeDisabled()
     expect(getSecondPickupButton()).toBeDisabled()
 
-    expect(
-      screen.getByText(
-        /El recorrido corresponde a una fecha anterior/,
-      ),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/El recorrido corresponde a una fecha anterior/)).toBeInTheDocument()
   })
 
   it('displays an empty daily route', async () => {
@@ -507,9 +417,7 @@ describe('RetiroDeMuestrasPantalla', () => {
     renderPage()
 
     expect(
-      await screen.findByText(
-        'No hay muestras pendientes de retiro para hoy.',
-      ),
+      await screen.findByText('No hay muestras pendientes de retiro para hoy.'),
     ).toBeInTheDocument()
 
     expect(
@@ -532,11 +440,7 @@ describe('RetiroDeMuestrasPantalla', () => {
 
     renderPage()
 
-    expect(
-      await screen.findByText(
-        'No tenés un recorrido asignado para hoy.',
-      ),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('No tenés un recorrido asignado para hoy.')).toBeInTheDocument()
   })
 
   it('opens the pickup confirmation dialog', async () => {
@@ -554,15 +458,9 @@ describe('RetiroDeMuestrasPantalla', () => {
 
     expect(dialog).toBeInTheDocument()
 
-    expect(
-      within(dialog).getByText('Laboratorio Norte'),
-    ).toBeInTheDocument()
+    expect(within(dialog).getByText('Laboratorio Norte')).toBeInTheDocument()
 
-    expect(
-      within(dialog).getByText(
-        'Calle 10 N.º 100, Buenos Aires',
-      ),
-    ).toBeInTheDocument()
+    expect(within(dialog).getByText('Calle 10 N.º 100, Buenos Aires')).toBeInTheDocument()
   })
 
   it('displays the assigned samples inside the confirmation dialog', async () => {
@@ -579,17 +477,13 @@ describe('RetiroDeMuestrasPantalla', () => {
     const dialog = await openConfirmation(user)
     const content = within(dialog)
 
-    expect(
-      content.getByText('Muestras a retirar (1)'),
-    ).toBeInTheDocument()
+    expect(content.getByText('Muestras a retirar (1)')).toBeInTheDocument()
 
     expect(content.getByText('Muestra #10')).toBeInTheDocument()
     expect(content.getByText('Estudio #20')).toBeInTheDocument()
     expect(content.getByText('Volumen: 3.5 ml')).toBeInTheDocument()
 
-    expect(
-      content.queryByText('Muestra #11'),
-    ).not.toBeInTheDocument()
+    expect(content.queryByText('Muestra #11')).not.toBeInTheDocument()
   })
 
   it('allows cancelling without registering a pickup', async () => {
@@ -613,9 +507,7 @@ describe('RetiroDeMuestrasPantalla', () => {
 
     await waitForConfirmationToClose()
 
-    expect(
-      queriesTo(mock, PICKUP_ENDPOINT),
-    ).toHaveLength(0)
+    expect(queriesTo(mock, PICKUP_ENDPOINT)).toHaveLength(0)
 
     expect(getFirstPickupButton()).toBeEnabled()
   })
@@ -628,61 +520,43 @@ describe('RetiroDeMuestrasPantalla', () => {
     await confirmPickup(user)
     await waitForConfirmationToClose()
 
-    expect(
-      queriesTo(mock, PICKUP_ENDPOINT).map(
-        (query) => query.get('date'),
-      ),
-    ).toEqual([getOperationalDate()])
+    expect(queriesTo(mock, PICKUP_ENDPOINT).map((query) => query.get('date'))).toEqual([
+      getOperationalDate(),
+    ])
 
-    const pickupRequests = mock.mock.calls.filter(
-      ([input, init]) => {
-        const url = new URL(String(input), 'http://localhost')
+    const pickupRequests = mock.mock.calls.filter(([input, init]) => {
+      const url = new URL(String(input), 'http://localhost')
 
-        return (
-          init?.method === 'POST' &&
-          url.pathname === '/logistics/daily-route/stops/1/pickup'
-        )
-      },
-    )
+      return init?.method === 'POST' && url.pathname === '/logistics/daily-route/stops/1/pickup'
+    })
 
     expect(pickupRequests).toHaveLength(1)
     expect(pickupRequests[0][1]?.body).toBeUndefined()
 
-    expect(
-      queriesTo(mock, ROUTE_ENDPOINT),
-    ).toHaveLength(2)
+    expect(queriesTo(mock, ROUTE_ENDPOINT)).toHaveLength(2)
   })
 
   it('prevents duplicate submissions while registering a pickup', async () => {
-    let resolvePickup:
-      | ((response: Response) => void)
-      | undefined
+    let resolvePickup: ((response: Response) => void) | undefined
 
     let pickupRequests = 0
     let currentRoute = createRoute()
 
     vi.stubGlobal(
       'fetch',
-      vi.fn(
-        (input: RequestInfo | URL, init?: RequestInit) => {
-          const url = new URL(String(input), 'http://localhost')
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), 'http://localhost')
 
-          if (
-            init?.method === 'POST' &&
-            url.pathname.endsWith('/pickup')
-          ) {
-            pickupRequests += 1
+        if (init?.method === 'POST' && url.pathname.endsWith('/pickup')) {
+          pickupRequests += 1
 
-            return new Promise<Response>((resolve) => {
-              resolvePickup = resolve
-            })
-          }
+          return new Promise<Response>((resolve) => {
+            resolvePickup = resolve
+          })
+        }
 
-          return Promise.resolve(
-            jsonResponse(currentRoute),
-          )
-        },
-      ),
+        return Promise.resolve(jsonResponse(currentRoute))
+      }),
     )
 
     const user = userEvent.setup()
@@ -697,12 +571,9 @@ describe('RetiroDeMuestrasPantalla', () => {
       }),
     )
 
-    const submittingButton = within(dialog).getByRole(
-      'button',
-      {
-        name: 'Registrando...',
-      },
-    )
+    const submittingButton = within(dialog).getByRole('button', {
+      name: 'Registrando...',
+    })
 
     expect(submittingButton).toBeDisabled()
 
@@ -717,16 +588,11 @@ describe('RetiroDeMuestrasPantalla', () => {
     expect(pickupRequests).toBe(1)
 
     currentRoute = createRoute({
-      stops: [
-        COMPLETED_FIRST_STOP,
-        SECOND_STOP,
-      ],
+      stops: [COMPLETED_FIRST_STOP, SECOND_STOP],
     })
 
     await act(async () => {
-      resolvePickup!(
-        jsonResponse(PICKUP_CONFIRMATION),
-      )
+      resolvePickup!(jsonResponse(PICKUP_CONFIRMATION))
     })
 
     await waitForConfirmationToClose()
@@ -743,16 +609,10 @@ describe('RetiroDeMuestrasPantalla', () => {
     await confirmPickup(user)
     await waitForConfirmationToClose()
 
-    expect(
-      within(
-        getStopCard('1. Laboratorio Norte'),
-      ).getByText('Completado'),
-    ).toBeInTheDocument()
+    expect(within(getStopCard('1. Laboratorio Norte')).getByText('Completado')).toBeInTheDocument()
 
     expect(
-      screen.getByText(
-        'Se registró correctamente el retiro de muestras de Laboratorio Norte.',
-      ),
+      screen.getByText('Se registró correctamente el retiro de muestras de Laboratorio Norte.'),
     ).toBeInTheDocument()
   })
 
@@ -776,10 +636,7 @@ describe('RetiroDeMuestrasPantalla', () => {
     mockApi({
       [ROUTE_ENDPOINT]: {
         body: createRoute({
-          stops: [
-            COMPLETED_FIRST_STOP,
-            COMPLETED_SECOND_STOP,
-          ],
+          stops: [COMPLETED_FIRST_STOP, COMPLETED_SECOND_STOP],
         }),
       },
     })
@@ -787,9 +644,7 @@ describe('RetiroDeMuestrasPantalla', () => {
     renderPage()
 
     expect(
-      await screen.findByText(
-        'Se completaron todos los retiros del recorrido.',
-      ),
+      await screen.findByText('Se completaron todos los retiros del recorrido.'),
     ).toBeInTheDocument()
 
     expect(
@@ -820,17 +675,11 @@ describe('RetiroDeMuestrasPantalla', () => {
     await confirmPickup(user)
     await waitForConfirmationToClose()
 
-    expect(
-      screen.getByRole('alert'),
-    ).toHaveTextContent(
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'La muestra ya no está disponible para retiro.',
     )
 
-    expect(
-      screen.queryByText(
-        /Se registró correctamente el retiro/,
-      ),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/Se registró correctamente el retiro/)).not.toBeInTheDocument()
   })
 
   it('recovers the persisted route after a failed pickup request', async () => {
@@ -845,10 +694,7 @@ describe('RetiroDeMuestrasPantalla', () => {
             routeRequests === 1
               ? createRoute()
               : createRoute({
-                  stops: [
-                    COMPLETED_FIRST_STOP,
-                    SECOND_STOP,
-                  ],
+                  stops: [COMPLETED_FIRST_STOP, SECOND_STOP],
                 }),
         }
       },
@@ -868,17 +714,11 @@ describe('RetiroDeMuestrasPantalla', () => {
     await confirmPickup(user)
     await waitForConfirmationToClose()
 
-    expect(
-      within(
-        getStopCard('1. Laboratorio Norte'),
-      ).getByText('Completado'),
-    ).toBeInTheDocument()
+    expect(within(getStopCard('1. Laboratorio Norte')).getByText('Completado')).toBeInTheDocument()
 
     expect(getSecondPickupButton()).toBeEnabled()
 
-    expect(
-      queriesTo(mock, ROUTE_ENDPOINT),
-    ).toHaveLength(2)
+    expect(queriesTo(mock, ROUTE_ENDPOINT)).toHaveLength(2)
   })
 
   it('preserves a successful pickup when the subsequent route request fails', async () => {
@@ -911,15 +751,9 @@ describe('RetiroDeMuestrasPantalla', () => {
     await confirmPickup(user)
     await waitForConfirmationToClose()
 
-    expect(
-      within(
-        getStopCard('1. Laboratorio Norte'),
-      ).getByText('Completado'),
-    ).toBeInTheDocument()
+    expect(within(getStopCard('1. Laboratorio Norte')).getByText('Completado')).toBeInTheDocument()
 
-    expect(
-      screen.getByRole('alert'),
-    ).toHaveTextContent(
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'El retiro fue registrado, pero no se pudo actualizar el recorrido.',
     )
 
@@ -963,14 +797,10 @@ describe('RetiroDeMuestrasPantalla', () => {
     expect(getSecondPickupButton()).toBeDisabled()
 
     expect(
-      screen.getByText(
-        /Las confirmaciones de retiro están temporalmente deshabilitadas/,
-      ),
+      screen.getByText(/Las confirmaciones de retiro están temporalmente deshabilitadas/),
     ).toBeInTheDocument()
 
-    expect(
-      screen.getByRole('alert'),
-    ).toHaveTextContent(
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'No se pudo verificar el estado actual del recorrido.',
     )
   })
@@ -999,10 +829,7 @@ describe('RetiroDeMuestrasPantalla', () => {
 
         return {
           body: createRoute({
-            stops: [
-              COMPLETED_FIRST_STOP,
-              SECOND_STOP,
-            ],
+            stops: [COMPLETED_FIRST_STOP, SECOND_STOP],
           }),
         }
       },
@@ -1030,14 +857,10 @@ describe('RetiroDeMuestrasPantalla', () => {
       expect(getSecondPickupButton()).toBeEnabled()
     })
 
-    expect(
-      screen.queryByRole('alert'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
     expect(
-      screen.queryByText(
-        /Las confirmaciones de retiro están temporalmente deshabilitadas/,
-      ),
+      screen.queryByText(/Las confirmaciones de retiro están temporalmente deshabilitadas/),
     ).not.toBeInTheDocument()
 
     expect(routeRequests).toBe(3)
@@ -1053,9 +876,7 @@ describe('RetiroDeMuestrasPantalla', () => {
     await waitForConfirmationToClose()
 
     expect(
-      within(
-        getStopCard('1. Laboratorio Norte'),
-      ).getByText(
+      within(getStopCard('1. Laboratorio Norte')).getByText(
         `Retiro registrado: ${formatLogisticsDateTime(PICKUP_TIME)}`,
       ),
     ).toBeInTheDocument()
