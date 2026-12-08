@@ -28,6 +28,12 @@ def test_el_simulador_es_el_modo_por_defecto(nombre):
 @pytest.mark.parametrize("nombre", INTEGRACIONES)
 def test_modo_real_devuelve_el_cliente_real(nombre, monkeypatch):
     monkeypatch.setattr(get_settings(), f"integracion_{nombre}", "real")
+
+    if nombre == "fedex":
+        monkeypatch.setattr(get_settings(), "fedex_url", "https://fedex.example.com")
+        monkeypatch.setattr(get_settings(), "fedex_username", "test-user")
+        monkeypatch.setattr(get_settings(), "fedex_password", "test-password")
+
     modulo = importlib.import_module(f"app.integrations.{nombre}")
     adaptador = getattr(modulo, f"obtener_{nombre}")()
     assert type(adaptador).__name__.endswith("Real")
