@@ -49,6 +49,31 @@ describe('api', () => {
     expect(readSession()).not.toBeNull()
   })
 
+  it('handles the expiry once when several requests are rejected at the same time', async () => {
+    saveSession({ token: 'abc', rol: 'paciente', mustChangePassword: false })
+    mockApi({
+      'GET /a': { status: 401, body: { detalle: 'x', code: 'invalid_session' } },
+      'GET /b': { status: 401, body: { detalle: 'x', code: 'invalid_session' } },
+      'GET /c': { status: 401, body: { detalle: 'x', code: 'invalid_session' } },
+    })
+    const listener = vi.fn()
+    window.addEventListener(SESSION_EXPIRED_EVENT, listener)
+    await Promise.allSettled([api('/a'), api('/b'), api('/c')])
+    window.removeEventListener(SESSION_EXPIRED_EVENT, listener)
+    expect(listener).toHaveBeenCalledOnce()
+  })
+
+  it('a 403 keeps the session and shows the permission message', async () => {
+    saveSession({ token: 'abc', rol: 'paciente', mustChangePassword: false })
+    mockApi({ 'GET /something': { status: 403, body: { detalle: 'No tenés permiso.' } } })
+    const listener = vi.fn()
+    window.addEventListener(SESSION_EXPIRED_EVENT, listener)
+    await expect(api('/something')).rejects.toThrow('No tenés permiso.')
+    window.removeEventListener(SESSION_EXPIRED_EVENT, listener)
+    expect(readSession()).not.toBeNull()
+    expect(listener).not.toHaveBeenCalled()
+  })
+
   describe('no role override', () => {
     afterEach(() => localStorage.clear())
 

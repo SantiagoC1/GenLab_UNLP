@@ -23,7 +23,24 @@ export function readSession(): Session | null {
 }
 
 export function saveSession(session: Session): void {
+  sessionExpiryHandled = false
   sessionStorage.setItem(SESSION_KEY, JSON.stringify(session))
+}
+
+// Set once the expiry of the session was handled, so parallel failed requests react only once.
+// A new session (saveSession) resets it.
+let sessionExpiryHandled = false
+
+/** Marks the expiry as handled. Returns false when it already was. */
+export function markSessionExpired(): boolean {
+  if (sessionExpiryHandled) return false
+  sessionExpiryHandled = true
+  return true
+}
+
+/** True from the moment the session expired until a new one is saved. */
+export function isSessionExpired(): boolean {
+  return sessionExpiryHandled
 }
 
 export function clearSession(): void {
