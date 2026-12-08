@@ -2,6 +2,7 @@
 
 import re
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -777,3 +778,114 @@ def test_the_dashboard_shows_spread_with_the_retimed_seed(db):
     assert {s.state for s in stuck.stuck_now} >= {"Creado", "Pagado", "Autorizado"}
     delays = dashboard.payment_delays(snapshot, datetime.now(UTC), 7)
     assert delays.overdue and dashboard.debts(snapshot, period, datetime.now(UTC)).by_patient
+
+
+# --- the reset knows every table that points to studies -----------------------------------------
+
+SCHEMA = Path(__file__).resolve().parents[2] / "supabase" / "schema.sql"
+STUDY_REFERENCE = re.compile(
+    r"references\s+(?:public\.)?studies\b\s*(?:\(\s*\w+\s*\))?(\s+on\s+delete\s+(cascade|set\s+null))?",
+    re.IGNORECASE,
+)
+STATEMENT_TABLE = re.compile(
+    r"(?:create\s+table(?:\s+if\s+not\s+exists)?|alter\s+table(?:\s+only)?)\s+(?:public\.)?(\w+)",
+    re.IGNORECASE,
+)
+
+
+def tables_pointing_to_studies() -> dict[str, bool]:
+    """Every table of `schema.sql` with a foreign key to `studies`, and whether it blocks the
+    delete of a study (no `on delete cascade` or `set null`)."""
+    text = re.sub(r"--[^\n]*", "", SCHEMA.read_text(encoding="utf-8"))
+    found: dict[str, bool] = {}
+    for statement in text.split(";"):
+        references = list(STUDY_REFERENCE.finditer(statement))
+        table_name = STATEMENT_TABLE.search(statement)
+        if references and table_name:
+            blocks = any(r.group(1) is None for r in references)
+            found[table_name.group(1)] = found.get(table_name.group(1), False) or blocks
+    return found
+
+
+def test_the_parser_of_the_schema_finds_the_tables_that_point_to_studies():
+    found = tables_pointing_to_studies()
+
+    assert {"payments", "appointments", "samples", "resamplings", "raw_data", "analyses"} <= {
+        name for name, blocks in found.items() if blocks
+    }
+    assert found["budgets"] is False and found["study_genes"] is False
+
+
+def test_the_reset_knows_every_table_with_a_foreign_key_to_studies():
+    unknown = set(tables_pointing_to_studies()) - set(seed.STUDY_DEPENDENTS)
+
+    assert not unknown, (
+        f"supabase/schema.sql has tables that reference studies and the reset of the seed does "
+        f"not delete: {sorted(unknown)}. Add them to STUDY_DEPENDENTS in scripts/seed.py."
+    )
+
+
+def test_the_reset_deletes_study_genes_before_the_analyses_they_point_to():
+    order = seed.STUDY_DEPENDENTS
+
+    assert order.index("study_genes") < order.index("analyses")
+    assert len(order) == len(set(order))
+
+
+def test_reset_deletes_the_dependents_that_block_the_delete_of_the_studies(db, monkeypatch):
+    """With the foreign keys of schema.sql emulated: raw_data, analyses (and the variants and the
+    genes that point to them) and a notification hang from a seed study."""
+    seed.run(with_filler=False)
+    seed_ids = [s["id"] for s in seed_studies(db)]
+    mine, kept = seed_ids[0], 1  # study 1 belongs to another doctor and stays
+    for study in (mine, kept):
+        db.table("raw_data").insert({"id": study, "study_id": study, "file_path": "x"}).execute()
+        db.table("analyses").insert({"id": study, "study_id": study}).execute()
+        db.table("variants").insert({"analysis_id": study, "gene": "GLA"}).execute()
+        db.table("notifications").insert({"study_id": study, "message": "m"}).execute()
+    db.table("study_genes").insert({"study_id": mine, "gene": "ZZZ", "analysis_id": mine}).execute()
+    blocking = {name for name, blocks in tables_pointing_to_studies().items() if blocks}
+    real_table = db.table
+
+    def with_foreign_keys(name):
+        query = real_table(name)
+        if name in ("studies", "analyses"):
+            execute = query.execute
+
+            def checked():
+                if query.mode == "delete":
+                    _refuse_if_pointed_to(db, name, query, blocking)
+                result = execute()
+                if query.mode == "delete" and name == "analyses":  # variants: on delete cascade
+                    alive = {a["id"] for a in db.rows("analyses")}
+                    db.tables["variants"] = [
+                        v for v in db.rows("variants") if v["analysis_id"] in alive
+                    ]
+                return result
+
+            query.execute = checked
+        return query
+
+    monkeypatch.setattr(db, "table", with_foreign_keys)
+
+    seed.reset()  # raw_data_study_id_fkey would fail here without the fix
+
+    for name in ("raw_data", "analyses", "notifications"):
+        assert [r["study_id"] for r in db.rows(name)] == [kept]
+    assert [v["analysis_id"] for v in db.rows("variants")] == [kept]
+    assert [s["id"] for s in db.rows("studies")] == [kept]
+
+
+def _refuse_if_pointed_to(db, name, query, blocking) -> None:
+    """The foreign keys: a study with rows in a blocking table, or an analysis a gene points to,
+    cannot be deleted."""
+    doomed = [r for r in db.rows(name) if all(f(r) for f in query.filters)]
+    if name == "studies":
+        for table_name in blocking:
+            pointed = {r["study_id"] for r in db.rows(table_name)}
+            if pointed & {r["id"] for r in doomed}:
+                raise RuntimeError(f'violates foreign key constraint "{table_name}_study_id_fkey"')
+    else:
+        pointed = {g["analysis_id"] for g in db.rows("study_genes") if g.get("analysis_id")}
+        if pointed & {r["id"] for r in doomed}:
+            raise RuntimeError('violates foreign key constraint "study_genes_analysis_id_fkey"')
