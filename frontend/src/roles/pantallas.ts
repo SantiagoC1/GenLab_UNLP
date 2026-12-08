@@ -6,6 +6,7 @@ import GerenteMedicoPatologiasPantalla from './gerente_medico/PatologiasPantalla
 import GerenteMedicoEstrategiaCdssPantalla from './gerente_medico/EstrategiaCdssPantalla'
 import GerenteMedicoGenerarCuponesPantalla from './gerente_medico/GenerarCuponesPantalla'
 import GerenteMedicoAsignarCuponesMedicosPantalla from './gerente_medico/AsignarCuponesMedicosPantalla'
+import TableroPantalla from './gerente_medico/TableroPantalla'
 import MedicoTratanteEstudiosPantalla from './medico_tratante/EstudiosPantalla'
 import MedicoTratanteAltaPacientePantalla from './medico_tratante/AltaPacientePantalla'
 import MedicoTratanteAltaEstudioPantalla from './medico_tratante/AltaEstudioPantalla'
@@ -79,6 +80,12 @@ export const PANTALLAS: Pantalla[] = [
     componente: AdministradorGeneralAltaUsuarioPantalla,
   },
   {
+    rol: 'administrador_general',
+    ruta: 'tablero',
+    titulo: 'Tablero de gerencia',
+    componente: TableroPantalla,
+  },
+  {
     rol: 'gerente_medico',
     ruta: 'patologias',
     titulo: 'Patologías lisosomales',
@@ -101,6 +108,12 @@ export const PANTALLAS: Pantalla[] = [
     ruta: 'asignar-cupones-medicos',
     titulo: 'Asignar cupones al médico tratante',
     componente: GerenteMedicoAsignarCuponesMedicosPantalla,
+  },
+  {
+    rol: 'gerente_medico',
+    ruta: 'tablero',
+    titulo: 'Tablero de gerencia',
+    componente: TableroPantalla,
   },
   {
     rol: 'medico_tratante',
