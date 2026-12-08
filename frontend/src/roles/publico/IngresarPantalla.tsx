@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { PageHeader } from '../../components/PageHeader'
@@ -13,6 +13,8 @@ import { useRol } from '../rol-context'
 export default function IngresarPantalla() {
   const { startSession } = useRol()
   const navigate = useNavigate()
+  const routeState = useLocation().state as { expired?: boolean; from?: Location } | null
+  const expired = routeState?.expired === true
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -23,9 +25,15 @@ export default function IngresarPantalla() {
   const enter = (response: SessionResponse) => {
     const session = toSession(response)
     startSession(session)
+    // Back to where the person was, when that screen belongs to the role that just came in.
+    const from = routeState?.from
+    const back =
+      from && (from.pathname.startsWith(`/${session.rol}/`) || from.pathname === '/avisos')
+        ? `${from.pathname}${from.search ?? ''}`
+        : null
     const destination = session.mustChangePassword
       ? '/cambiar-contrasena'
-      : `/${session.rol}/${initialScreen(session.rol)}`
+      : (back ?? `/${session.rol}/${initialScreen(session.rol)}`)
     navigate(destination, { replace: true })
   }
 
@@ -67,6 +75,11 @@ export default function IngresarPantalla() {
   return (
     <section>
       <PageHeader title="Ingresar al sistema" />
+      {expired && (
+        <Alert kind="warning" className="mt-4">
+          Tu sesión venció. Volvé a ingresar.
+        </Alert>
+      )}
 
       {!asksForCode ? (
         <form onSubmit={submitCredentials} className="mt-6 space-y-4">

@@ -1,9 +1,13 @@
-import { clearSession, readSession } from './session'
+import { reportNetworkFailure } from './connection'
+import { clearSession, markSessionExpired, readSession } from './session'
 
 /** Base URL of the backend. The single place that defines the default; import it, do not repeat it. */
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 export const SESSION_EXPIRED_EVENT = 'genlab:session-expired'
+
+/** A request without its own signal is cut after this long (the CDSS takes ~28 s when cold). */
+export const REQUEST_TIMEOUT_MS = 60_000
 
 export interface FieldError {
   field: string
@@ -23,9 +27,39 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The single place that reacts to a rejected session. Only a 401 `invalid_session` on a request
+ * made with a session ends it (a plain 401 is wrong credentials; a 403 keeps the session), and
+ * only the first one of several parallel requests does.
+ */
+export function handleInvalidSession(status: number, code: string | undefined): void {
+  if (status !== 401 || code !== 'invalid_session' || !readSession()) return
+  if (!markSessionExpired()) return
+  clearSession()
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+}
+
+/**
+ * fetch with the shared failure handling: a request that gets no answer at all (TypeError) asks
+ * the connection monitor to confirm with /health. A timeout or an abort is not that: it is thrown
+ * as is and the screen shows its own error.
+ */
+export async function request(url: string, init: RequestInit = {}): Promise<Response> {
+  const controller = init.signal ? null : new AbortController()
+  const timer = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null
+  try {
+    return await fetch(url, controller ? { ...init, signal: controller.signal } : init)
+  } catch (error) {
+    if (error instanceof TypeError) void reportNetworkFailure()
+    throw error
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const session = readSession()
-  const response = await fetch(`${API_URL}${path}`, {
+  const response = await request(`${API_URL}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -35,10 +69,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
-    if (response.status === 401 && body.code === 'invalid_session') {
-      clearSession()
-      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
-    }
+    handleInvalidSession(response.status, body.code)
     // `detalle` es el formato de error de todo el backend (core/errors.py)
     const message = body.detalle ?? body.detail ?? response.statusText
     const retryAfter = Number(response.headers.get('Retry-After'))
