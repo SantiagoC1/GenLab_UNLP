@@ -17,9 +17,9 @@ from app.core.errors import (
 )
 from app.core.security import CHALLENGE, create_session_token, create_token, decode_token
 from app.database import new_auth_client, supabase_admin
-from app.integrations.avisos import obtener_avisos
 from app.modules.acceso import repository
 from app.modules.acceso.catalogs import PROVINCES
+from app.modules.avisos.servicio import send_account_credentials
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +138,11 @@ def create_user_as_admin(data: dict, admin_user: dict):
     if get_settings().integracion_avisos == "simulador":
         logger.warning("[simulador de avisos] credenciales enviadas a %s", user["email"])
     try:
-        sent = obtener_avisos().enviar_aviso(user["email"], "mail", message)
+        sent = send_account_credentials(
+            user_id=user["id"],
+            email=user["email"],
+            message=message,
+        )
     except Exception:
         sent = False
     if not sent:

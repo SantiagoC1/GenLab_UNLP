@@ -17,7 +17,10 @@ from app.core.enums import EstadoEstudio
 from app.core.errors import BusinessRuleError, InvalidIntegration
 from app.integrations.mercadopago import MercadoPagoIntegracion, PagoNoEncontrado
 from app.modules.presupuesto_pago.importes import convertir_a_ars, total_pagado_ars
-from app.modules.presupuesto_pago.paciente import PacienteServicio, avisar
+from app.modules.presupuesto_pago.paciente import (
+    PacienteServicio,
+    notify_study_safely,
+)
 from app.modules.presupuesto_pago.repositorio import AsientoFinanciero, EstudioParaPresupuesto
 from app.modules.presupuesto_pago.schemas import (
     CheckoutSalida,
@@ -202,11 +205,17 @@ class MercadoPagoServicio:
         estudio = self.repositorio.cambiar_estado(
             estudio.id, EstadoEstudio.PAGADO, ahora, usuario_id
         )
-        avisado = avisar(
-            self.paciente.avisos,
-            estudio.contacto_paciente,
-            f"Recibimos el pago de su estudio (USD {importe}). Ya puede sacar su turno de extracción.",
+        avisado = notify_study_safely(
+            integration=self.paciente.avisos,
+            recipient=estudio.contacto_paciente,
+            message=(
+                f"Recibimos el pago de su estudio (USD {importe}). "
+                "Ya puede sacar su turno de extracción."
+            ),
+            study_id=estudio.id,
+            event_key=f"mp-payment-{pago['id']}",
         )
+
         return self._aprobado(estudio, asiento, original, avisado)
 
     # --- helpers ---------------------------------------------------------------------------

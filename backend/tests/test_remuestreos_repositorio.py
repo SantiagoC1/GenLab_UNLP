@@ -9,7 +9,6 @@ from app.modules.presupuesto_pago.estado import can_transition
 from app.modules.turnos import remuestreos
 from app.modules.turnos.reglas import ARG, MOTIVO_ADN, MOTIVO_CALIDAD
 from app.modules.turnos.remuestreos import (
-    RepositorioRemuestreosEnMemoria,
     RepositorioRemuestreosSupabase,
 )
 
@@ -150,14 +149,27 @@ def test_listar_devuelve_los_del_estudio_del_primero_al_ultimo(repositorio):
     assert [r.detalle for r in repositorio.listar(1)] == ["Uno", "Dos"]
 
 
-def test_con_dev_auth_se_usa_la_memoria_y_sin_dev_auth_la_tabla(monkeypatch):
-    monkeypatch.setattr(remuestreos, "_supabase", RepositorioRemuestreosSupabase(tabla=object))
+@pytest.mark.parametrize("dev_auth_enabled", [True, False])
+def test_resampling_repository_is_independent_of_dev_auth(
+    monkeypatch,
+    dev_auth_enabled,
+):
+    repository = RepositorioRemuestreosSupabase(
+        tabla=object,
+    )
 
-    monkeypatch.setattr("app.core.dev_auth.is_enabled", lambda: True)
-    assert isinstance(remuestreos.obtener_repositorio(), RepositorioRemuestreosEnMemoria)
+    monkeypatch.setattr(
+        remuestreos,
+        "_supabase",
+        repository,
+    )
 
-    monkeypatch.setattr("app.core.dev_auth.is_enabled", lambda: False)
-    assert isinstance(remuestreos.obtener_repositorio(), RepositorioRemuestreosSupabase)
+    monkeypatch.setattr(
+        "app.core.dev_auth.is_enabled",
+        lambda: dev_auth_enabled,
+    )
+
+    assert remuestreos.obtener_repositorio() is repository
 
 
 # --- the new transition of the state model (needs the approval of Integrante A) ----------------

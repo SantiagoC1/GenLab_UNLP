@@ -32,3 +32,28 @@ services:
       - /app/node_modules
     depends_on:
       - backend
+
+  reminder-worker:
+    build: ./backend
+    env_file:
+      - path: .env
+        required: false
+    command: python -m scripts.reminder_worker
+    volumes:
+      - ./backend:/app
+    profiles:
+      - workers
+    restart: unless-stopped
+
+  logistics-worker:
+    profiles:
+      - workers
+    build:
+      context: ./backend
+    env_file:
+      - path: .env
+        required: false
+    command: python -m scripts.logistics_worker
+    volumes:
+      - ./backend:/app
+    restart: unless-stopped

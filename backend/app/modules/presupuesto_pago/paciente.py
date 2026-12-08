@@ -101,6 +101,42 @@ def avisar(avisos: AvisosIntegracion, destinatario: str, mensaje: str) -> bool:
         return False
 
 
+def notify_study_safely(
+    integration: AvisosIntegracion,
+    recipient: str,
+    message: str,
+    study_id: int,
+    event_key: str,
+) -> bool:
+    """Notify a study event without reverting the completed operation."""
+    try:
+        return integration.notify_study(
+            recipient=recipient,
+            message=message,
+            study_id=study_id,
+            event_key=event_key,
+        )
+    except Exception:
+        return False
+
+
+def notify_role_safely(
+    integration: AvisosIntegracion,
+    role: str,
+    message: str,
+    study_id: int,
+) -> bool:
+    """Notify a role without reverting the completed operation."""
+    try:
+        return integration.notify_role(
+            role=role,
+            message=message,
+            study_id=study_id,
+        )
+    except Exception:
+        return False
+
+
 class PacienteServicio:
     def __init__(
         self,
@@ -219,16 +255,25 @@ class PacienteServicio:
             informado = True
 
         ahora = datetime.now(UTC)
-        # Nothing is recorded before this point, so leaving without paying changes nothing.
+
+        # Nothing is recorded before this point.
         estudio = self.repositorio.cambiar_estado(
             estudio.id, EstadoEstudio.PAGADO, ahora, usuario_id
         )
+
         asiento = self.repositorio.registrar_asiento(estudio, importe, metodo, ahora, codigo)
-        avisado = avisar(
-            self.avisos,
-            estudio.contacto_paciente,
-            f"Recibimos el pago de su estudio (USD {importe}). Ya puede sacar su turno de extracción.",
+
+        avisado = notify_study_safely(
+            integration=self.avisos,
+            recipient=estudio.contacto_paciente,
+            message=(
+                f"Recibimos el pago de su estudio (USD {importe}). "
+                "Ya puede sacar su turno de extracción."
+            ),
+            study_id=estudio.id,
+            event_key=f"payment-{estudio.id}",
         )
+
         return PagoSalida(
             estudio_id=estudio.id,
             estado=estudio.estado,
@@ -333,47 +378,69 @@ class PacienteServicio:
     # --- M4-RF8: request the reauthorization with a court decision ---------------------------
 
     def enviar_demanda(
-        self, contacto: str, estudio_id: int, contenido: bytes, nombre: str | None
+        self,
+        contacto: str,
+        estudio_id: int,
+        contenido: bytes,
+        nombre: str | None,
     ) -> DemandaEnviadaSalida:
         estudio = self.estudio_del_paciente(contacto, estudio_id)
         cobertura = estudio.cobertura
+
         if estudio.estado != EstadoEstudio.RECHAZADO or cobertura is None:
             raise BusinessRuleError(
                 "Solo se puede pedir la reautorización de un estudio Rechazado.",
                 code="estudio_no_rechazado",
             )
+
         if cobertura.tiene_demanda:
             raise BusinessRuleError(
                 "Ya enviaste la demanda: el laboratorio está revisando la reautorización.",
                 code="demanda_ya_enviada",
             )
+
         self.exigir_pdf(contenido)
 
-        # The module first: if it refuses (not rejected there, one already open, too big) nothing
-        # is stored here. It answers with the same two URLs, which are kept.
+        # Submit the court decision to the external module before
+        # persisting it locally.
         if cobertura.identificador_externo:
             solicitud = llamar_obras_sociales(
-                self.obras_sociales.cargar_demanda, cobertura.identificador_externo, contenido
+                self.obras_sociales.cargar_demanda,
+                cobertura.identificador_externo,
+                contenido,
             )
+
             cobertura.url_autorizar = solicitud.url_autorizar or cobertura.url_autorizar
+
             cobertura.url_rechazar = solicitud.url_rechazar or cobertura.url_rechazar
 
         cobertura.demanda = contenido
+
         cobertura.demanda_nombre = (unquote(nombre or "").strip() or "demanda.pdf")[:120]
+
         cobertura.demanda_en = datetime.now(UTC)
-        self.repositorio.guardar_cobertura(estudio.id, cobertura)
-        # [assumption] scenario 19: the administrative user is notified.
-        avisado = avisar(
-            self.avisos,
-            DESTINO_ADMINISTRATIVO,
-            f"{estudio.paciente} adjuntó una demanda para pedir la reautorización del "
-            f"estudio {estudio.id} ({cobertura.obra_social}).",
+
+        self.repositorio.guardar_cobertura(
+            estudio.id,
+            cobertura,
         )
+
+        notified = notify_role_safely(
+            integration=self.avisos,
+            role=DESTINO_ADMINISTRATIVO,
+            message=(
+                f"{estudio.paciente} adjuntó una demanda para pedir "
+                f"la reautorización del estudio {estudio.id} "
+                f"({cobertura.obra_social})."
+            ),
+            study_id=estudio.id,
+        )
+
         return DemandaEnviadaSalida(
             estudio_id=estudio.id,
             estado=estudio.estado,
             demanda_nombre=cobertura.demanda_nombre,
-            administrativo_avisado=avisado,
+            administrativo_avisado=notified,
         )
 
     def quitar_cupon(self, contacto: str, estudio_id: int) -> EstudioDelPacienteSalida:

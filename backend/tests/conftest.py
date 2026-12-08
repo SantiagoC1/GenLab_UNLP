@@ -1,13 +1,34 @@
 import os
 
-os.environ.setdefault("SUPABASE_URL", "http://localhost:54321")
-os.environ.setdefault("SUPABASE_KEY", "test-anon-key")
-os.environ.setdefault("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
-# Solo para los tests: la clave real de los tokens va en el .env propio
-os.environ.setdefault("SECRET_KEY", "clave-solo-para-los-tests-0123456789-abcdef")
-for integration in ("SNOMED", "CDSS", "APIGEN", "FAMILIOGRAMA"):
+# Las pruebas nunca deben utilizar credenciales de Supabase reales.
+os.environ["SUPABASE_URL"] = "http://localhost:54321"
+os.environ["SUPABASE_KEY"] = "test-anon-key"
+os.environ["SUPABASE_SERVICE_ROLE_KEY"] = "test-service-role-key"
+
+# Clave exclusiva para las pruebas.
+os.environ["SECRET_KEY"] = "clave-solo-para-los-tests-0123456789-abcdef"
+
+# Desactivar la autenticación y la carga de datos de desarrollo.
+os.environ["DEV_AUTH"] = "false"
+os.environ["DEV_SEED_DEMO"] = "false"
+
+# Las integraciones externas utilizan simuladores por defecto durante las pruebas.
+for integration in (
+    "SNOMED",
+    "CDSS",
+    "APIGEN",
+    "FAMILIOGRAMA",
+    "CUPONES",
+    "OBRAS_SOCIALES",
+    "AVISOS",
+    "OPTIMIZACION_RECORRIDO",
+    "FEDEX",
+    "MINISTERIO_SALUD",
+    "MERCADOPAGO",
+):
     os.environ[f"INTEGRACION_{integration}"] = "simulador"
 
+os.environ["CHATBOT_INTEGRATION"] = "simulador"
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 

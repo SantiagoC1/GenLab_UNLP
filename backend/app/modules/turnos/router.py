@@ -7,12 +7,14 @@ from fastapi.responses import Response
 from app.core.enums import Rol
 from app.core.security import require_role
 from app.integrations.avisos import AvisosIntegracion, obtener_avisos
+from app.modules.avisos.servicio import build_study_notifications
 from app.modules.presupuesto_pago.repositorio import RepositorioEstudios
 from app.modules.presupuesto_pago.repositorio import obtener_repositorio as obtener_estudios
 from app.modules.turnos import reglas
 from app.modules.turnos.remuestreos import RepositorioRemuestreos
 from app.modules.turnos.remuestreos import obtener_repositorio as obtener_remuestreos
 from app.modules.turnos.repositorio import RepositorioTurnos, obtener_repositorio
+from app.modules.turnos.repositorio_supabase import RepositorioTurnosSupabase
 from app.modules.turnos.schemas import (
     AgendaSalida,
     CancelacionSalida,
@@ -48,6 +50,9 @@ def obtener_servicio(
     ahora: Annotated[datetime, Depends(reglas.ahora)],
     remuestreos: Annotated[RepositorioRemuestreos, Depends(obtener_remuestreos)],
 ) -> TurnosServicio:
+    if isinstance(turnos, RepositorioTurnosSupabase):
+        avisos = build_study_notifications(avisos)
+
     return TurnosServicio(turnos, estudios, avisos, ahora, remuestreos)
 
 
@@ -173,8 +178,13 @@ def solicitar_remuestreo_por_adn(
     usuario: Annotated[dict, Depends(exigir_bioinformatico)],
     servicio: Servicio,
 ) -> RemuestreoSalida:
-    """El bioinformático informa ADN insuficiente: se habilita un remuestreo sin costo."""
-    return servicio.solicitar_remuestreo_por_adn(estudio_id, datos.detalle, usuario["id"])
+    """Request a new sample without additional cost for insufficient DNA."""
+    return servicio.solicitar_remuestreo_por_adn(
+        estudio_id=estudio_id,
+        detalle=datos.detalle,
+        usuario_id=usuario["id"],
+        expected_analysis_id=datos.expected_analysis_id,
+    )
 
 
 @router.get("/estudios/remuestreables", dependencies=administrativo)

@@ -1,11 +1,20 @@
 from datetime import UTC, datetime
+from unittest.mock import Mock
 
 import pytest
 
 from app.core.enums import EstadoEstudio, Rol
-from app.integrations.avisos import obtener_avisos
+from app.integrations.avisos import AvisosSimulador, obtener_avisos
 from app.integrations.obras_sociales import obtener_obras_sociales
 from app.main import app
+from app.modules.avisos.repositorio import Destinatario
+from app.modules.avisos.repositorio_memoria import (
+    RepositorioAvisosEnMemoria,
+)
+from app.modules.avisos.servicio import (
+    PersistentStudyNotifications,
+    ServicioAvisos,
+)
 from app.modules.presupuesto_pago.repositorio import obtener_repositorio
 from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
 from tests.fakes import AvisosCaido, AvisosEspia, ObrasSocialesFalsa
@@ -121,3 +130,156 @@ def test_si_el_aviso_falla_el_pago_igual_queda_asentado(client, entorno):
 def test_solo_el_paciente_paga(client, entorno, login_as):
     login_as(Rol.ADMINISTRATIVO_LABORATORIO)
     assert pagar(client).status_code == 403
+
+
+@pytest.fixture
+def persistent_payment_notifications(entorno):
+    study_repository, _ = entorno
+
+    recipient = Destinatario(
+        id="patient-1",
+        email=LUCIA,
+        rol=Rol.PACIENTE,
+        bloqueado=False,
+    )
+
+    notification_repository = RepositorioAvisosEnMemoria(
+        usuarios=[recipient],
+    )
+
+    integration = AvisosSimulador()
+
+    service = ServicioAvisos(
+        repositorio=notification_repository,
+        integracion=integration,
+    )
+
+    adapter = PersistentStudyNotifications(service)
+
+    app.dependency_overrides[obtener_avisos] = lambda: adapter
+
+    return study_repository, notification_repository, integration
+
+
+def test_private_payment_creates_an_internal_notification(
+    client,
+    persistent_payment_notifications,
+):
+    _, repository, _ = persistent_payment_notifications
+
+    response = pagar(client)
+
+    assert response.status_code == 201
+    assert response.json()["paciente_avisado"] is True
+
+    notifications = repository.listar_notificaciones("patient-1")
+
+    assert len(notifications) == 1
+    assert notifications[0].usuario_id == "patient-1"
+    assert notifications[0].estudio_id == 1
+    assert notifications[0].leida is False
+    assert "USD 500" in notifications[0].mensaje
+    assert "turno" in notifications[0].mensaje
+
+
+def test_private_payment_registers_the_external_delivery(
+    client,
+    persistent_payment_notifications,
+):
+    _, repository, _ = persistent_payment_notifications
+
+    response = pagar(client)
+
+    assert response.status_code == 201
+
+    delivery = repository.obtener_envio_por_clave("genlab-payment-1-patient-1")
+
+    notifications = repository.listar_notificaciones("patient-1")
+
+    assert delivery is not None
+    assert delivery.notificacion_id == notifications[0].id
+    assert delivery.destinatario == LUCIA
+    assert delivery.aviso_externo_id is not None
+    assert delivery.estado == "pendiente"
+
+
+def test_repeated_private_payment_does_not_duplicate_notifications(
+    client,
+    persistent_payment_notifications,
+):
+    studies, repository, integration = persistent_payment_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    first = pagar(client)
+    second = pagar(client)
+
+    assert first.status_code == 201
+    assert second.status_code == 409
+    assert len(studies.asientos) == 1
+
+    assert len(repository.listar_notificaciones("patient-1")) == 1
+
+    assert len(repository.envios) == 1
+
+    integration.crear_aviso.assert_called_once()
+
+
+def test_private_payment_without_confirmation_creates_no_notifications(
+    client,
+    persistent_payment_notifications,
+):
+    studies, repository, integration = persistent_payment_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    response = client.get("/presupuesto_pago/mis-estudios")
+
+    assert response.status_code == 200
+    assert studies.obtener(1).estado == EstadoEstudio.CREADO
+    assert studies.asientos == []
+
+    assert repository.listar_notificaciones("patient-1") == []
+    assert repository.envios == {}
+
+    integration.crear_aviso.assert_not_called()
+
+
+def test_private_payment_survives_external_notification_failure(
+    client,
+    persistent_payment_notifications,
+):
+    studies, repository, integration = persistent_payment_notifications
+
+    integration.crear_aviso = Mock(
+        side_effect=ConnectionError("External notification service unavailable.")
+    )
+
+    response = pagar(client)
+
+    assert response.status_code == 201
+    assert response.json()["paciente_avisado"] is False
+
+    assert studies.obtener(1).estado == EstadoEstudio.PAGADO
+    assert len(studies.asientos) == 1
+
+    assert len(repository.listar_notificaciones("patient-1")) == 1
+
+
+def test_another_patients_study_creates_no_payment_notification(
+    client,
+    persistent_payment_notifications,
+):
+    studies, repository, integration = persistent_payment_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    response = pagar(client, estudio_id=2)
+
+    assert response.status_code == 404
+    assert studies.asientos == []
+
+    assert repository.listar_notificaciones("patient-1") == []
+    assert repository.envios == {}
+
+    integration.crear_aviso.assert_not_called()

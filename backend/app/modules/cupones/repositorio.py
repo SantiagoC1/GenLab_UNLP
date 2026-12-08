@@ -4,14 +4,13 @@ The creation, validity and use of a coupon belong to the external coupons module
 only keep who holds each coupon.
 
 The real implementations are in repositorio_supabase.py (table `coupons`, reading `users` and
-`patients`). The ones in memory (repositorio_memoria.py) only serve `DEV_AUTH=true` and the tests.
+`patients`). The in-memory implementations are available for isolated tests through dependency
+injection. Repository selection is independent of the authentication mode.
 """
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
-
-from app.core import dev_auth
 
 
 @dataclass(frozen=True)
@@ -106,30 +105,18 @@ class RepositorioMedicos(ABC):
 
 
 def obtener_repositorio() -> RepositorioCupones:
-    if dev_auth.is_enabled():
-        from app.modules.cupones.repositorio_memoria import cupones_en_memoria
-
-        return cupones_en_memoria()
     from app.modules.cupones.repositorio_supabase import RepositorioCuponesSupabase
 
     return RepositorioCuponesSupabase()
 
 
 def obtener_repositorio_medicos() -> RepositorioMedicos:
-    if dev_auth.is_enabled():
-        from app.modules.cupones.repositorio_memoria import medicos_en_memoria
-
-        return medicos_en_memoria()
     from app.modules.cupones.repositorio_supabase import RepositorioMedicosSupabase
 
     return RepositorioMedicosSupabase()
 
 
 def obtener_repositorio_pacientes() -> RepositorioPacientes:
-    if dev_auth.is_enabled():
-        from app.modules.cupones.repositorio_memoria import pacientes_en_memoria
-
-        return pacientes_en_memoria()
     from app.modules.cupones.repositorio_supabase import RepositorioPacientesSupabase
 
     return RepositorioPacientesSupabase()

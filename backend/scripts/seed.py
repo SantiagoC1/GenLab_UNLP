@@ -119,6 +119,7 @@ STUDY_DEPENDENTS = (
     "authorizations",
     "budgets",
     "raw_data",
+    "reanalysis_requests",
     "analyses",
 )
 LOGISTICS_CHAIN = [

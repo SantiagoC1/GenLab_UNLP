@@ -1,7 +1,8 @@
 """Access to the studies for the budget, the coverage and the payment.
 
-`RepositorioEstudiosSupabase` (repositorio_supabase.py) is the real implementation. The one in
-memory (repositorio_memoria.py) only serves `DEV_AUTH=true` and the tests.
+`RepositorioEstudiosSupabase` (repositorio_supabase.py) is the real implementation.
+The in-memory implementation is available for isolated tests through dependency injection.
+Repository selection is independent of the authentication mode.
 """
 
 from abc import ABC, abstractmethod
@@ -9,7 +10,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from app.core import dev_auth
 from app.core.enums import EstadoEstudio
 
 PENDIENTE = "Pendiente"
@@ -182,10 +182,6 @@ class RepositorioEstudios(ABC):
 
 
 def obtener_repositorio() -> RepositorioEstudios:
-    if dev_auth.is_enabled():
-        from app.modules.presupuesto_pago.repositorio_memoria import repositorio_en_memoria
-
-        return repositorio_en_memoria()
     from app.modules.presupuesto_pago.repositorio_supabase import RepositorioEstudiosSupabase
 
     return RepositorioEstudiosSupabase()

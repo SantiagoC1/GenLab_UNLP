@@ -106,7 +106,9 @@ def test_the_seed_of_the_extraction_labs_is_the_one_of_the_demo_data():
 
 def test_the_migration_of_the_real_obras_sociales_client_only_adds_columns():
     migration = SCHEMA[SCHEMA.index("MIGRACIÓN obras sociales (cliente real)") :]
-    body = migration[migration.index("begin;") :]
+    start = migration.index("begin;")
+    end = migration.index("commit;", start) + len("commit;")
+    body = migration[start:end]
     statements = [line for line in body.splitlines() if line.strip() and not line.startswith("--")]
     assert statements[0] == "begin;" and statements[-1] == "commit;"
     columns = [line for line in statements[1:-1]]

@@ -9,31 +9,46 @@ import { PANTALLAS, initialScreen } from './roles/pantallas'
 import { useRol } from './roles/rol-context'
 import AvisosPantalla from './roles/comun/AvisosPantalla'
 
-// Development only: the page that shows every component of the UI kit (/dev/ui). In a build
-// import.meta.env.DEV is false, so this is removed and the page is never shipped.
+// Development only: the page that shows every component of the UI kit (/dev/ui).
+// This page is excluded from production builds.
 const DevUiPage = import.meta.env.DEV ? lazy(() => import('./components/ui/DevUiPage')) : null
 
 function ProtectedRoute() {
   const { session } = useRol()
   const location = useLocation()
+
   if (!session) {
-    // Only an expired session carries the notice and the way back; a manual logout does not.
+    // Only an expired session carries the notice and the way back.
+    // A manual logout does not.
     const state = isSessionExpired() ? { expired: true, from: location } : undefined
+
     return <Navigate to="/ingresar" replace state={state} />
   }
-  if (session.mustChangePassword) return <Navigate to="/cambiar-contrasena" replace />
+
+  if (session.mustChangePassword) {
+    return <Navigate to="/cambiar-contrasena" replace />
+  }
+
   return <Layout />
 }
 
 export default function App() {
   const { rol } = useRol()
-  const inicio = initialScreen(rol)
+
+  const initialRoute = initialScreen(rol)
+
+  const publicScreens = PANTALLAS.filter((screen) => screen.rol === 'publico')
+
+  const authorizedScreens = PANTALLAS.filter(
+    (screen) => screen.rol !== 'publico' && screen.rol === rol,
+  )
 
   return (
     <>
       <ConnectionBanner />
+
       <Routes>
-        {PANTALLAS.filter((p) => p.rol === 'publico').map(({ ruta, componente: Pantalla }) => (
+        {publicScreens.map(({ ruta, componente: Screen }) => (
           <Route
             key={ruta}
             path={`/${ruta}`}
@@ -50,11 +65,12 @@ export default function App() {
                     <ThemeToggle compact />
                   </div>
                 </div>
-                <Pantalla />
+                <Screen />
               </main>
             }
           />
         ))}
+
         {DevUiPage && (
           <Route
             path="/dev/ui"
@@ -65,16 +81,19 @@ export default function App() {
             }
           />
         )}
+
         <Route element={<ProtectedRoute />}>
-          {PANTALLAS.filter((p) => p.rol !== 'publico').map(
-            ({ rol: r, ruta, componente: Pantalla }) => (
-              <Route key={`${r}/${ruta}`} path={`/${r}/${ruta}`} element={<Pantalla />} />
-            ),
-          )}
+          {authorizedScreens.map(({ rol: role, ruta, componente: Screen }) => (
+            <Route key={`${role}/${ruta}`} path={`/${role}/${ruta}`} element={<Screen />} />
+          ))}
+
           <Route path="/avisos" element={<AvisosPantalla />} />
+
           <Route
             path="*"
-            element={<Navigate to={inicio ? `/${rol}/${inicio}` : '/ingresar'} replace />}
+            element={
+              <Navigate to={initialRoute ? `/${rol}/${initialRoute}` : '/ingresar'} replace />
+            }
           />
         </Route>
       </Routes>

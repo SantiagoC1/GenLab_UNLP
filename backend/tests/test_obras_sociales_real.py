@@ -10,13 +10,14 @@ import json
 import logging
 import uuid
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import httpx
 import pytest
 
 from app.core.enums import Rol
 from app.integrations import obras_sociales as integracion
-from app.integrations.avisos import obtener_avisos
+from app.integrations.avisos import AvisosSimulador, obtener_avisos
 from app.integrations.obras_sociales import (
     ObrasSocialesError,
     ObrasSocialesNoDisponible,
@@ -745,10 +746,27 @@ def test_the_simulator_refuses_an_unknown_obra_social_and_forgets_nothing_it_can
 def db(monkeypatch, modulo):
     fake = FakeSupabase(
         users=[
-            {"id": ADMIN_ID, "email": "admin@example.com", "role": Rol.ADMINISTRATIVO_LABORATORIO},
-            {"id": "u-doctor", "email": "ana.perez@example.com", "role": Rol.MEDICO_TRATANTE},
-            {"id": "u-lucia", "email": LUCIA, "role": Rol.PACIENTE},
+            {
+                "id": ADMIN_ID,
+                "email": "admin@example.com",
+                "role": Rol.ADMINISTRATIVO_LABORATORIO,
+                "blocked": False,
+            },
+            {
+                "id": "u-doctor",
+                "email": "ana.perez@example.com",
+                "role": Rol.MEDICO_TRATANTE,
+                "blocked": False,
+            },
+            {
+                "id": "u-lucia",
+                "email": LUCIA,
+                "role": Rol.PACIENTE,
+                "blocked": False,
+            },
         ],
+        notifications=[],
+        notification_deliveries=[],
         patients=[
             {
                 "id": "p-lucia",
@@ -1126,3 +1144,791 @@ def test_the_libraries_that_log_every_address_never_show_the_token(caplog):
 
     assert token not in caplog.text
     assert "/simulacion/<token>/autorizar" in caplog.text
+
+
+# --- Persistent authorization notifications ---------------------------------
+
+
+@pytest.fixture
+def persistent_coverage_notifications(db):
+    integration = AvisosSimulador()
+
+    app.dependency_overrides[obtener_avisos] = lambda: integration
+
+    return integration
+
+
+def assert_persisted_coverage_notification(db):
+    notifications = db.rows("notifications")
+    deliveries = db.rows("notification_deliveries")
+
+    assert len(notifications) == 1
+    assert len(deliveries) == 1
+
+    notification = notifications[0]
+    delivery = deliveries[0]
+
+    assert notification["user_id"] == "u-lucia"
+    assert notification["study_id"] == 1
+    assert notification["is_read"] is False
+
+    assert delivery["notification_id"] == notification["id"]
+    assert delivery["recipient_email"] == LUCIA
+    assert delivery["external_notice_id"] is not None
+    assert delivery["status"] == "pendiente"
+
+    assert delivery["idempotency_key"].startswith("genlab-authorization-1-")
+
+    assert delivery["idempotency_key"].endswith("-u-lucia")
+
+    return notification, delivery
+
+
+def assert_no_coverage_notifications(db):
+    assert db.rows("notifications") == []
+    assert db.rows("notification_deliveries") == []
+
+
+def test_manual_approval_persists_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_coverage_notifications,
+):
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    assert_no_coverage_notifications(db)
+
+    response = responder(
+        client,
+        login_as,
+        resultado="Autorizado",
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["paciente_avisado"] is True
+
+    assert db.rows("studies")[0]["state"] == "Autorizado"
+    assert cobertura(db)["status"] == "Autorizado"
+    assert cobertura(db)["coverage_pct"] == 80
+
+    assert len(db.rows("payments")) == 1
+
+    notification, _ = assert_persisted_coverage_notification(db)
+
+    assert "autorizó" in notification["message"]
+    assert "turno" in notification["message"]
+
+
+def test_manual_rejection_persists_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_coverage_notifications,
+):
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    reason = "The study is not covered."
+
+    response = responder(
+        client,
+        login_as,
+        resultado="Rechazado",
+        motivo=reason,
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["paciente_avisado"] is True
+
+    assert db.rows("studies")[0]["state"] == "Rechazado"
+    assert cobertura(db)["status"] == "Rechazado"
+    assert cobertura(db)["rejection_reason"] == reason
+
+    assert db.rows("payments") == []
+
+    notification, _ = assert_persisted_coverage_notification(db)
+
+    assert "rechazó" in notification["message"]
+    assert reason in notification["message"]
+
+
+def test_external_approval_persists_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_coverage_notifications,
+):
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    request = next(iter(modulo.solicitudes.values()))
+
+    request.update(
+        estado="autorizada",
+        porcentaje_cobertura=72,
+    )
+
+    como_administrativo(login_as)
+
+    response = client.post(f"{PAY}/estudios/1/autorizacion/actualizar-estado")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["actualizado"] is True
+    assert response.json()["estado_estudio"] == "Autorizado"
+    assert response.json()["porcentaje"] == 72
+
+    assert db.rows("studies")[0]["state"] == "Autorizado"
+    assert cobertura(db)["coverage_pct"] == 72
+
+    assert len(db.rows("payments")) == 1
+
+    notification, _ = assert_persisted_coverage_notification(db)
+
+    assert "autorizó" in notification["message"]
+    assert "turno" in notification["message"]
+
+
+def test_external_rejection_persists_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_coverage_notifications,
+):
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    reason = "The medical order is missing."
+
+    request = next(iter(modulo.solicitudes.values()))
+
+    request.update(
+        estado="rechazada",
+        motivo_rechazo=reason,
+    )
+
+    como_administrativo(login_as)
+
+    response = client.post(f"{PAY}/estudios/1/autorizacion/actualizar-estado")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["actualizado"] is True
+    assert response.json()["estado_estudio"] == "Rechazado"
+
+    assert db.rows("studies")[0]["state"] == "Rechazado"
+    assert cobertura(db)["rejection_reason"] == reason
+
+    assert db.rows("payments") == []
+
+    notification, _ = assert_persisted_coverage_notification(db)
+
+    assert "rechazó" in notification["message"]
+    assert reason in notification["message"]
+
+
+def test_pending_external_coverage_creates_no_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_coverage_notifications,
+):
+    integration = persistent_coverage_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    como_administrativo(login_as)
+
+    response = client.post(f"{PAY}/estudios/1/autorizacion/actualizar-estado")
+
+    assert response.status_code == 200
+    assert response.json()["actualizado"] is False
+    assert response.json()["estado_solicitud"] == "pendiente"
+
+    assert db.rows("studies")[0]["state"] == "Creado"
+    assert db.rows("payments") == []
+
+    assert_no_coverage_notifications(db)
+
+    integration.crear_aviso.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "result,reason",
+    [
+        ("Autorizado", None),
+        ("Rechazado", "Coverage rejected."),
+    ],
+)
+def test_repeated_manual_resolution_persists_only_one_notification(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_coverage_notifications,
+    result,
+    reason,
+):
+    integration = persistent_coverage_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    payload = {"resultado": result}
+
+    if reason is not None:
+        payload["motivo"] = reason
+
+    first = responder(client, login_as, **payload)
+    second = responder(client, login_as, **payload)
+
+    assert first.status_code == 200
+    assert first.json()["paciente_avisado"] is True
+
+    assert second.status_code == 409
+
+    assert_persisted_coverage_notification(db)
+
+    integration.crear_aviso.assert_called_once()
+
+
+def test_repeated_external_resolution_does_not_duplicate_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_coverage_notifications,
+):
+    integration = persistent_coverage_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    request = next(iter(modulo.solicitudes.values()))
+
+    request.update(
+        estado="autorizada",
+        porcentaje_cobertura=72,
+    )
+
+    como_administrativo(login_as)
+
+    endpoint = f"{PAY}/estudios/1/autorizacion/actualizar-estado"
+
+    first = client.post(endpoint)
+
+    assert first.status_code == 200
+    assert first.json()["actualizado"] is True
+
+    client.post(endpoint)
+
+    assert db.rows("studies")[0]["state"] == "Autorizado"
+    assert len(db.rows("payments")) == 1
+
+    assert_persisted_coverage_notification(db)
+
+    integration.crear_aviso.assert_called_once()
+
+
+def test_failed_external_resolution_creates_no_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_coverage_notifications,
+):
+    integration = persistent_coverage_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    token = next(iter(modulo.tokens))
+
+    modulo.respuestas[f"/simulacion/{token}/autorizar"] = httpx.Response(503)
+
+    response = responder(
+        client,
+        login_as,
+        resultado="Autorizado",
+    )
+
+    assert response.status_code == 503
+
+    assert db.rows("studies")[0]["state"] == "Creado"
+    assert cobertura(db)["status"] == "Pendiente"
+    assert db.rows("payments") == []
+
+    assert_no_coverage_notifications(db)
+
+    integration.crear_aviso.assert_not_called()
+
+
+def test_failed_external_lookup_creates_no_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_coverage_notifications,
+):
+    integration = persistent_coverage_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    request_id = next(iter(modulo.solicitudes))
+
+    modulo.respuestas[f"/solicitudes/{request_id}"] = httpx.Response(503)
+
+    como_administrativo(login_as)
+
+    response = client.post(f"{PAY}/estudios/1/autorizacion/actualizar-estado")
+
+    assert response.status_code == 503
+
+    assert db.rows("studies")[0]["state"] == "Creado"
+    assert cobertura(db)["status"] == "Pendiente"
+    assert db.rows("payments") == []
+
+    assert_no_coverage_notifications(db)
+
+    integration.crear_aviso.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "result,reason",
+    [
+        ("Autorizado", None),
+        ("Rechazado", "Coverage rejected."),
+    ],
+)
+def test_coverage_resolution_survives_notification_service_failure(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_coverage_notifications,
+    result,
+    reason,
+):
+    integration = persistent_coverage_notifications
+
+    integration.crear_aviso = Mock(
+        side_effect=ConnectionError("External notification service unavailable.")
+    )
+
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    payload = {"resultado": result}
+
+    if reason is not None:
+        payload["motivo"] = reason
+
+    response = responder(client, login_as, **payload)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["paciente_avisado"] is False
+
+    assert db.rows("studies")[0]["state"] == result
+    assert cobertura(db)["status"] == result
+
+    notifications = db.rows("notifications")
+
+    assert len(notifications) == 1
+    assert notifications[0]["user_id"] == "u-lucia"
+    assert notifications[0]["study_id"] == 1
+    assert notifications[0]["is_read"] is False
+
+    if result == "Autorizado":
+        assert len(db.rows("payments")) == 1
+    else:
+        assert db.rows("payments") == []
+
+    integration.crear_aviso.assert_called_once()
+
+
+def test_unauthorized_external_lookup_creates_no_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_coverage_notifications,
+):
+    integration = persistent_coverage_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    request = next(iter(modulo.solicitudes.values()))
+
+    request.update(
+        estado="autorizada",
+        porcentaje_cobertura=72,
+    )
+
+    como_paciente(login_as)
+
+    response = client.post(f"{PAY}/estudios/1/autorizacion/actualizar-estado")
+
+    assert response.status_code == 403
+
+    assert db.rows("studies")[0]["state"] == "Creado"
+    assert db.rows("payments") == []
+
+    assert_no_coverage_notifications(db)
+
+    integration.crear_aviso.assert_not_called()
+
+
+# --- Persistent court decision notifications -------------------------------
+
+
+@pytest.fixture
+def persistent_court_decision_notifications(
+    db,
+    persistent_coverage_notifications,
+):
+    additional_users = [
+        {
+            "id": "u-admin-2",
+            "email": "admin2@example.com",
+            "role": Rol.ADMINISTRATIVO_LABORATORIO,
+            "blocked": False,
+        },
+        {
+            "id": "u-admin-blocked",
+            "email": "blocked@example.com",
+            "role": Rol.ADMINISTRATIVO_LABORATORIO,
+            "blocked": True,
+        },
+        {
+            "id": "u-general-admin",
+            "email": "general@example.com",
+            "role": Rol.ADMINISTRADOR_GENERAL,
+            "blocked": False,
+        },
+    ]
+
+    db.table("users").insert(additional_users).execute()
+
+    return persistent_coverage_notifications
+
+
+def get_administrative_notifications(db):
+    return [
+        notification
+        for notification in db.rows("notifications")
+        if notification["user_id"] in (ADMIN_ID, "u-admin-2")
+    ]
+
+
+def test_court_decision_persists_internal_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_court_decision_notifications,
+):
+    response = rechazar_y_adjuntar_demanda(client, login_as)
+
+    assert response.status_code == 201, response.text
+    assert response.json()["administrativo_avisado"] is True
+
+    assert db.rows("studies")[0]["state"] == "Rechazado"
+    assert cobertura(db)["demand_name"] == "demanda.pdf"
+
+    request = next(iter(modulo.solicitudes.values()))
+
+    assert request["estado"] == "demanda_en_curso"
+    assert request["demandas_presentadas"] == 1
+
+    notifications = get_administrative_notifications(db)
+
+    assert len(notifications) == 2
+
+    assert {notification["user_id"] for notification in notifications} == {
+        ADMIN_ID,
+        "u-admin-2",
+    }
+
+    for notification in notifications:
+        assert notification["study_id"] == 1
+        assert notification["is_read"] is False
+        assert "reautorización" in notification["message"]
+
+
+def test_court_decision_excludes_blocked_users_and_other_roles(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_court_decision_notifications,
+):
+    response = rechazar_y_adjuntar_demanda(client, login_as)
+
+    assert response.status_code == 201
+
+    recipients = [notification["user_id"] for notification in db.rows("notifications")]
+
+    assert recipients.count(ADMIN_ID) == 1
+    assert recipients.count("u-admin-2") == 1
+
+    # The patient receives the preceding coverage rejection notice.
+    assert recipients.count("u-lucia") == 1
+
+    assert "u-admin-blocked" not in recipients
+    assert "u-general-admin" not in recipients
+    assert "u-doctor" not in recipients
+
+
+def test_court_decision_creates_no_external_email_deliveries(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_court_decision_notifications,
+):
+    integration = persistent_court_decision_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    integration.enviar_aviso = Mock(wraps=integration.enviar_aviso)
+
+    response = rechazar_y_adjuntar_demanda(client, login_as)
+
+    assert response.status_code == 201
+    assert response.json()["administrativo_avisado"] is True
+
+    notifications = get_administrative_notifications(db)
+
+    assert len(notifications) == 2
+
+    deliveries = db.rows("notification_deliveries")
+
+    # Only the preceding coverage rejection generates an email.
+    assert len(deliveries) == 1
+    assert deliveries[0]["recipient_email"] == LUCIA
+
+    administrative_notification_ids = {notification["id"] for notification in notifications}
+
+    assert all(
+        delivery["notification_id"] not in administrative_notification_ids
+        for delivery in deliveries
+    )
+
+    integration.crear_aviso.assert_called_once()
+    integration.enviar_aviso.assert_not_called()
+
+
+def test_repeated_court_decision_does_not_duplicate_persisted_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_court_decision_notifications,
+):
+    first = rechazar_y_adjuntar_demanda(client, login_as)
+
+    assert first.status_code == 201
+
+    second = client.post(
+        f"{PAY}/mis-estudios/1/demanda",
+        content=PDF,
+        headers={"Content-Type": "application/pdf"},
+    )
+
+    assert second.status_code == 409
+    assert second.json()["code"] == "demanda_ya_enviada"
+
+    assert len(get_administrative_notifications(db)) == 2
+
+    request = next(iter(modulo.solicitudes.values()))
+
+    assert request["demandas_presentadas"] == 1
+
+
+def test_failed_external_court_decision_creates_no_administrative_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_court_decision_notifications,
+):
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    rejected = responder(
+        client,
+        login_as,
+        resultado="Rechazado",
+        motivo="Coverage rejected.",
+    )
+
+    assert rejected.status_code == 200
+
+    request_id = next(iter(modulo.solicitudes))
+
+    modulo.respuestas[f"/solicitudes/{request_id}/demanda"] = httpx.Response(503)
+
+    como_paciente(login_as)
+
+    response = client.post(
+        f"{PAY}/mis-estudios/1/demanda",
+        content=PDF,
+        headers={"Content-Type": "application/pdf"},
+    )
+
+    assert response.status_code == 503
+    assert cobertura(db)["demand_name"] is None
+
+    assert get_administrative_notifications(db) == []
+
+    # The previous coverage rejection notice remains unchanged.
+    assert len(db.rows("notifications")) == 1
+    assert len(db.rows("notification_deliveries")) == 1
+
+
+def test_new_court_decision_after_rejection_persists_new_notifications(
+    client,
+    login_as,
+    db,
+    modulo,
+    persistent_court_decision_notifications,
+):
+    first = rechazar_y_adjuntar_demanda(client, login_as)
+
+    assert first.status_code == 201
+
+    first_notification_ids = {
+        notification["id"] for notification in get_administrative_notifications(db)
+    }
+
+    assert len(first_notification_ids) == 2
+
+    rejected = responder(
+        client,
+        login_as,
+        resultado="Rechazado",
+        motivo="The appeal was rejected.",
+    )
+
+    assert rejected.status_code == 200
+
+    como_paciente(login_as)
+
+    second = client.post(
+        f"{PAY}/mis-estudios/1/demanda",
+        content=PDF,
+        headers={"Content-Type": "application/pdf"},
+    )
+
+    assert second.status_code == 201, second.text
+    assert second.json()["administrativo_avisado"] is True
+
+    notifications = get_administrative_notifications(db)
+
+    assert len(notifications) == 4
+
+    for user_id in (ADMIN_ID, "u-admin-2"):
+        assert sum(notification["user_id"] == user_id for notification in notifications) == 2
+
+    notification_ids = {notification["id"] for notification in notifications}
+
+    assert len(notification_ids) == 4
+    assert first_notification_ids.issubset(notification_ids)
+
+    request = next(iter(modulo.solicitudes.values()))
+
+    assert request["demandas_presentadas"] == 2
+
+    # Two coverage rejections, but no external court decision emails.
+    deliveries = db.rows("notification_deliveries")
+
+    assert len(deliveries) == 2
+
+    assert all(delivery["recipient_email"] == LUCIA for delivery in deliveries)
+
+
+def test_court_decision_survives_notification_persistence_failure(
+    client,
+    login_as,
+    db,
+    modulo,
+    monkeypatch,
+    persistent_court_decision_notifications,
+):
+    selected = elegir(client, login_as)
+
+    assert selected.status_code == 201
+
+    rejected = responder(
+        client,
+        login_as,
+        resultado="Rechazado",
+        motivo="Coverage rejected.",
+    )
+
+    assert rejected.status_code == 200
+
+    from app.modules.avisos.repositorio_supabase import (
+        RepositorioAvisosSupabase,
+    )
+
+    failed_create = Mock(side_effect=ConnectionError("Notification repository unavailable."))
+
+    monkeypatch.setattr(
+        RepositorioAvisosSupabase,
+        "crear_notificacion",
+        failed_create,
+    )
+
+    como_paciente(login_as)
+
+    response = client.post(
+        f"{PAY}/mis-estudios/1/demanda",
+        content=PDF,
+        headers={"Content-Type": "application/pdf"},
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["administrativo_avisado"] is False
+
+    assert db.rows("studies")[0]["state"] == "Rechazado"
+    assert cobertura(db)["demand_name"] is not None
+
+    request = next(iter(modulo.solicitudes.values()))
+
+    assert request["estado"] == "demanda_en_curso"
+
+    assert get_administrative_notifications(db) == []
+    assert failed_create.call_count == 2

@@ -1,6 +1,8 @@
+from datetime import time
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ModoIntegracion = Literal["simulador", "real"]
@@ -37,6 +39,10 @@ class Settings(BaseSettings):
     # de quien desarrolla (ver app/core/dev_auth.py).
     dev_auth: bool = False
 
+    # Optional in-memory dataset for development demonstrations.
+    # Independent from the authentication bypass.
+    dev_seed_demo: bool = False
+
     # Un setting por integración: "simulador" o "real".
     integracion_familiograma: ModoIntegracion = "simulador"
     integracion_snomed: ModoIntegracion = "simulador"
@@ -44,9 +50,22 @@ class Settings(BaseSettings):
     integracion_cdss: ModoIntegracion = "simulador"
     integracion_apigen: ModoIntegracion = "simulador"
     integracion_obras_sociales: ModoIntegracion = "simulador"
+    # MA7 - Avisos
     integracion_avisos: ModoIntegracion = "simulador"
+    avisos_url: str = ""
+    avisos_api_key: str = ""
     integracion_optimizacion_recorrido: ModoIntegracion = "simulador"
+    optimizacion_recorrido_url: str = ""
+
+    # Daily logistics route generation.
+    logistics_generation_time: time = time(9, 0)
+    logistics_timezone: str = "America/Argentina/Buenos_Aires"
+    logistics_interval_seconds: int = Field(default=60, gt=0)
     integracion_fedex: ModoIntegracion = "simulador"
+    integracion_fedex: ModoIntegracion = "simulador"
+    fedex_url: str = ""
+    fedex_username: str = ""
+    fedex_password: str = ""
     integracion_ministerio_salud: ModoIntegracion = "simulador"
     chatbot_integration: ModoIntegracion = "simulador"
     integracion_mercadopago: ModoIntegracion = "simulador"

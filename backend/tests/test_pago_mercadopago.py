@@ -6,15 +6,24 @@ Pago: the platform receives one payment, approved or not.
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from unittest.mock import Mock
 
 import pytest
 
 from app.core.enums import EstadoEstudio, Rol
 from app.integrations import cupones as integracion_cupones
-from app.integrations.avisos import obtener_avisos
+from app.integrations.avisos import AvisosSimulador, obtener_avisos
 from app.integrations.cupones import CuponesSimulador, obtener_cupones
 from app.integrations.mercadopago import obtener_mercadopago
 from app.main import app
+from app.modules.avisos.repositorio import Destinatario
+from app.modules.avisos.repositorio_memoria import (
+    RepositorioAvisosEnMemoria,
+)
+from app.modules.avisos.servicio import (
+    PersistentStudyNotifications,
+    ServicioAvisos,
+)
 from app.modules.cupones.repositorio import Cupon
 from app.modules.cupones.repositorio import obtener_repositorio as obtener_repositorio_cupones
 from app.modules.cupones.repositorio_memoria import RepositorioCuponesEnMemoria
@@ -666,3 +675,331 @@ def test_only_the_patient_can_check(client, entorno, login_as):
         login_as(rol, email=LUCIA)
         assert check(client).status_code == 403
     assert entorno[3].searches == []
+
+
+# --- Persistent study notifications ---------------------------------------------------------
+
+
+@pytest.fixture
+def persistent_mp_notifications(entorno):
+    studies, coupons, _, mercado_pago = entorno
+
+    recipient = Destinatario(
+        id="patient-1",
+        email=LUCIA,
+        rol=Rol.PACIENTE,
+        bloqueado=False,
+    )
+
+    repository = RepositorioAvisosEnMemoria(
+        usuarios=[recipient],
+    )
+
+    integration = AvisosSimulador()
+
+    service = ServicioAvisos(
+        repositorio=repository,
+        integracion=integration,
+    )
+
+    adapter = PersistentStudyNotifications(service)
+
+    app.dependency_overrides[obtener_avisos] = lambda: adapter
+
+    return studies, coupons, mercado_pago, repository, integration
+
+
+def test_approved_mp_payment_creates_persistent_notifications(
+    client,
+    persistent_mp_notifications,
+):
+    studies, _, mercado_pago, repository, _ = persistent_mp_notifications
+
+    mercado_pago.add_payment("1001")
+
+    response = confirm(client)
+
+    assert response.status_code == 200
+    assert response.json()["resultado"] == "aprobado"
+    assert response.json()["paciente_avisado"] is True
+
+    assert studies.obtener(1).estado == EstadoEstudio.PAGADO
+    assert len(studies.asientos) == 1
+
+    notifications = repository.listar_notificaciones("patient-1")
+
+    assert len(notifications) == 1
+
+    notification = notifications[0]
+
+    assert notification.usuario_id == "patient-1"
+    assert notification.estudio_id == 1
+    assert notification.leida is False
+    assert "USD 500" in notification.mensaje
+    assert "turno" in notification.mensaje
+
+    delivery = repository.obtener_envio_por_clave("genlab-mp-payment-1001-patient-1")
+
+    assert delivery is not None
+    assert delivery.notificacion_id == notification.id
+    assert delivery.destinatario == LUCIA
+    assert delivery.aviso_externo_id is not None
+    assert delivery.estado == "pendiente"
+
+
+def test_repeated_mp_confirmation_does_not_duplicate_notifications(
+    client,
+    persistent_mp_notifications,
+):
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    mercado_pago.add_payment("1001")
+
+    first = confirm(client)
+    second = confirm(client)
+
+    assert first.status_code == second.status_code == 200
+    assert first.json()["paciente_avisado"] is True
+    assert second.json()["paciente_avisado"] is False
+
+    assert len(studies.asientos) == 1
+    assert len(repository.listar_notificaciones("patient-1")) == 1
+    assert len(repository.envios) == 1
+
+    integration.crear_aviso.assert_called_once()
+
+
+def test_mp_payment_lookup_uses_the_same_notification_mechanism(
+    client,
+    persistent_mp_notifications,
+):
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    mercado_pago.add_payment("1001")
+
+    first = check(client)
+    second = confirm(client)
+    third = check(client)
+
+    assert first.status_code == 200
+    assert first.json()["resultado"] == "aprobado"
+    assert first.json()["paciente_avisado"] is True
+
+    assert second.status_code == third.status_code == 200
+    assert second.json()["paciente_avisado"] is False
+    assert third.json()["paciente_avisado"] is False
+
+    assert len(studies.asientos) == 1
+    assert len(repository.listar_notificaciones("patient-1")) == 1
+    assert len(repository.envios) == 1
+
+    assert repository.obtener_envio_por_clave("genlab-mp-payment-1001-patient-1") is not None
+
+    integration.crear_aviso.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        "pending",
+        "in_process",
+        "authorized",
+        "in_mediation",
+        "rejected",
+        "cancelled",
+        "refunded",
+        "charged_back",
+    ],
+)
+def test_unapproved_mp_payments_create_no_notifications(
+    client,
+    persistent_mp_notifications,
+    status,
+):
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    mercado_pago.add_payment("1001", status=status)
+
+    response = confirm(client)
+
+    assert response.status_code == 200
+    assert response.json()["resultado"] in (
+        "pendiente",
+        "rechazado",
+    )
+
+    assert studies.obtener(1).estado == EstadoEstudio.CREADO
+    assert studies.asientos == []
+
+    assert repository.listar_notificaciones("patient-1") == []
+    assert repository.envios == {}
+
+    integration.crear_aviso.assert_not_called()
+
+
+def test_mp_payment_notifies_only_when_it_becomes_approved(
+    client,
+    persistent_mp_notifications,
+):
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    mercado_pago.add_payment("1001", status="pending")
+
+    pending = confirm(client)
+
+    assert pending.json()["resultado"] == "pendiente"
+    assert repository.listar_notificaciones("patient-1") == []
+    assert repository.envios == {}
+
+    integration.crear_aviso.assert_not_called()
+
+    mercado_pago.add_payment("1001", status="approved")
+
+    approved = confirm(client)
+
+    assert approved.json()["resultado"] == "aprobado"
+    assert approved.json()["paciente_avisado"] is True
+
+    assert studies.obtener(1).estado == EstadoEstudio.PAGADO
+    assert len(studies.asientos) == 1
+    assert len(repository.listar_notificaciones("patient-1")) == 1
+    assert len(repository.envios) == 1
+
+    integration.crear_aviso.assert_called_once()
+
+
+def test_mp_payment_with_invalid_amount_creates_no_notifications(
+    client,
+    persistent_mp_notifications,
+):
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    mercado_pago.add_payment("1001", amount="999.00")
+
+    response = confirm(client)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "monto_no_coincide"
+
+    assert studies.asientos == []
+    assert repository.listar_notificaciones("patient-1") == []
+    assert repository.envios == {}
+
+    integration.crear_aviso.assert_not_called()
+
+
+def test_mp_payment_for_another_patient_creates_no_notifications(
+    client,
+    persistent_mp_notifications,
+):
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    mercado_pago.add_payment(
+        "1001",
+        reference="genlab-study-3",
+    )
+
+    response = confirm(client)
+
+    assert response.status_code == 404
+    assert studies.asientos == []
+
+    assert repository.listar_notificaciones("patient-1") == []
+    assert repository.envios == {}
+
+    integration.crear_aviso.assert_not_called()
+
+
+def test_mp_payment_survives_external_notification_failure(
+    client,
+    persistent_mp_notifications,
+):
+    studies, _, mercado_pago, repository, integration = persistent_mp_notifications
+
+    integration.crear_aviso = Mock(
+        side_effect=ConnectionError("External notification service unavailable.")
+    )
+
+    mercado_pago.add_payment("1001")
+
+    response = confirm(client)
+
+    assert response.status_code == 200
+    assert response.json()["resultado"] == "aprobado"
+    assert response.json()["paciente_avisado"] is False
+
+    assert studies.obtener(1).estado == EstadoEstudio.PAGADO
+    assert len(studies.asientos) == 1
+
+    assert len(repository.listar_notificaciones("patient-1")) == 1
+
+    integration.crear_aviso.assert_called_once()
+
+
+def test_creating_mp_checkout_does_not_create_notifications(
+    client,
+    persistent_mp_notifications,
+):
+    studies, _, _, repository, integration = persistent_mp_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    response = checkout(client)
+
+    assert response.status_code == 201
+
+    assert studies.obtener(1).estado == EstadoEstudio.CREADO
+    assert studies.asientos == []
+
+    assert repository.listar_notificaciones("patient-1") == []
+    assert repository.envios == {}
+
+    integration.crear_aviso.assert_not_called()
+
+
+def test_mp_payment_notification_uses_the_discounted_amount(
+    client,
+    persistent_mp_notifications,
+):
+    studies, coupons, mercado_pago, repository, _ = persistent_mp_notifications
+
+    applied = client.post(
+        f"{PAY}/1/cupon",
+        json={"codigo": "CUP-0001"},
+    )
+
+    assert applied.status_code == 200
+
+    mercado_pago.add_payment(
+        "1001",
+        amount="800.00",
+        installments=2,
+        installment_amount="400.00",
+    )
+
+    response = confirm(client)
+
+    assert response.status_code == 200
+    assert response.json()["importe_usd"] == 400
+    assert response.json()["paciente_avisado"] is True
+
+    assert coupons.obtener("CUP-0001").estado == "Usado"
+    assert studies.asientos[0].importe_usd == 400
+
+    notifications = repository.listar_notificaciones("patient-1")
+
+    assert len(notifications) == 1
+    assert "USD 400" in notifications[0].mensaje
+    assert "USD 500" not in notifications[0].mensaje
