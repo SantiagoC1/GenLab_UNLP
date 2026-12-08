@@ -63,6 +63,7 @@ class FakeQuery:
         self.filters = []
         self.orders: list[tuple[str, bool]] = []
         self.max_rows: int | None = None
+        self.window: tuple[int, int] | None = None
 
     def select(self, columns: str = "*"):
         self.mode = "select"
@@ -119,6 +120,10 @@ class FakeQuery:
         self.max_rows = count
         return self
 
+    def range(self, start, end):
+        self.window = (start, end)
+        return self
+
     def execute(self):
         rows = self.db.tables.setdefault(self.name, [])
         if self.mode == "insert":
@@ -141,6 +146,8 @@ class FakeQuery:
             return SimpleNamespace(data=[dict(r) for r in matching])
         for column, desc in reversed(self.orders):
             matching.sort(key=lambda r, c=column: (r.get(c) is None, r.get(c)), reverse=desc)
+        if self.window is not None:
+            matching = matching[self.window[0] : self.window[1] + 1]
         if self.max_rows is not None:
             matching = matching[: self.max_rows]
         if self.columns == ["*"]:
