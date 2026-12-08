@@ -36,6 +36,9 @@ function getStudyDestination(
     case 'administrativo_laboratorio':
       return `/administrativo_laboratorio/autorizaciones?${params}`
 
+    case 'bioinformatico':
+      return `/bioinformatico/estudios-disponibles?${params}`
+
     default:
       return null
   }

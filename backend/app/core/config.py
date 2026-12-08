@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     logistics_timezone: str = "America/Argentina/Buenos_Aires"
     logistics_interval_seconds: int = Field(default=60, gt=0)
     integracion_fedex: ModoIntegracion = "simulador"
+    integracion_fedex: ModoIntegracion = "simulador"
+    fedex_url: str = ""
+    fedex_username: str = ""
+    fedex_password: str = ""
     integracion_ministerio_salud: ModoIntegracion = "simulador"
     chatbot_integration: ModoIntegracion = "simulador"
     integracion_mercadopago: ModoIntegracion = "simulador"

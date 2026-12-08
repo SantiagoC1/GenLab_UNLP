@@ -2006,3 +2006,2253 @@ GRANT EXECUTE ON FUNCTION public.register_route_pickup(
 ) TO service_role;
 
 COMMIT;
+
+-- ============================================================
+-- M7.5, M7.6 and M7.7: Central laboratory delivery and batches
+-- ============================================================
+
+-- Preserve the reason why a batch was closed.
+ALTER TABLE public.batches
+ADD COLUMN IF NOT EXISTS closure_reason text;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'batches_closure_reason_check'
+          AND conrelid = 'public.batches'::regclass
+    ) THEN
+        ALTER TABLE public.batches
+        ADD CONSTRAINT batches_closure_reason_check
+        CHECK (
+            closure_reason IS NULL
+            OR closure_reason IN (
+                'capacity',
+                'pompe_urgent'
+            )
+        );
+    END IF;
+END;
+$$;
+
+
+CREATE OR REPLACE FUNCTION public.register_route_delivery(
+    p_carrier_id uuid,
+    p_route_date date
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_carrier public.users%ROWTYPE;
+    v_route public.daily_routes%ROWTYPE;
+    v_batch public.batches%ROWTYPE;
+    v_study public.studies%ROWTYPE;
+
+    v_delivery_item record;
+    v_transition jsonb;
+
+    v_delivered_at timestamptz;
+    v_operational_date date;
+
+    v_study_count integer := 0;
+    v_batch_study_count integer;
+    v_batch_ids integer[] := ARRAY[]::integer[];
+
+    v_batch_capacity constant integer := 10;
+BEGIN
+    -- Validate required parameters.
+    IF p_carrier_id IS NULL
+       OR p_route_date IS NULL THEN
+        RAISE EXCEPTION 'Invalid delivery parameters';
+    END IF;
+
+    -- Serialize logistics operations and batch assignments.
+    PERFORM pg_advisory_xact_lock(74001, 1);
+
+    -- Validate the carrier.
+    SELECT *
+    INTO v_carrier
+    FROM public.users
+    WHERE id = p_carrier_id
+      AND role = 'transportista'
+      AND approved = true
+      AND blocked = false
+    FOR SHARE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Carrier is not authorized';
+    END IF;
+
+    -- Retrieve and lock the assigned route.
+    SELECT *
+    INTO v_route
+    FROM public.daily_routes
+    WHERE carrier_id = p_carrier_id
+      AND day = p_route_date
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Daily route not found';
+    END IF;
+
+    IF v_route.arrived_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Daily route has already been delivered';
+    END IF;
+
+    -- Future routes cannot be delivered.
+    v_operational_date := (
+        clock_timestamp()
+        AT TIME ZONE 'America/Argentina/Buenos_Aires'
+    )::date;
+
+    IF p_route_date > v_operational_date THEN
+        RAISE EXCEPTION 'Future route cannot be delivered';
+    END IF;
+
+    -- Lock route stops before validating their completion.
+    PERFORM rs.lab_id
+    FROM public.route_stops AS rs
+    WHERE rs.route_id = v_route.id
+    ORDER BY rs.position
+    FOR UPDATE;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.route_stops
+        WHERE route_id = v_route.id
+    ) THEN
+        RAISE EXCEPTION 'Daily route has no stops';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.route_stops
+        WHERE route_id = v_route.id
+          AND picked_up_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'Route pickups are pending';
+    END IF;
+
+    -- Every completed stop must contain assigned samples.
+    IF EXISTS (
+        SELECT 1
+        FROM public.route_stops AS rs
+        WHERE rs.route_id = v_route.id
+          AND NOT EXISTS (
+              SELECT 1
+              FROM public.route_stop_samples AS rss
+              WHERE rss.route_id = rs.route_id
+                AND rss.lab_id = rs.lab_id
+          )
+    ) THEN
+        RAISE EXCEPTION 'Collection stop has no assigned samples';
+    END IF;
+
+    -- Reject inconsistent routes containing multiple samples
+    -- for the same study.
+    IF EXISTS (
+        SELECT s.study_id
+        FROM public.route_stop_samples AS rss
+        JOIN public.samples AS s
+            ON s.id = rss.sample_id
+        WHERE rss.route_id = v_route.id
+        GROUP BY s.study_id
+        HAVING COUNT(*) > 1
+    ) THEN
+        RAISE EXCEPTION 'Duplicate study samples in daily route';
+    END IF;
+
+    -- Lock all affected studies in a deterministic order.
+    PERFORM st.id
+    FROM public.studies AS st
+    WHERE st.id IN (
+        SELECT s.study_id
+        FROM public.route_stop_samples AS rss
+        JOIN public.samples AS s
+            ON s.id = rss.sample_id
+        WHERE rss.route_id = v_route.id
+    )
+    ORDER BY st.id
+    FOR UPDATE;
+
+    -- Validate all studies before performing any changes.
+    IF EXISTS (
+        SELECT 1
+        FROM public.route_stop_samples AS rss
+        JOIN public.samples AS s
+            ON s.id = rss.sample_id
+        JOIN public.studies AS st
+            ON st.id = s.study_id
+        WHERE rss.route_id = v_route.id
+          AND st.state <> 'EnCaminoAlLaboratorioCentral'
+    ) THEN
+        RAISE EXCEPTION 'Study is not ready for delivery';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.route_stop_samples AS rss
+        JOIN public.samples AS s
+            ON s.id = rss.sample_id
+        JOIN public.studies AS st
+            ON st.id = s.study_id
+        WHERE rss.route_id = v_route.id
+          AND st.batch_id IS NOT NULL
+    ) THEN
+        RAISE EXCEPTION 'Study already belongs to a batch';
+    END IF;
+
+    -- Reject samples already collected through another route.
+    IF EXISTS (
+        SELECT 1
+        FROM public.route_stop_samples AS current_sample
+        JOIN public.route_stop_samples AS other_sample
+            ON other_sample.sample_id = current_sample.sample_id
+           AND other_sample.route_id <> current_sample.route_id
+        JOIN public.route_stops AS other_stop
+            ON other_stop.route_id = other_sample.route_id
+           AND other_stop.lab_id = other_sample.lab_id
+        WHERE current_sample.route_id = v_route.id
+          AND other_stop.picked_up_at IS NOT NULL
+    ) THEN
+        RAISE EXCEPTION 'Sample already collected through another route';
+    END IF;
+
+    v_delivered_at := clock_timestamp();
+
+    -- Process studies in route order.
+    FOR v_delivery_item IN
+        SELECT
+            s.study_id,
+            s.id AS sample_id,
+            rs.position
+        FROM public.route_stop_samples AS rss
+        JOIN public.route_stops AS rs
+            ON rs.route_id = rss.route_id
+           AND rs.lab_id = rss.lab_id
+        JOIN public.samples AS s
+            ON s.id = rss.sample_id
+        WHERE rss.route_id = v_route.id
+        ORDER BY rs.position, s.taken_at, s.id
+    LOOP
+        SELECT *
+        INTO STRICT v_study
+        FROM public.studies
+        WHERE id = v_delivery_item.study_id;
+
+        -- Retrieve the single open batch.
+        SELECT *
+        INTO v_batch
+        FROM public.batches
+        WHERE state = 'Abierto'
+        FOR UPDATE;
+
+        -- Create a batch only when a study needs one.
+        IF NOT FOUND THEN
+            INSERT INTO public.batches (
+                state
+            )
+            VALUES (
+                'Abierto'
+            )
+            RETURNING *
+            INTO v_batch;
+        END IF;
+
+        SELECT COUNT(*)
+        INTO v_batch_study_count
+        FROM public.studies
+        WHERE batch_id = v_batch.id;
+
+        IF v_batch_study_count >= v_batch_capacity THEN
+            RAISE EXCEPTION 'Open batch has reached its capacity';
+        END IF;
+
+        -- Use the shared state transition mechanism.
+        v_transition := public.change_study_state_atomic(
+            v_study.id,
+            'EnCaminoAlLaboratorioCentral',
+            'EnLaboratorioCentral',
+            p_carrier_id
+        );
+
+        IF v_transition IS NULL THEN
+            RAISE EXCEPTION 'Concurrent study state change';
+        END IF;
+
+        -- Assign the study to the open batch.
+        UPDATE public.studies
+        SET batch_id = v_batch.id
+        WHERE id = v_study.id
+          AND batch_id IS NULL;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Concurrent study batch assignment';
+        END IF;
+
+        v_study_count := v_study_count + 1;
+        v_batch_study_count := v_batch_study_count + 1;
+
+        IF NOT (v_batch.id = ANY(v_batch_ids)) THEN
+            v_batch_ids := array_append(
+                v_batch_ids,
+                v_batch.id
+            );
+        END IF;
+
+        -- Urgent Pompe studies close the current batch immediately.
+        IF v_study.pompe_urgent THEN
+            UPDATE public.batches
+            SET
+                state = 'Cerrado',
+                closed_at = clock_timestamp(),
+                closure_reason = 'pompe_urgent'
+            WHERE id = v_batch.id
+              AND state = 'Abierto';
+
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Concurrent batch state change';
+            END IF;
+
+        -- Regular batches close when they reach ten studies.
+        ELSIF v_batch_study_count = v_batch_capacity THEN
+            UPDATE public.batches
+            SET
+                state = 'Cerrado',
+                closed_at = clock_timestamp(),
+                closure_reason = 'capacity'
+            WHERE id = v_batch.id
+              AND state = 'Abierto';
+
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Concurrent batch state change';
+            END IF;
+        END IF;
+    END LOOP;
+
+    IF v_study_count = 0 THEN
+        RAISE EXCEPTION 'Daily route has no samples';
+    END IF;
+
+    -- Complete the delivery only after all studies are processed.
+    UPDATE public.daily_routes
+    SET arrived_at = v_delivered_at
+    WHERE id = v_route.id
+      AND arrived_at IS NULL;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Concurrent delivery confirmation';
+    END IF;
+
+    RETURN jsonb_build_object(
+        'route_id', v_route.id,
+        'date', v_route.day,
+        'delivered_at', v_delivered_at,
+        'study_count', v_study_count,
+        'batch_ids', to_jsonb(v_batch_ids)
+    );
+END;
+$function$;
+
+
+-- Restrict delivery operations to the backend service role.
+REVOKE ALL
+ON FUNCTION public.register_route_delivery(uuid, date)
+FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE
+ON FUNCTION public.register_route_delivery(uuid, date)
+TO service_role;
+
+CREATE OR REPLACE FUNCTION public.register_study_resampling_atomic(
+    p_study_id integer,
+    p_reason text,
+    p_detail text,
+    p_requested_by uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_study public.studies%ROWTYPE;
+    v_batch public.batches%ROWTYPE;
+    v_resampling public.resamplings%ROWTYPE;
+    v_changed_study jsonb;
+    v_previous_batch_id integer;
+    v_created_at timestamptz;
+BEGIN
+    IF p_study_id IS NULL OR p_study_id <= 0 THEN
+        RAISE EXCEPTION 'Invalid study ID';
+    END IF;
+
+    IF p_reason IS NULL OR p_reason NOT IN (
+        'mala_calidad_de_muestra',
+        'adn_desnaturalizado'
+    ) THEN
+        RAISE EXCEPTION 'Invalid resampling reason';
+    END IF;
+
+    -- Serialize batch membership changes.
+    PERFORM pg_advisory_xact_lock(74001, 1);
+
+    SELECT *
+    INTO v_study
+    FROM public.studies
+    WHERE id = p_study_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Study not found';
+    END IF;
+
+    IF v_study.state NOT IN (
+        'EnViajeACorea',
+        'EnElAreaDeBioinformatica',
+        'EnAnalisisPorUnBioinformatico'
+    ) THEN
+        RAISE EXCEPTION 'Study is not eligible for resampling';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.resamplings
+        WHERE study_id = p_study_id
+          AND resolved_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'Study already has a pending resampling';
+    END IF;
+
+    v_previous_batch_id := v_study.batch_id;
+
+    IF v_previous_batch_id IS NOT NULL THEN
+        SELECT *
+        INTO v_batch
+        FROM public.batches
+        WHERE id = v_previous_batch_id
+        FOR UPDATE;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Associated batch not found';
+        END IF;
+
+        IF v_batch.state <> 'EnViajeACorea' THEN
+            RAISE EXCEPTION 'Study and batch states are inconsistent';
+        END IF;
+    END IF;
+
+    -- Preserve the centralized study lifecycle and history.
+    v_changed_study := public.change_study_state_atomic(
+        p_study_id,
+        v_study.state,
+        'TurnoSacado',
+        p_requested_by
+    );
+
+    IF v_changed_study IS NULL THEN
+        RAISE EXCEPTION 'Concurrent study state change';
+    END IF;
+
+    v_created_at :=
+        (v_changed_study ->> 'state_changed_at')::timestamptz;
+
+    -- Detach the study from its previous shipment.
+    IF v_previous_batch_id IS NOT NULL THEN
+        UPDATE public.studies
+        SET batch_id = NULL
+        WHERE id = p_study_id;
+    END IF;
+
+    -- Register the resampling using the existing table.
+    INSERT INTO public.resamplings (
+        study_id,
+        reason,
+        detail,
+        requested_by,
+        created_at
+    )
+    VALUES (
+        p_study_id,
+        p_reason,
+        COALESCE(p_detail, ''),
+        p_requested_by,
+        v_created_at
+    )
+    RETURNING *
+    INTO v_resampling;
+
+    -- Preserve the historical batch membership in the existing audit log.
+    IF v_previous_batch_id IS NOT NULL THEN
+        INSERT INTO public.audit_log (
+            entity,
+            entity_id,
+            action,
+            changed_by,
+            changed_at,
+            details
+        )
+        VALUES (
+            'lote',
+            v_previous_batch_id::text,
+            'modificacion',
+            p_requested_by,
+            v_created_at,
+            jsonb_build_object(
+                'operation', 'study_detached_for_resampling',
+                'study_id', p_study_id,
+                'resampling_id', v_resampling.id,
+                'previous_batch_id', v_previous_batch_id,
+                'new_batch_id', NULL,
+                'previous_batch_state', v_batch.state,
+                'new_batch_state', v_batch.state,
+                'reason', p_reason
+            )
+        );
+    END IF;
+
+    RETURN to_jsonb(v_resampling);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.register_study_resampling_atomic(
+    integer,
+    text,
+    text,
+    uuid
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.register_study_resampling_atomic(
+    integer,
+    text,
+    text,
+    uuid
+) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.begin_fedex_pickup_request(
+    p_batch_id integer,
+    p_pickup_at timestamptz
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_batch public.batches%ROWTYPE;
+    v_local_pickup timestamp;
+BEGIN
+    IF p_batch_id IS NULL OR p_batch_id <= 0 THEN
+        RAISE EXCEPTION 'Invalid batch ID';
+    END IF;
+
+    IF p_pickup_at IS NULL OR p_pickup_at <= now() THEN
+        RAISE EXCEPTION 'Pickup must be scheduled in the future';
+    END IF;
+
+    v_local_pickup :=
+        p_pickup_at AT TIME ZONE 'America/Argentina/Buenos_Aires';
+
+    IF EXTRACT(ISODOW FROM v_local_pickup) NOT BETWEEN 1 AND 5 THEN
+        RAISE EXCEPTION 'Pickup must be scheduled on a business day';
+    END IF;
+
+    IF v_local_pickup::time < TIME '09:00'
+       OR v_local_pickup::time > TIME '18:00' THEN
+        RAISE EXCEPTION 'Pickup time is outside the allowed range';
+    END IF;
+
+    SELECT *
+    INTO v_batch
+    FROM public.batches
+    WHERE id = p_batch_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Batch not found';
+    END IF;
+
+    IF v_batch.state <> 'Autorizado' THEN
+        RAISE EXCEPTION 'Batch is not authorized';
+    END IF;
+
+    IF v_batch.permit_pdf_path IS NULL
+       OR btrim(v_batch.permit_pdf_path) = '' THEN
+        RAISE EXCEPTION 'Batch does not have an authorization permit';
+    END IF;
+
+    IF v_batch.fedex_pickup_id IS NOT NULL
+       OR v_batch.fedex_url IS NOT NULL THEN
+        RAISE EXCEPTION 'Batch already has a FedEx pickup';
+    END IF;
+
+    IF v_batch.fedex_request_status IN (
+        'requesting',
+        'uncertain',
+        'confirmed'
+    ) THEN
+        RAISE EXCEPTION 'Batch already has an active FedEx request';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.studies
+        WHERE batch_id = p_batch_id
+    ) THEN
+        RAISE EXCEPTION 'Batch does not contain studies';
+    END IF;
+
+    UPDATE public.batches
+    SET
+        pickup_at = p_pickup_at,
+        fedex_request_status = 'requesting',
+        fedex_request_started_at = clock_timestamp(),
+        fedex_request_error = NULL
+    WHERE id = p_batch_id
+    RETURNING *
+    INTO v_batch;
+
+    RETURN to_jsonb(v_batch);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.complete_fedex_pickup_request(
+    p_batch_id integer,
+    p_request_started_at timestamptz,
+    p_pickup_id uuid,
+    p_tracking_url text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_batch public.batches%ROWTYPE;
+BEGIN
+    IF p_pickup_id IS NULL THEN
+        RAISE EXCEPTION 'FedEx pickup ID is required';
+    END IF;
+
+    IF p_tracking_url IS NULL
+       OR btrim(p_tracking_url) = '' THEN
+        RAISE EXCEPTION 'FedEx tracking URL is required';
+    END IF;
+
+    UPDATE public.batches
+    SET
+        state = 'RetiroProgramado',
+        fedex_pickup_id = p_pickup_id,
+        fedex_url = p_tracking_url,
+        fedex_request_status = 'confirmed',
+        fedex_request_error = NULL
+    WHERE id = p_batch_id
+      AND state = 'Autorizado'
+      AND fedex_request_status = 'requesting'
+      AND fedex_request_started_at = p_request_started_at
+    RETURNING *
+    INTO v_batch;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Active FedEx request not found';
+    END IF;
+
+    RETURN to_jsonb(v_batch);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.fail_fedex_pickup_request(
+    p_batch_id integer,
+    p_request_started_at timestamptz,
+    p_request_status text,
+    p_error text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_batch public.batches%ROWTYPE;
+BEGIN
+    IF p_request_status IS NULL
+       OR p_request_status NOT IN (
+           'rejected',
+           'uncertain'
+       ) THEN
+        RAISE EXCEPTION 'Invalid FedEx failure status';
+    END IF;
+
+    UPDATE public.batches
+    SET
+        fedex_request_status = p_request_status,
+        fedex_request_error = left(
+            COALESCE(p_error, 'Unknown FedEx error'),
+            1000
+        ),
+        pickup_at = CASE
+            WHEN p_request_status = 'rejected'
+                THEN NULL
+            ELSE pickup_at
+        END
+    WHERE id = p_batch_id
+      AND state = 'Autorizado'
+      AND fedex_request_status = 'requesting'
+      AND fedex_request_started_at = p_request_started_at
+    RETURNING *
+    INTO v_batch;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Active FedEx request not found';
+    END IF;
+
+    RETURN to_jsonb(v_batch);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.confirm_fedex_collection(
+    p_batch_id integer,
+    p_pickup_id uuid,
+    p_changed_by uuid DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_batch public.batches%ROWTYPE;
+    v_study public.studies%ROWTYPE;
+    v_changed_study jsonb;
+    v_study_count integer := 0;
+    v_collected_at timestamptz;
+BEGIN
+    PERFORM pg_advisory_xact_lock(74001, 1);
+
+    SELECT *
+    INTO v_batch
+    FROM public.batches
+    WHERE id = p_batch_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Batch not found';
+    END IF;
+
+    IF p_pickup_id IS NULL
+       OR v_batch.fedex_pickup_id IS DISTINCT FROM p_pickup_id THEN
+        RAISE EXCEPTION 'FedEx pickup ID does not match';
+    END IF;
+
+    -- Preserve idempotency for previously confirmed collections.
+    IF v_batch.state = 'EnViajeACorea'
+       AND v_batch.collected_at IS NOT NULL THEN
+        RETURN to_jsonb(v_batch);
+    END IF;
+
+    IF v_batch.state <> 'RetiroProgramado' THEN
+        RAISE EXCEPTION 'Batch does not have a scheduled pickup';
+    END IF;
+
+    IF v_batch.fedex_request_status IS DISTINCT FROM 'confirmed' THEN
+        RAISE EXCEPTION 'FedEx pickup request is not confirmed';
+    END IF;
+
+    IF v_batch.pickup_at IS NULL
+       OR v_batch.pickup_at > now() THEN
+        RAISE EXCEPTION 'Scheduled pickup time has not been reached';
+    END IF;
+
+    IF v_batch.permit_pdf_path IS NULL
+       OR btrim(v_batch.permit_pdf_path) = '' THEN
+        RAISE EXCEPTION 'Batch does not have an authorization permit';
+    END IF;
+
+    v_collected_at := clock_timestamp();
+
+    FOR v_study IN
+        SELECT *
+        FROM public.studies
+        WHERE batch_id = p_batch_id
+        ORDER BY id
+        FOR UPDATE
+    LOOP
+        IF v_study.state <> 'EnLaboratorioCentral' THEN
+            RAISE EXCEPTION
+                'Study % is not ready for shipment',
+                v_study.id;
+        END IF;
+
+        v_changed_study := public.change_study_state_atomic(
+            v_study.id,
+            'EnLaboratorioCentral',
+            'EnViajeACorea',
+            p_changed_by
+        );
+
+        IF v_changed_study IS NULL THEN
+            RAISE EXCEPTION
+                'Concurrent state change for study %',
+                v_study.id;
+        END IF;
+
+        v_study_count := v_study_count + 1;
+    END LOOP;
+
+    IF v_study_count = 0 THEN
+        RAISE EXCEPTION 'Batch does not contain studies';
+    END IF;
+
+    UPDATE public.batches
+    SET
+        state = 'EnViajeACorea',
+        collected_at = v_collected_at
+    WHERE id = p_batch_id
+    RETURNING *
+    INTO v_batch;
+
+    RETURN to_jsonb(v_batch);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.begin_fedex_pickup_request(
+    integer, timestamptz
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.begin_fedex_pickup_request(
+    integer, timestamptz
+) TO service_role;
+
+
+REVOKE ALL ON FUNCTION public.complete_fedex_pickup_request(
+    integer, timestamptz, uuid, text
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.complete_fedex_pickup_request(
+    integer, timestamptz, uuid, text
+) TO service_role;
+
+
+REVOKE ALL ON FUNCTION public.fail_fedex_pickup_request(
+    integer, timestamptz, text, text
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.fail_fedex_pickup_request(
+    integer, timestamptz, text, text
+) TO service_role;
+
+
+REVOKE ALL ON FUNCTION public.confirm_fedex_collection(
+    integer, uuid, uuid
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.confirm_fedex_collection(
+    integer, uuid, uuid
+) TO service_role;
+
+-- M8: Private storage for bioinformatics files.
+
+insert into storage.buckets (
+    id,
+    name,
+    public
+)
+values
+    (
+        'study-raw-data',
+        'study-raw-data',
+        false
+    ),
+    (
+        'study-results',
+        'study-results',
+        false
+    )
+on conflict (id) do nothing;
+
+BEGIN;
+
+ALTER TABLE public.variants
+ADD COLUMN IF NOT EXISTS copies integer NOT NULL DEFAULT 1;
+
+ALTER TABLE public.variants
+DROP CONSTRAINT IF EXISTS variants_copies_check;
+
+ALTER TABLE public.variants
+ADD CONSTRAINT variants_copies_check
+CHECK (copies IN (1, 2));
+
+ALTER TABLE public.variants
+DROP CONSTRAINT IF EXISTS variants_classification_check;
+
+ALTER TABLE public.variants
+ADD CONSTRAINT variants_classification_check
+CHECK (
+    classification IN (
+        'Patogénica',
+        'Probablemente patogénica',
+        'Benigna',
+        'VUS'
+    )
+);
+
+COMMIT;
+
+BEGIN;
+
+-- ============================================================
+-- REGISTER ANALYSIS VARIANT
+-- ============================================================
+
+DROP FUNCTION IF EXISTS public.register_analysis_variant(
+    integer,
+    uuid,
+    text,
+    text,
+    text
+);
+
+CREATE OR REPLACE FUNCTION public.register_analysis_variant(
+    p_analysis_id integer,
+    p_bioinformatician_id uuid,
+    p_gene text,
+    p_variant text,
+    p_classification text,
+    p_copies integer DEFAULT 1
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_analysis public.analyses%ROWTYPE;
+    v_variant public.variants%ROWTYPE;
+    v_study_state text;
+BEGIN
+    PERFORM pg_advisory_xact_lock(74001, 1);
+
+    IF p_gene IS NULL OR btrim(p_gene) = '' THEN
+        RAISE EXCEPTION 'Gene is required';
+    END IF;
+
+    IF p_variant IS NULL OR btrim(p_variant) = '' THEN
+        RAISE EXCEPTION 'Variant is required';
+    END IF;
+
+    IF p_classification IS NULL
+       OR p_classification NOT IN (
+           'Patogénica',
+           'Probablemente patogénica',
+           'Benigna',
+           'VUS'
+       ) THEN
+        RAISE EXCEPTION 'Invalid variant classification';
+    END IF;
+
+    IF p_copies IS NULL OR p_copies NOT IN (1, 2) THEN
+        RAISE EXCEPTION 'Invalid variant copy count';
+    END IF;
+
+    SELECT *
+    INTO v_analysis
+    FROM public.analyses
+    WHERE id = p_analysis_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Analysis not found';
+    END IF;
+
+    IF p_bioinformatician_id IS NULL
+       OR v_analysis.bioinformatician_id
+          IS DISTINCT FROM p_bioinformatician_id THEN
+        RAISE EXCEPTION
+            'Analysis does not belong to this bioinformatician';
+    END IF;
+
+    IF v_analysis.finished_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Analysis is already finished';
+    END IF;
+
+    SELECT state
+    INTO v_study_state
+    FROM public.studies
+    WHERE id = v_analysis.study_id
+    FOR UPDATE;
+
+    IF v_study_state IS DISTINCT FROM
+       'EnAnalisisPorUnBioinformatico' THEN
+        RAISE EXCEPTION 'Study is not being analyzed';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.study_genes
+        WHERE study_id = v_analysis.study_id
+          AND gene = btrim(p_gene)
+    ) THEN
+        RAISE EXCEPTION
+            'Gene does not belong to this study';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.variants
+        WHERE analysis_id = p_analysis_id
+          AND gene = btrim(p_gene)
+          AND variant = btrim(p_variant)
+    ) THEN
+        RAISE EXCEPTION 'Variant already registered';
+    END IF;
+
+    INSERT INTO public.variants (
+        analysis_id,
+        gene,
+        variant,
+        classification,
+        copies
+    )
+    VALUES (
+        p_analysis_id,
+        btrim(p_gene),
+        btrim(p_variant),
+        p_classification,
+        p_copies
+    )
+    RETURNING *
+    INTO v_variant;
+
+    RETURN to_jsonb(v_variant);
+END;
+$function$;
+
+
+-- ============================================================
+-- REMOVE ANALYSIS VARIANT
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION public.remove_analysis_variant(
+    p_analysis_id integer,
+    p_variant_id integer,
+    p_bioinformatician_id uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_analysis public.analyses%ROWTYPE;
+    v_variant public.variants%ROWTYPE;
+    v_study_state text;
+BEGIN
+    PERFORM pg_advisory_xact_lock(74001, 1);
+
+    SELECT *
+    INTO v_analysis
+    FROM public.analyses
+    WHERE id = p_analysis_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Analysis not found';
+    END IF;
+
+    IF p_bioinformatician_id IS NULL
+       OR v_analysis.bioinformatician_id
+          IS DISTINCT FROM p_bioinformatician_id THEN
+        RAISE EXCEPTION
+            'Analysis does not belong to this bioinformatician';
+    END IF;
+
+    IF v_analysis.finished_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Analysis is already finished';
+    END IF;
+
+    SELECT state
+    INTO v_study_state
+    FROM public.studies
+    WHERE id = v_analysis.study_id
+    FOR UPDATE;
+
+    IF v_study_state IS DISTINCT FROM
+       'EnAnalisisPorUnBioinformatico' THEN
+        RAISE EXCEPTION 'Study is not being analyzed';
+    END IF;
+
+    DELETE FROM public.variants
+    WHERE id = p_variant_id
+      AND analysis_id = p_analysis_id
+    RETURNING *
+    INTO v_variant;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Variant not found';
+    END IF;
+
+    RETURN to_jsonb(v_variant);
+END;
+$function$;
+
+
+-- ============================================================
+-- ASSIGN STUDY ANALYSIS
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION public.assign_study_analysis(
+    p_study_id integer,
+    p_bioinformatician_id uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_study public.studies%ROWTYPE;
+    v_analysis public.analyses%ROWTYPE;
+    v_changed_study jsonb;
+BEGIN
+    PERFORM pg_advisory_xact_lock(74001, 1);
+
+    IF p_bioinformatician_id IS NULL THEN
+        RAISE EXCEPTION 'Bioinformatician is required';
+    END IF;
+
+    SELECT *
+    INTO v_study
+    FROM public.studies
+    WHERE id = p_study_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Study not found';
+    END IF;
+
+    IF v_study.state <> 'EnElAreaDeBioinformatica' THEN
+        RAISE EXCEPTION
+            'Study is not available for analysis';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.resamplings
+        WHERE study_id = p_study_id
+          AND resolved_at IS NULL
+    ) THEN
+        RAISE EXCEPTION
+            'Study has a pending resampling';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.raw_data rd
+        WHERE rd.study_id = p_study_id
+          AND NOT EXISTS (
+              SELECT 1
+              FROM public.resamplings r
+              WHERE r.study_id = p_study_id
+                AND r.created_at >= rd.created_at
+          )
+    ) THEN
+        RAISE EXCEPTION
+            'Study does not have current raw data';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.analyses
+        WHERE study_id = p_study_id
+          AND finished_at IS NULL
+    ) THEN
+        RAISE EXCEPTION
+            'Study already has an open analysis';
+    END IF;
+
+    INSERT INTO public.analyses (
+        study_id,
+        bioinformatician_id
+    )
+    VALUES (
+        p_study_id,
+        p_bioinformatician_id
+    )
+    RETURNING *
+    INTO v_analysis;
+
+    v_changed_study := public.change_study_state_atomic(
+        p_study_id,
+        'EnElAreaDeBioinformatica',
+        'EnAnalisisPorUnBioinformatico',
+        p_bioinformatician_id
+    );
+
+    IF v_changed_study IS NULL THEN
+        RAISE EXCEPTION 'Concurrent study state change';
+    END IF;
+
+    RETURN jsonb_build_object(
+        'analysis', to_jsonb(v_analysis),
+        'study', v_changed_study
+    );
+END;
+$function$;
+
+
+-- ============================================================
+-- FUNCTION PERMISSIONS
+-- ============================================================
+
+REVOKE ALL ON FUNCTION public.register_analysis_variant(
+    integer, uuid, text, text, text, integer
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.register_analysis_variant(
+    integer, uuid, text, text, text, integer
+) TO service_role;
+
+
+REVOKE ALL ON FUNCTION public.remove_analysis_variant(
+    integer, integer, uuid
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.remove_analysis_variant(
+    integer, integer, uuid
+) TO service_role;
+
+
+REVOKE ALL ON FUNCTION public.assign_study_analysis(
+    integer, uuid
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.assign_study_analysis(
+    integer, uuid
+) TO service_role;
+
+COMMIT;
+
+NOTIFY pgrst, 'reload schema';
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.register_study_resampling_atomic(
+    p_study_id integer,
+    p_reason text,
+    p_detail text,
+    p_requested_by uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_study public.studies%ROWTYPE;
+    v_batch public.batches%ROWTYPE;
+    v_resampling public.resamplings%ROWTYPE;
+    v_analysis public.analyses%ROWTYPE;
+    v_changed_study jsonb;
+    v_previous_batch_id integer;
+    v_created_at timestamptz;
+    v_analysis_id integer;
+BEGIN
+    IF p_study_id IS NULL OR p_study_id <= 0 THEN
+        RAISE EXCEPTION 'Invalid study ID';
+    END IF;
+
+    IF p_reason IS NULL OR p_reason NOT IN (
+        'mala_calidad_de_muestra',
+        'adn_desnaturalizado'
+    ) THEN
+        RAISE EXCEPTION 'Invalid resampling reason';
+    END IF;
+
+    PERFORM pg_advisory_xact_lock(74001, 1);
+
+    SELECT *
+    INTO v_study
+    FROM public.studies
+    WHERE id = p_study_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Study not found';
+    END IF;
+
+    IF v_study.state NOT IN (
+        'EnViajeACorea',
+        'EnElAreaDeBioinformatica',
+        'EnAnalisisPorUnBioinformatico'
+    ) THEN
+        RAISE EXCEPTION
+            'Study is not eligible for resampling';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.resamplings
+        WHERE study_id = p_study_id
+          AND resolved_at IS NULL
+    ) THEN
+        RAISE EXCEPTION
+            'Study already has a pending resampling';
+    END IF;
+
+    -- Validate and identify the open analysis when applicable.
+    IF v_study.state = 'EnAnalisisPorUnBioinformatico' THEN
+
+        IF p_reason <> 'adn_desnaturalizado' THEN
+            RAISE EXCEPTION
+                'Invalid resampling reason during analysis';
+        END IF;
+
+        SELECT *
+        INTO v_analysis
+        FROM public.analyses
+        WHERE study_id = p_study_id
+          AND finished_at IS NULL
+        FOR UPDATE;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION
+                'Study does not have an open analysis';
+        END IF;
+
+        IF p_requested_by IS NULL
+           OR v_analysis.bioinformatician_id
+              IS DISTINCT FROM p_requested_by THEN
+            RAISE EXCEPTION
+                'Analysis does not belong to this bioinformatician';
+        END IF;
+
+        v_analysis_id := v_analysis.id;
+
+    ELSE
+
+        -- Administrative resampling must not leave an open analysis.
+        IF EXISTS (
+            SELECT 1
+            FROM public.analyses
+            WHERE study_id = p_study_id
+              AND finished_at IS NULL
+        ) THEN
+            RAISE EXCEPTION
+                'Study has an inconsistent open analysis';
+        END IF;
+
+    END IF;
+
+    v_previous_batch_id := v_study.batch_id;
+
+    IF v_previous_batch_id IS NOT NULL THEN
+
+        SELECT *
+        INTO v_batch
+        FROM public.batches
+        WHERE id = v_previous_batch_id
+        FOR UPDATE;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION
+                'Associated batch not found';
+        END IF;
+
+        IF v_batch.state <> 'EnViajeACorea' THEN
+            RAISE EXCEPTION
+                'Study and batch states are inconsistent';
+        END IF;
+
+    END IF;
+
+    -- Preserve the centralized study lifecycle and history.
+    v_changed_study := public.change_study_state_atomic(
+        p_study_id,
+        v_study.state,
+        'TurnoSacado',
+        p_requested_by
+    );
+
+    IF v_changed_study IS NULL THEN
+        RAISE EXCEPTION 'Concurrent study state change';
+    END IF;
+
+    v_created_at := (
+        v_changed_study ->> 'state_changed_at'
+    )::timestamptz;
+
+    -- Close the interrupted analysis without a definitive report.
+    IF v_analysis_id IS NOT NULL THEN
+
+        UPDATE public.analyses
+        SET
+            outcome = 'ADNInsuficiente',
+            finished_at = v_created_at,
+            result_pdf_path = NULL
+        WHERE id = v_analysis_id
+          AND finished_at IS NULL;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION
+                'Concurrent analysis completion';
+        END IF;
+
+    END IF;
+
+    -- Detach the study from its previous shipment.
+    IF v_previous_batch_id IS NOT NULL THEN
+
+        UPDATE public.studies
+        SET batch_id = NULL
+        WHERE id = p_study_id;
+
+    END IF;
+
+    -- Register the resampling using the existing table.
+    INSERT INTO public.resamplings (
+        study_id,
+        reason,
+        detail,
+        requested_by,
+        created_at
+    )
+    VALUES (
+        p_study_id,
+        p_reason,
+        COALESCE(p_detail, ''),
+        p_requested_by,
+        v_created_at
+    )
+    RETURNING *
+    INTO v_resampling;
+
+    -- Preserve the historical batch membership.
+    IF v_previous_batch_id IS NOT NULL THEN
+
+        INSERT INTO public.audit_log (
+            entity,
+            entity_id,
+            action,
+            changed_by,
+            changed_at,
+            details
+        )
+        VALUES (
+            'lote',
+            v_previous_batch_id::text,
+            'modificacion',
+            p_requested_by,
+            v_created_at,
+            jsonb_build_object(
+                'operation',
+                'study_detached_for_resampling',
+                'study_id',
+                p_study_id,
+                'resampling_id',
+                v_resampling.id,
+                'previous_batch_id',
+                v_previous_batch_id,
+                'new_batch_id',
+                NULL,
+                'previous_batch_state',
+                v_batch.state,
+                'new_batch_state',
+                v_batch.state,
+                'reason',
+                p_reason
+            )
+        );
+
+    END IF;
+
+    RETURN to_jsonb(v_resampling);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.register_study_resampling_atomic(
+    integer,
+    text,
+    text,
+    uuid
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.register_study_resampling_atomic(
+    integer,
+    text,
+    text,
+    uuid
+) TO service_role;
+
+COMMIT;
+
+NOTIFY pgrst, 'reload schema';
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.analysis_genes (
+    analysis_id integer NOT NULL
+        REFERENCES public.analyses(id)
+        ON DELETE CASCADE,
+
+    gene text NOT NULL,
+
+    PRIMARY KEY (analysis_id, gene),
+
+    CONSTRAINT analysis_genes_gene_check
+        CHECK (btrim(gene) <> '')
+);
+
+CREATE TABLE IF NOT EXISTS public.reanalysis_requests (
+    id integer GENERATED BY DEFAULT AS IDENTITY
+        PRIMARY KEY,
+
+    study_id integer NOT NULL
+        REFERENCES public.studies(id),
+
+    original_analysis_id integer NOT NULL
+        REFERENCES public.analyses(id),
+
+    requested_by uuid NOT NULL
+        REFERENCES public.users(id),
+
+    pathology_code text NOT NULL,
+
+    pathology_name text NOT NULL,
+
+    candidate_genes text[] NOT NULL,
+
+    excluded_genes text[] NOT NULL
+        DEFAULT ARRAY[]::text[],
+
+    pending_genes text[] NOT NULL,
+
+    status text NOT NULL
+        DEFAULT 'PendingDefinition',
+
+    requested_at timestamptz NOT NULL
+        DEFAULT now(),
+
+    CONSTRAINT reanalysis_pathology_code_check
+        CHECK (btrim(pathology_code) <> ''),
+
+    CONSTRAINT reanalysis_pathology_name_check
+        CHECK (btrim(pathology_name) <> ''),
+
+    CONSTRAINT reanalysis_pending_genes_check
+        CHECK (cardinality(pending_genes) > 0),
+
+    CONSTRAINT reanalysis_status_check
+        CHECK (status = 'PendingDefinition')
+);
+
+CREATE INDEX IF NOT EXISTS reanalysis_requests_study_idx
+ON public.reanalysis_requests(study_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS
+    reanalysis_one_pending_per_study
+ON public.reanalysis_requests(study_id)
+WHERE status = 'PendingDefinition';
+
+ALTER TABLE public.analysis_genes
+ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE public.reanalysis_requests
+ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.analysis_genes
+FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL ON TABLE public.reanalysis_requests
+FROM PUBLIC, anon, authenticated;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.analysis_genes
+TO service_role;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.reanalysis_requests
+TO service_role;
+
+GRANT USAGE, SELECT
+ON SEQUENCE public.reanalysis_requests_id_seq
+TO service_role;
+
+COMMIT;
+
+NOTIFY pgrst, 'reload schema';
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION
+public.record_completed_analysis_genes()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+BEGIN
+    IF OLD.finished_at IS NULL
+       AND NEW.finished_at IS NOT NULL
+       AND NEW.outcome IN (
+           'Negativo',
+           'ConVariantes'
+       )
+       AND NEW.result_pdf_path IS NOT NULL
+    THEN
+
+        INSERT INTO public.analysis_genes (
+            analysis_id,
+            gene
+        )
+        SELECT
+            NEW.id,
+            sg.gene
+        FROM public.study_genes sg
+        WHERE sg.study_id = NEW.study_id
+        ON CONFLICT (analysis_id, gene)
+        DO NOTHING;
+
+    END IF;
+
+    RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS
+    record_completed_analysis_genes_trigger
+ON public.analyses;
+
+CREATE TRIGGER record_completed_analysis_genes_trigger
+AFTER UPDATE OF finished_at
+ON public.analyses
+FOR EACH ROW
+EXECUTE FUNCTION
+    public.record_completed_analysis_genes();
+
+REVOKE ALL ON FUNCTION
+    public.record_completed_analysis_genes()
+FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION
+    public.record_completed_analysis_genes()
+TO service_role;
+
+COMMIT;
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.request_study_reanalysis(
+    p_study_id integer,
+    p_requested_by uuid,
+    p_pathology_code text,
+    p_pathology_name text,
+    p_candidate_genes text[]
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_study public.studies%ROWTYPE;
+    v_analysis public.analyses%ROWTYPE;
+    v_request public.reanalysis_requests%ROWTYPE;
+    v_candidate_genes text[];
+    v_analyzed_genes text[];
+    v_pending_genes text[];
+    v_excluded_genes text[];
+BEGIN
+    IF p_requested_by IS NULL THEN
+        RAISE EXCEPTION 'Invalid requesting physician';
+    END IF;
+
+    IF p_pathology_code IS NULL
+       OR btrim(p_pathology_code) = ''
+       OR p_pathology_name IS NULL
+       OR btrim(p_pathology_name) = ''
+    THEN
+        RAISE EXCEPTION 'Invalid pathology';
+    END IF;
+
+    PERFORM pg_advisory_xact_lock(74001, 1);
+
+    SELECT *
+    INTO v_study
+    FROM public.studies
+    WHERE id = p_study_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Study not found';
+    END IF;
+
+    IF v_study.requested_by
+       IS DISTINCT FROM p_requested_by
+    THEN
+        RAISE EXCEPTION 'Study not found';
+    END IF;
+
+    IF v_study.state <> 'ResultadoDisponible' THEN
+        RAISE EXCEPTION 'Study result is not available';
+    END IF;
+
+    SELECT *
+    INTO v_analysis
+    FROM public.analyses
+    WHERE study_id = p_study_id
+      AND finished_at IS NOT NULL
+      AND result_pdf_path IS NOT NULL
+      AND outcome IN ('Negativo', 'ConVariantes')
+    ORDER BY finished_at DESC, id DESC
+    LIMIT 1;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Completed analysis not found';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.analyses
+        WHERE study_id = p_study_id
+          AND finished_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'Study has an open analysis';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.raw_data rd
+        WHERE rd.study_id = p_study_id
+          AND NOT EXISTS (
+              SELECT 1
+              FROM public.resamplings r
+              WHERE r.study_id = p_study_id
+                AND (
+                    r.resolved_at IS NULL
+                    OR r.created_at >= rd.created_at
+                )
+          )
+    ) THEN
+        RAISE EXCEPTION 'Current raw data not found';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.study_pathologies sp
+        JOIN public.pathologies p
+            ON p.id = sp.pathology_id
+        WHERE sp.study_id = p_study_id
+          AND upper(btrim(p.code)) =
+              upper(btrim(p_pathology_code))
+    ) THEN
+        RAISE EXCEPTION 'Pathology already associated with study';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.reanalysis_requests
+        WHERE study_id = p_study_id
+          AND status = 'PendingDefinition'
+    ) THEN
+        RAISE EXCEPTION 'Study already has a pending reanalysis';
+    END IF;
+
+    SELECT ARRAY(
+        SELECT DISTINCT upper(btrim(gene))
+        FROM unnest(p_candidate_genes) AS gene
+        WHERE gene IS NOT NULL
+          AND btrim(gene) <> ''
+        ORDER BY upper(btrim(gene))
+    )
+    INTO v_candidate_genes;
+
+    IF cardinality(v_candidate_genes) = 0 THEN
+        RAISE EXCEPTION 'Pathology does not have associated genes';
+    END IF;
+
+    SELECT ARRAY(
+        SELECT DISTINCT upper(btrim(ag.gene))
+        FROM public.analysis_genes ag
+        JOIN public.analyses a
+            ON a.id = ag.analysis_id
+        WHERE a.study_id = p_study_id
+          AND a.finished_at IS NOT NULL
+          AND a.outcome IN (
+              'Negativo',
+              'ConVariantes'
+          )
+        ORDER BY upper(btrim(ag.gene))
+    )
+    INTO v_analyzed_genes;
+
+    IF cardinality(v_analyzed_genes) = 0 THEN
+        RAISE EXCEPTION 'Analyzed gene history not found';
+    END IF;
+
+    SELECT ARRAY(
+        SELECT gene
+        FROM unnest(v_candidate_genes) AS gene
+        WHERE NOT (
+            gene = ANY(v_analyzed_genes)
+        )
+        ORDER BY gene
+    )
+    INTO v_pending_genes;
+
+    SELECT ARRAY(
+        SELECT gene
+        FROM unnest(v_candidate_genes) AS gene
+        WHERE gene = ANY(v_analyzed_genes)
+        ORDER BY gene
+    )
+    INTO v_excluded_genes;
+
+    IF cardinality(v_pending_genes) = 0 THEN
+        RAISE EXCEPTION 'No new genes to analyze';
+    END IF;
+
+    INSERT INTO public.reanalysis_requests (
+        study_id,
+        original_analysis_id,
+        requested_by,
+        pathology_code,
+        pathology_name,
+        candidate_genes,
+        excluded_genes,
+        pending_genes,
+        status
+    )
+    VALUES (
+        p_study_id,
+        v_analysis.id,
+        p_requested_by,
+        upper(btrim(p_pathology_code)),
+        btrim(p_pathology_name),
+        v_candidate_genes,
+        v_excluded_genes,
+        v_pending_genes,
+        'PendingDefinition'
+    )
+    RETURNING *
+    INTO v_request;
+
+    RETURN to_jsonb(v_request);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.request_study_reanalysis(
+    integer,
+    uuid,
+    text,
+    text,
+    text[]
+) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.request_study_reanalysis(
+    integer,
+    uuid,
+    text,
+    text,
+    text[]
+) TO service_role;
+
+COMMIT;
+
+NOTIFY pgrst, 'reload schema';
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.begin_batch_authorization(
+    p_batch_id integer
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_batch public.batches%ROWTYPE;
+BEGIN
+    SELECT *
+    INTO v_batch
+    FROM public.batches
+    WHERE id = p_batch_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Batch not found';
+    END IF;
+
+    IF v_batch.state <> 'Cerrado' THEN
+        RAISE EXCEPTION 'Batch must be closed';
+    END IF;
+
+    IF v_batch.authorized_at IS NOT NULL
+       OR v_batch.permit_pdf_path IS NOT NULL THEN
+        RAISE EXCEPTION 'Batch already authorized';
+    END IF;
+
+    IF v_batch.authorization_started_at IS NOT NULL
+       AND v_batch.authorization_started_at
+           > clock_timestamp() - interval '120 seconds' THEN
+        RAISE EXCEPTION 'Batch authorization already started';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.studies
+        WHERE batch_id = p_batch_id
+    ) THEN
+        RAISE EXCEPTION 'Batch has no studies';
+    END IF;
+
+    UPDATE public.batches
+    SET
+        authorization_started_at = clock_timestamp(),
+        authorization_error = NULL
+    WHERE id = p_batch_id
+    RETURNING *
+    INTO v_batch;
+
+    RETURN to_jsonb(v_batch);
+END;
+$function$;
+
+
+CREATE OR REPLACE FUNCTION public.authorize_batch_atomic(
+    p_batch_id integer,
+    p_started_at timestamp with time zone,
+    p_csv_path text,
+    p_permit_pdf_path text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_batch public.batches%ROWTYPE;
+    v_attempt_id text;
+    v_document_prefix text;
+BEGIN
+    SELECT *
+    INTO v_batch
+    FROM public.batches
+    WHERE id = p_batch_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Batch not found';
+    END IF;
+
+    IF v_batch.state <> 'Cerrado' THEN
+        RAISE EXCEPTION 'Batch must be closed';
+    END IF;
+
+    IF v_batch.authorized_at IS NOT NULL
+       OR v_batch.permit_pdf_path IS NOT NULL THEN
+        RAISE EXCEPTION 'Batch already authorized';
+    END IF;
+
+    IF p_started_at IS NULL
+       OR v_batch.authorization_started_at
+          IS DISTINCT FROM p_started_at THEN
+        RAISE EXCEPTION 'Invalid authorization reservation';
+    END IF;
+
+    IF p_started_at
+       <= clock_timestamp() - interval '120 seconds' THEN
+        RAISE EXCEPTION 'Batch authorization reservation expired';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.studies
+        WHERE batch_id = p_batch_id
+    ) THEN
+        RAISE EXCEPTION 'Batch has no studies';
+    END IF;
+
+    v_attempt_id := to_char(
+        p_started_at AT TIME ZONE 'UTC',
+        'YYYYMMDD"T"HH24MISSUS"Z"'
+    );
+
+    v_document_prefix := format(
+        'batches/%s/attempts/%s',
+        p_batch_id,
+        v_attempt_id
+    );
+
+    IF p_csv_path IS NULL
+       OR p_csv_path <>
+          v_document_prefix || '/patients.csv' THEN
+        RAISE EXCEPTION 'Invalid CSV path';
+    END IF;
+
+    IF p_permit_pdf_path IS NULL
+       OR p_permit_pdf_path <>
+          v_document_prefix || '/permit.pdf' THEN
+        RAISE EXCEPTION 'Invalid permit PDF path';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM storage.objects
+        WHERE bucket_id = 'logistics-documents'
+          AND name = p_csv_path
+    ) THEN
+        RAISE EXCEPTION 'CSV file not found';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM storage.objects
+        WHERE bucket_id = 'logistics-documents'
+          AND name = p_permit_pdf_path
+    ) THEN
+        RAISE EXCEPTION 'Permit PDF file not found';
+    END IF;
+
+    UPDATE public.batches
+    SET
+        state = 'Autorizado',
+        csv_path = p_csv_path,
+        permit_pdf_path = p_permit_pdf_path,
+        authorized_at = clock_timestamp(),
+        authorization_started_at = NULL,
+        authorization_error = NULL
+    WHERE id = p_batch_id
+    RETURNING *
+    INTO v_batch;
+
+    RETURN to_jsonb(v_batch);
+END;
+$function$;
+
+
+CREATE OR REPLACE FUNCTION public.fail_batch_authorization(
+    p_batch_id integer,
+    p_started_at timestamp with time zone,
+    p_error text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_batch public.batches%ROWTYPE;
+BEGIN
+    UPDATE public.batches
+    SET
+        authorization_started_at = NULL,
+        authorization_error = p_error
+    WHERE id = p_batch_id
+      AND state = 'Cerrado'
+      AND authorized_at IS NULL
+      AND authorization_started_at = p_started_at
+    RETURNING *
+    INTO v_batch;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Batch authorization reservation not found';
+    END IF;
+
+    RETURN to_jsonb(v_batch);
+END;
+$function$;
+
+
+REVOKE ALL ON FUNCTION public.begin_batch_authorization(
+    integer
+) FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.authorize_batch_atomic(
+    integer,
+    timestamp with time zone,
+    text,
+    text
+) FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.fail_batch_authorization(
+    integer,
+    timestamp with time zone,
+    text
+) FROM PUBLIC, anon, authenticated;
+
+
+GRANT EXECUTE ON FUNCTION public.begin_batch_authorization(
+    integer
+) TO service_role;
+
+GRANT EXECUTE ON FUNCTION public.authorize_batch_atomic(
+    integer,
+    timestamp with time zone,
+    text,
+    text
+) TO service_role;
+
+GRANT EXECUTE ON FUNCTION public.fail_batch_authorization(
+    integer,
+    timestamp with time zone,
+    text
+) TO service_role;
+
+COMMIT;
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.register_notification_delivery_atomic(
+    p_user_id uuid,
+    p_study_id integer,
+    p_message text,
+    p_idempotency_key text,
+    p_recipient_email text,
+    p_subject text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $function$
+DECLARE
+    v_notification public.notifications%ROWTYPE;
+    v_delivery public.notification_deliveries%ROWTYPE;
+BEGIN
+    -- Validate required parameters.
+    IF p_user_id IS NULL
+       OR p_message IS NULL
+       OR btrim(p_message) = ''
+       OR p_idempotency_key IS NULL
+       OR btrim(p_idempotency_key) = ''
+       OR char_length(p_idempotency_key) > 200
+       OR p_recipient_email IS NULL
+       OR btrim(p_recipient_email) = ''
+       OR char_length(p_recipient_email) > 320
+       OR p_subject IS NULL
+       OR btrim(p_subject) = ''
+       OR char_length(p_subject) > 200 THEN
+        RAISE EXCEPTION 'Invalid notification parameters';
+    END IF;
+
+    -- Serialize concurrent requests for the same event.
+    PERFORM pg_advisory_xact_lock(
+        74002,
+        hashtext(p_idempotency_key)
+    );
+
+    -- Retrieve an existing delivery without changing its status.
+    SELECT *
+    INTO v_delivery
+    FROM public.notification_deliveries
+    WHERE idempotency_key = p_idempotency_key
+    FOR UPDATE;
+
+    IF FOUND THEN
+        -- Reject incompatible delivery data.
+        IF v_delivery.recipient_email IS DISTINCT FROM p_recipient_email
+           OR v_delivery.subject IS DISTINCT FROM p_subject THEN
+            RAISE EXCEPTION 'Notification idempotency conflict';
+        END IF;
+
+        -- Preserve notifications deleted by their recipients.
+        IF v_delivery.notification_id IS NULL THEN
+            RETURN jsonb_build_object(
+                'created', false,
+                'notification', NULL,
+                'delivery', to_jsonb(v_delivery)
+            );
+        END IF;
+
+        SELECT *
+        INTO v_notification
+        FROM public.notifications
+        WHERE id = v_delivery.notification_id
+        FOR SHARE;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Associated notification not found';
+        END IF;
+
+        -- Verify that the existing notification matches the event.
+        IF v_notification.user_id IS DISTINCT FROM p_user_id
+           OR v_notification.study_id IS DISTINCT FROM p_study_id
+           OR v_notification.message IS DISTINCT FROM p_message THEN
+            RAISE EXCEPTION 'Notification idempotency conflict';
+        END IF;
+
+        RETURN jsonb_build_object(
+            'created', false,
+            'notification', to_jsonb(v_notification),
+            'delivery', to_jsonb(v_delivery)
+        );
+    END IF;
+
+    -- Create the internal notification.
+    INSERT INTO public.notifications (
+        user_id,
+        study_id,
+        message
+    )
+    VALUES (
+        p_user_id,
+        p_study_id,
+        p_message
+    )
+    RETURNING *
+    INTO v_notification;
+
+    -- Register the associated external delivery.
+    INSERT INTO public.notification_deliveries (
+        notification_id,
+        idempotency_key,
+        recipient_email,
+        subject
+    )
+    VALUES (
+        v_notification.id,
+        p_idempotency_key,
+        p_recipient_email,
+        p_subject
+    )
+    RETURNING *
+    INTO v_delivery;
+
+    RETURN jsonb_build_object(
+        'created', true,
+        'notification', to_jsonb(v_notification),
+        'delivery', to_jsonb(v_delivery)
+    );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION
+    public.register_notification_delivery_atomic(
+        uuid,
+        integer,
+        text,
+        text,
+        text,
+        text
+    )
+FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION
+    public.register_notification_delivery_atomic(
+        uuid,
+        integer,
+        text,
+        text,
+        text,
+        text
+    )
+TO service_role;
+
+NOTIFY pgrst, 'reload schema';
+
+COMMIT;

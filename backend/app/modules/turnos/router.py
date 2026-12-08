@@ -178,8 +178,13 @@ def solicitar_remuestreo_por_adn(
     usuario: Annotated[dict, Depends(exigir_bioinformatico)],
     servicio: Servicio,
 ) -> RemuestreoSalida:
-    """El bioinformático informa ADN insuficiente: se habilita un remuestreo sin costo."""
-    return servicio.solicitar_remuestreo_por_adn(estudio_id, datos.detalle, usuario["id"])
+    """Request a new sample without additional cost for insufficient DNA."""
+    return servicio.solicitar_remuestreo_por_adn(
+        estudio_id=estudio_id,
+        detalle=datos.detalle,
+        usuario_id=usuario["id"],
+        expected_analysis_id=datos.expected_analysis_id,
+    )
 
 
 @router.get("/estudios/remuestreables", dependencies=administrativo)

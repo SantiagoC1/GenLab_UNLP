@@ -2,11 +2,14 @@
 
 from dataclasses import replace
 from datetime import UTC, datetime
+from threading import RLock
 from uuid import uuid4
 
 from app.core.enums import Rol
 
 from app.modules.avisos.repositorio import (
+    AtomicNotificationResult,
+    ConflictoIdempotencia,
     Destinatario,
     Envio,
     Notificacion,
@@ -31,6 +34,127 @@ class RepositorioAvisosEnMemoria(RepositorioAvisos):
         }
 
         self._siguiente_id = 1
+        self._atomic_lock = RLock()
+
+    def register_notification_delivery_atomic(
+        self,
+        user_id: str,
+        study_id: int | None,
+        message: str,
+        idempotency_key: str,
+        recipient_email: str,
+        subject: str,
+    ) -> AtomicNotificationResult:
+
+        if (
+            not user_id
+            or not message
+            or not message.strip()
+            or not idempotency_key
+            or not idempotency_key.strip()
+            or len(idempotency_key) > 200
+            or not recipient_email
+            or not recipient_email.strip()
+            or len(recipient_email) > 320
+            or not subject
+            or not subject.strip()
+            or len(subject) > 200
+        ):
+            raise ValueError(
+                "Invalid notification parameters."
+            )
+
+        with self._atomic_lock:
+
+            existing_delivery = self.obtener_envio_por_clave(
+                idempotency_key
+            )
+
+            if existing_delivery is not None:
+
+                if (
+                    existing_delivery.destinatario != recipient_email
+                    or existing_delivery.asunto != subject
+                ):
+                    raise ConflictoIdempotencia(
+                        "Notification idempotency conflict."
+                    )
+
+                if existing_delivery.notificacion_id is None:
+                    return AtomicNotificationResult(
+                        created=False,
+                        notification=None,
+                        delivery=existing_delivery,
+                    )
+
+                notification = self.notificaciones.get(
+                    existing_delivery.notificacion_id
+                )
+
+                if notification is None:
+                    raise LookupError(
+                        "Associated notification not found."
+                    )
+
+                if (
+                    notification.usuario_id != user_id
+                    or notification.estudio_id != study_id
+                    or notification.mensaje != message
+                ):
+                    raise ConflictoIdempotencia(
+                        "Notification idempotency conflict."
+                    )
+
+                return AtomicNotificationResult(
+                    created=False,
+                    notification=notification,
+                    delivery=existing_delivery,
+                )
+
+            original_notifications = self.notificaciones.copy()
+            original_deliveries = self.envios.copy()
+            original_keys = self.claves.copy()
+            original_next_id = self._siguiente_id
+
+            try:
+                notification = self.crear_notificacion(
+                    usuario_id=user_id,
+                    mensaje=message,
+                    estudio_id=study_id,
+                )
+
+                delivery = self.registrar_envio(
+                    clave_idempotencia=idempotency_key,
+                    destinatario=recipient_email,
+                    asunto=subject,
+                    notificacion_id=notification.id,
+                )
+
+                return AtomicNotificationResult(
+                    created=True,
+                    notification=notification,
+                    delivery=delivery,
+                )
+
+            except Exception:
+                self.notificaciones.clear()
+                self.notificaciones.update(
+                    original_notifications
+                )
+
+                self.envios.clear()
+                self.envios.update(
+                    original_deliveries
+                )
+
+                self.claves.clear()
+                self.claves.update(
+                    original_keys
+                )
+
+                self._siguiente_id = original_next_id
+
+                raise
 
     def crear_notificacion(
         self,

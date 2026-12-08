@@ -103,6 +103,7 @@ class RemuestreoSalida(BaseModel):
 
 
 class RemuestreoPorAdnEntrada(BaseModel):
+    expected_analysis_id: int = Field(gt=0)
     detalle: str | None = Field(default=None, max_length=300)
 
 

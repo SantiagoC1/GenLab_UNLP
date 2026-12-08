@@ -15,6 +15,7 @@ from app.modules.avisos.repositorio import (
     Envio,
     Notificacion,
     RepositorioAvisos,
+    ConflictoIdempotencia,
     obtener_repositorio,
 )
 
@@ -124,6 +125,8 @@ class ServicioAvisos:
         if user.bloqueado:
             return False
 
+        message = message.strip()
+
         subject = "Notificación de GenLab"
 
         idempotency_key = (
@@ -136,60 +139,42 @@ class ServicioAvisos:
             else None
         )
 
+        recipients = [
+            DestinatarioAviso(
+                destino=user.email,
+                canal="email",
+            )
+        ]
+
         construir_pedido(
             asunto=subject,
             mensaje=message,
-            destinatarios=[
-                DestinatarioAviso(
-                    destino=user.email
-                ),
-            ],
+            destinatarios=recipients,
             clave_idempotencia=idempotency_key,
             referencia=reference,
         )
 
-        existing_delivery = (
-            self.repositorio.obtener_envio_por_clave(
-                idempotency_key
-            )
-        )
-
-        if existing_delivery is not None:
-
-            if existing_delivery.notificacion_id is None:
-                raise ValueError(
-                    "The event is not linked to a notification."
+        try:
+            result = (
+                self.repositorio.register_notification_delivery_atomic(
+                    user_id=user.id,
+                    study_id=study_id,
+                    message=message,
+                    idempotency_key=idempotency_key,
+                    recipient_email=user.email,
+                    subject=subject,
                 )
-
-            notification = self.obtener_notificacion(
-                notificacion_id=existing_delivery.notificacion_id,
-                usuario_id=user.id,
             )
 
-            if (
-                notification is None
-                or notification.estudio_id != study_id
-                or notification.mensaje != message.strip()
-            ):
-                raise ValueError(
-                    "The event does not match the existing notification."
-                )
+        except ConflictoIdempotencia as error:
+            raise ValueError(
+                "The event does not match the existing notification."
+            ) from error
 
-        else:
-
-            notification = self.crear_notificacion(
-                usuario_id=user.id,
-                mensaje=message,
-                estudio_id=study_id,
-            )
-
-        delivery = self.enviar_correo(
-            destinatario=user.email,
-            asunto=subject,
-            mensaje=message,
-            clave_idempotencia=idempotency_key,
-            notificacion_id=notification.id,
-            referencia=reference,
+        delivery = self._send_registered_delivery(
+            delivery=result.delivery,
+            message=message,
+            reference=reference,
         )
 
         return delivery.estado in {
@@ -366,45 +351,74 @@ class ServicioAvisos:
             notificacion_id=notificacion_id,
         )
 
+        return self._send_registered_delivery(
+            delivery=envio,
+            message=mensaje,
+            reference=referencia,
+        )
+
+    def _send_registered_delivery(
+        self,
+        delivery: Envio,
+        message: str,
+        reference: str | None = None,
+    ) -> Envio:
+
+        current_delivery = self.repositorio.obtener_envio(
+            delivery.id
+        )
+
+        if current_delivery is None:
+            raise LookupError(
+                "Registered delivery not found."
+            )
+
+        delivery = current_delivery
+
         # A request already accepted by MA7 must not be resent.
-        if envio.aviso_externo_id is not None:
-            return envio
+        if delivery.aviso_externo_id is not None:
+            return delivery
 
         # A definitive rejection requires review.
-        if envio.estado == "rechazado":
-            return envio
+        if delivery.estado == "rechazado":
+            return delivery
+
+        recipients = [
+            DestinatarioAviso(
+                destino=delivery.destinatario,
+                canal="email",
+            )
+        ]
 
         try:
-
-            resultado = self.integracion.crear_aviso(
-                asunto=asunto,
-                mensaje=mensaje,
-                destinatarios=destinatarios,
-                clave_idempotencia=clave_idempotencia,
-                referencia=referencia,
+            result = self.integracion.crear_aviso(
+                asunto=delivery.asunto,
+                mensaje=message,
+                destinatarios=recipients,
+                clave_idempotencia=delivery.clave_idempotencia,
+                referencia=reference,
             )
 
         except AvisosError as error:
 
-            estado = (
+            status = (
                 "incierto"
                 if error.resultado_incierto
                 else "rechazado"
             )
 
             return self.repositorio.actualizar_envio(
-                envio_id=envio.id,
-                estado=estado,
+                envio_id=delivery.id,
+                estado=status,
                 codigo_http=error.status_externo,
             )
 
         return self.repositorio.actualizar_envio(
-            envio_id=envio.id,
-            estado=resultado.estado,
-            aviso_externo_id=resultado.id,
+            envio_id=delivery.id,
+            estado=result.estado,
+            aviso_externo_id=result.id,
             consultado_en=datetime.now(UTC),
         )
-
     # ========================================================
     # DELIVERY STATUS TRACKING
     # ========================================================

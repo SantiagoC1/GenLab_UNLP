@@ -33,6 +33,13 @@ class Envio:
 
 
 @dataclass(frozen=True)
+class AtomicNotificationResult:
+    created: bool
+    notification: Notificacion | None
+    delivery: Envio
+
+
+@dataclass(frozen=True)
 class Destinatario:
     id: str
     email: str
@@ -41,6 +48,17 @@ class Destinatario:
 
 
 class RepositorioAvisos(ABC):
+
+    @abstractmethod
+    def register_notification_delivery_atomic(
+        self,
+        user_id: str,
+        study_id: int | None,
+        message: str,
+        idempotency_key: str,
+        recipient_email: str,
+        subject: str,
+    ) -> AtomicNotificationResult: ...
 
     @abstractmethod
     def crear_notificacion(

@@ -2,10 +2,15 @@
 
 from datetime import datetime
 
+from postgrest.exceptions import APIError
+
 from app.core.enums import Rol
 from app.core.supabase_tables import table
+from app.database import supabase_admin
 
 from app.modules.avisos.repositorio import (
+    AtomicNotificationResult,
+    ConflictoIdempotencia,
     Destinatario,
     Envio,
     Notificacion,
@@ -85,6 +90,99 @@ def _destinatario(row: dict) -> Destinatario:
 
 
 class RepositorioAvisosSupabase(RepositorioAvisos):
+
+    def register_notification_delivery_atomic(
+        self,
+        user_id: str,
+        study_id: int | None,
+        message: str,
+        idempotency_key: str,
+        recipient_email: str,
+        subject: str,
+    ) -> AtomicNotificationResult:
+        """Atomically register an internal notification and its delivery."""
+
+        try:
+            response = supabase_admin.rpc(
+                "register_notification_delivery_atomic",
+                {
+                    "p_user_id": user_id,
+                    "p_study_id": study_id,
+                    "p_message": message,
+                    "p_idempotency_key": idempotency_key,
+                    "p_recipient_email": recipient_email,
+                    "p_subject": subject,
+                },
+            ).execute()
+
+        except APIError as error:
+            error_message = error.message or ""
+
+            if error_message == "Notification idempotency conflict":
+                raise ConflictoIdempotencia(
+                    "Notification idempotency conflict."
+                ) from error
+
+            if error_message == "Invalid notification parameters":
+                raise ValueError(
+                    "Invalid notification parameters."
+                ) from error
+
+            if error_message == "Associated notification not found":
+                raise LookupError(
+                    "Associated notification not found."
+                ) from error
+
+            raise
+
+        data = response.data
+
+        if (
+            not isinstance(data, dict)
+            or not isinstance(data.get("created"), bool)
+            or "notification" not in data
+            or not isinstance(data.get("delivery"), dict)
+        ):
+            raise RuntimeError(
+                "Invalid atomic notification RPC response."
+            )
+
+        notification_row = data["notification"]
+        delivery_row = data["delivery"]
+
+        if (
+            notification_row is not None
+            and not isinstance(notification_row, dict)
+        ):
+            raise RuntimeError(
+                "Invalid notification data in RPC response."
+            )
+
+        if data["created"] and notification_row is None:
+            raise RuntimeError(
+                "A newly created notification cannot be missing."
+            )
+
+        notification = (
+            _notificacion(notification_row)
+            if notification_row is not None
+            else None
+        )
+
+        delivery = _envio(delivery_row)
+
+        if delivery.notificacion_id != (
+            notification.id if notification is not None else None
+        ):
+            raise RuntimeError(
+                "Inconsistent notification delivery association."
+            )
+
+        return AtomicNotificationResult(
+            created=data["created"],
+            notification=notification,
+            delivery=delivery,
+        )
 
     def crear_notificacion(
         self,

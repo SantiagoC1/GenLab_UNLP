@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, ApiError } from '../../lib/api'
+import { useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { errorMessage } from '../../lib/api'
+import {
+  listStudiesInTransit,
+  uploadRawData,
+} from '../../lib/bioinformatics'
 import { Button } from '../../components/Button'
 import { Modal } from '../../components/Modal'
 import { Alert } from '../../components/Alert'
@@ -10,68 +15,97 @@ import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
 import { FIELD_CLASS } from '../../components/TextField'
 
-type PendingStudy = {
-  id: number
-  batch_id: number
-  state: string
-  pompe_urgent: boolean
-}
-
-type UploadResponse = {
-  study_id: number
-  state: string
-  filename: string
-  file_size: number
-  uploaded_at: string
-  notification_status: string
-}
-
 export default function DatosCrudosPantalla() {
-  const [studies, setStudies] = useState<PendingStudy[]>([])
+  const queryClient = useQueryClient()
+  const fileInput = useRef<HTMLInputElement>(null)
+  const uploadLock = useRef(false)
+
   const [selectedStudyId, setSelectedStudyId] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
-
-  const [isLoading, setIsLoading] = useState(true)
-  const [isUploading, setIsUploading] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
-
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
-  // `isActive` lets the effect ignore the answer when the screen is gone.
-  const loadStudies = useCallback(async (isActive: () => boolean = () => true) => {
-    try {
-      const result = await api<PendingStudy[]>('/bioinformatics/raw-data/pending')
+  const studies = useQuery({
+    queryKey: ['bioinformatics', 'studies-in-transit'],
+    queryFn: listStudiesInTransit,
+    retry: false,
+  })
 
-      if (!isActive()) return
-      setStudies(result)
-      setError('')
-    } catch {
-      if (isActive()) setError('No se pudieron consultar los estudios pendientes.')
-    } finally {
-      if (isActive()) setIsLoading(false)
+  const selectedStudy = studies.data?.find(
+    (study) => study.id === Number(selectedStudyId),
+  )
+
+  const upload = useMutation({
+    mutationFn: ({
+      studyId,
+      file,
+    }: {
+      studyId: number
+      file: File
+    }) => uploadRawData(studyId, file),
+
+    onSuccess: (result) => {
+      setIsModalOpen(false)
+      setSelectedStudyId('')
+      resetFile()
+
+      queryClient.setQueryData<
+        Awaited<ReturnType<typeof listStudiesInTransit>>
+      >(
+        ['bioinformatics', 'studies-in-transit'],
+        (current) =>
+          current?.filter((study) => study.id !== result.study_id),
+      )
+
+      setSuccess(
+        `Los datos crudos del estudio #${result.study_id} ` +
+          'se cargaron correctamente. El estudio quedó ' +
+          'disponible para Bioinformática.',
+      )
+
+      void queryClient.invalidateQueries({
+        queryKey: ['bioinformatics'],
+      })
+
+      void queryClient.invalidateQueries({
+        queryKey: ['studies'],
+      })
+    },
+
+    onError: (caughtError) => {
+      setIsModalOpen(false)
+      setError(errorMessage(caughtError))
+
+      void queryClient.invalidateQueries({
+        queryKey: ['bioinformatics', 'studies-in-transit'],
+      })
+    },
+
+    onSettled: () => {
+      uploadLock.current = false
+    },
+  })
+
+  function resetFile() {
+    setSelectedFile(null)
+
+    if (fileInput.current) {
+      fileInput.current.value = ''
     }
-  }, [])
+  }
 
-  useEffect(() => {
-    let active = true
+  function handleStudyChange(value: string) {
+    setSelectedStudyId(value)
+    resetFile()
+    setError('')
+    setSuccess('')
+  }
 
-    async function start() {
-      await loadStudies(() => active)
-    }
-
-    void start()
-
-    return () => {
-      active = false
-    }
-  }, [loadStudies])
-
-  const selectedStudy = studies.find((study) => study.id === Number(selectedStudyId))
-
-  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0] ?? null
-    setSelectedFile(file)
+  function handleFileChange(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    setSelectedFile(event.target.files?.[0] ?? null)
     setError('')
     setSuccess('')
   }
@@ -96,57 +130,24 @@ export default function DatosCrudosPantalla() {
     setIsModalOpen(true)
   }
 
-  async function handleUpload() {
-    if (!selectedStudy || !selectedFile || isUploading) {
+  function handleUpload() {
+    if (
+      !selectedStudy ||
+      !selectedFile ||
+      selectedFile.size === 0 ||
+      uploadLock.current
+    ) {
       return
     }
 
-    setIsUploading(true)
+    uploadLock.current = true
     setError('')
     setSuccess('')
 
-    try {
-      const result = await api<UploadResponse>(
-        `/bioinformatics/studies/${selectedStudy.id}/raw-data`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/octet-stream',
-            'X-File-Name': selectedFile.name,
-          },
-          body: selectedFile,
-        },
-      )
-
-      setIsModalOpen(false)
-      setSelectedStudyId('')
-      setSelectedFile(null)
-
-      const fileInput = document.getElementById('raw-data-file') as HTMLInputElement | null
-
-      if (fileInput) {
-        fileInput.value = ''
-      }
-
-      await loadStudies()
-
-      setSuccess(
-        `Los datos crudos del estudio #${result.study_id} ` +
-          'se cargaron correctamente. El estudio quedó ' +
-          'disponible para Bioinformática. ' +
-          'El aviso por correo fue simulado.',
-      )
-    } catch (caughtError) {
-      setIsModalOpen(false)
-
-      if (caughtError instanceof ApiError) {
-        setError(caughtError.message)
-      } else {
-        setError('No se pudo cargar el archivo.')
-      }
-    } finally {
-      setIsUploading(false)
-    }
+    upload.mutate({
+      studyId: selectedStudy.id,
+      file: selectedFile,
+    })
   }
 
   return (
@@ -157,72 +158,62 @@ export default function DatosCrudosPantalla() {
         actions={
           <Button
             variant="secondary"
-            disabled={isLoading || isUploading}
-            onClick={() => {
-              setIsLoading(true)
-              void loadStudies()
-            }}
+            disabled={studies.isFetching || upload.isPending}
+            onClick={() => void studies.refetch()}
           >
             Actualizar
           </Button>
         }
       />
 
-      {error && (
-        <ErrorState
-          retrying={isLoading}
-          onRetry={() => {
-            setIsLoading(true)
-            void loadStudies()
-          }}
-        >
-          {error}
-        </ErrorState>
-      )}
+      {error && <Alert kind="error">{error}</Alert>}
 
       {success && <Alert kind="success">{success}</Alert>}
 
-      {isLoading ? (
+      {studies.isPending ? (
         <LoadingRows rows={3} label="Cargando estudios..." />
-      ) : studies.length === 0 ? (
+      ) : studies.isError ? (
+        <ErrorState
+          retrying={studies.isFetching}
+          onRetry={() => void studies.refetch()}
+        >
+          {errorMessage(studies.error)}
+        </ErrorState>
+      ) : studies.data.length === 0 ? (
         <EmptyState>
-          <p className="font-medium text-ink">No hay estudios pendientes de carga.</p>
+          <p className="font-medium text-ink">
+            No hay estudios pendientes de carga.
+          </p>
+
           <p className="mt-1">
-            Los estudios aparecerán aquí cuando FedEx haya confirmado el retiro de sus lotes.
+            Los estudios aparecerán aquí cuando FedEx haya
+            confirmado el retiro de sus lotes.
           </p>
         </EmptyState>
       ) : (
         <Card className="max-w-2xl space-y-5">
           <div>
-            <label htmlFor="raw-data-study" className="block text-sm font-medium">
+            <label
+              htmlFor="raw-data-study"
+              className="block text-sm font-medium"
+            >
               Estudio
             </label>
 
             <select
               id="raw-data-study"
               value={selectedStudyId}
-              disabled={isUploading}
-              onChange={(event) => {
-                setSelectedStudyId(event.target.value)
-                setSelectedFile(null)
-                setError('')
-                setSuccess('')
-
-                const fileInput = document.getElementById(
-                  'raw-data-file',
-                ) as HTMLInputElement | null
-
-                if (fileInput) {
-                  fileInput.value = ''
-                }
-              }}
+              disabled={upload.isPending}
+              onChange={(event) =>
+                handleStudyChange(event.target.value)
+              }
               className={FIELD_CLASS}
             >
               <option value="">Seleccioná un estudio</option>
 
-              {studies.map((study) => (
+              {studies.data.map((study) => (
                 <option key={study.id} value={study.id}>
-                  Estudio #{study.id} — Lote #{study.batch_id}
+                  Estudio #{study.id}
                   {study.pompe_urgent ? ' — Pompe urgente' : ''}
                 </option>
               ))}
@@ -235,33 +226,45 @@ export default function DatosCrudosPantalla() {
                 <p>
                   <strong>Estudio:</strong> #{selectedStudy.id}
                 </p>
-                <p>
-                  <strong>Lote de origen:</strong> #{selectedStudy.batch_id}
-                </p>
+
                 <p>
                   <strong>Estado actual:</strong> En viaje a Corea
                 </p>
 
+                <p>
+                  <strong>Genes solicitados:</strong>{' '}
+                  {selectedStudy.genes
+                    .map((item) => item.gene)
+                    .join(', ') || 'No registrados'}
+                </p>
+
                 {selectedStudy.pompe_urgent && (
-                  <p className="font-semibold text-error">Prioridad Pompe urgente</p>
+                  <p className="font-semibold text-error">
+                    Prioridad Pompe urgente
+                  </p>
                 )}
               </div>
 
               <div>
-                <label htmlFor="raw-data-file" className="block text-sm font-medium">
+                <label
+                  htmlFor="raw-data-file"
+                  className="block text-sm font-medium"
+                >
                   Archivo de datos crudos
                 </label>
 
                 <input
+                  ref={fileInput}
                   id="raw-data-file"
                   type="file"
-                  disabled={isUploading}
+                  disabled={upload.isPending}
                   onChange={handleFileChange}
-                  className="mt-2 block w-full rounded-control bg-panel-2 p-3 text-sm"
+                  className="mt-2 block w-full cursor-pointer rounded-control bg-panel-2/3 p-3 text-sm transition-colors duration-150 enabled:hover:bg-panel-2/90 disabled:cursor-not-allowed disabled:opacity-50"
                 />
 
                 <p className="mt-2 text-xs text-muted">
-                  Seleccioná el archivo recibido desde Corea correspondiente a este estudio.
+                  Seleccioná el archivo recibido desde Corea
+                  correspondiente a este estudio.
                 </p>
               </div>
 
@@ -270,14 +273,20 @@ export default function DatosCrudosPantalla() {
                   <p>
                     <strong>Archivo:</strong> {selectedFile.name}
                   </p>
+
                   <p>
-                    <strong>Tamaño:</strong> {selectedFile.size.toLocaleString('es-AR')} bytes
+                    <strong>Tamaño:</strong>{' '}
+                    {selectedFile.size.toLocaleString('es-AR')} bytes
                   </p>
                 </div>
               )}
 
               <Button
-                disabled={!selectedFile || selectedFile.size === 0 || isUploading}
+                disabled={
+                  !selectedFile ||
+                  selectedFile.size === 0 ||
+                  upload.isPending
+                }
                 onClick={openConfirmation}
               >
                 Cargar datos crudos
@@ -288,21 +297,30 @@ export default function DatosCrudosPantalla() {
       )}
 
       <Modal
-        open={isModalOpen && Boolean(selectedStudy && selectedFile)}
+        open={
+          isModalOpen &&
+          Boolean(selectedStudy && selectedFile)
+        }
         title="Confirmar carga de datos crudos"
-        dismissible={!isUploading}
+        dismissible={!upload.isPending}
         onClose={() => setIsModalOpen(false)}
         actions={
           <>
             <Button
               variant="secondary"
-              disabled={isUploading}
+              disabled={upload.isPending}
               onClick={() => setIsModalOpen(false)}
             >
               Cancelar
             </Button>
-            <Button loading={isUploading} onClick={() => void handleUpload()}>
-              {isUploading ? 'Cargando...' : 'Confirmar carga'}
+
+            <Button
+              loading={upload.isPending}
+              onClick={handleUpload}
+            >
+              {upload.isPending
+                ? 'Cargando...'
+                : 'Confirmar carga'}
             </Button>
           </>
         }
@@ -310,10 +328,15 @@ export default function DatosCrudosPantalla() {
         {selectedStudy && selectedFile && (
           <div className="space-y-3">
             <p>
-              ¿Confirmás que el archivo <strong>{selectedFile.name}</strong> corresponde al estudio{' '}
-              <strong>#{selectedStudy.id}</strong>?
+              ¿Confirmás que el archivo{' '}
+              <strong>{selectedFile.name}</strong> corresponde
+              al estudio <strong>#{selectedStudy.id}</strong>?
             </p>
-            <p>Al confirmar, el estudio pasará a «En el área de bioinformática».</p>
+
+            <p>
+              Al confirmar, el estudio pasará a
+              «En el área de bioinformática».
+            </p>
           </div>
         )}
       </Modal>

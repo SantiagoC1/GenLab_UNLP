@@ -9,6 +9,7 @@ query asked for. REUTILIZABLE: the tests of any repository can use it.
 import uuid
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
+from threading import RLock
 from types import SimpleNamespace
 
 from postgrest.exceptions import APIError
@@ -280,6 +281,16 @@ class FakeQuery:
             for row in matching:
                 rows.remove(row)
 
+                if self.name == "notifications":
+                    for delivery in self.db.rows(
+                        "notification_deliveries"
+                    ):
+                        if (
+                            delivery["notification_id"]
+                            == row["id"]
+                        ):
+                            delivery["notification_id"] = None
+
             return SimpleNamespace(
                 data=[dict(row) for row in matching]
             )
@@ -332,9 +343,171 @@ class FakeRPC:
         if self.name == "change_study_state_atomic":
             return self._change_study_state_atomic()
 
+        if self.name == "register_study_resampling_atomic":
+            return self._register_study_resampling_atomic()
+
+        if self.name == "register_notification_delivery_atomic":
+            return self._register_notification_delivery_atomic()
+
         raise NotImplementedError(
             f"Unsupported RPC: {self.name}"
         )
+
+
+    def _register_notification_delivery_atomic(self):
+        """Simulate the atomic notification registration RPC."""
+
+        user_id = self.params["p_user_id"]
+        study_id = self.params["p_study_id"]
+        message = self.params["p_message"]
+        idempotency_key = self.params["p_idempotency_key"]
+        recipient_email = self.params["p_recipient_email"]
+        subject = self.params["p_subject"]
+
+        def rpc_error(message: str):
+            return APIError(
+                {
+                    "message": message,
+                    "code": "P0001",
+                    "details": None,
+                    "hint": None,
+                }
+            )
+
+        if (
+            user_id is None
+            or not message
+            or not message.strip()
+            or not idempotency_key
+            or not idempotency_key.strip()
+            or len(idempotency_key) > 200
+            or not recipient_email
+            or not recipient_email.strip()
+            or len(recipient_email) > 320
+            or not subject
+            or not subject.strip()
+            or len(subject) > 200
+        ):
+            raise rpc_error(
+                "Invalid notification parameters"
+            )
+
+        with self.db._notification_atomic_lock:
+
+            existing_delivery = next(
+                (
+                    row
+                    for row in self.db.rows(
+                        "notification_deliveries"
+                    )
+                    if row["idempotency_key"] == idempotency_key
+                ),
+                None,
+            )
+
+            if existing_delivery is not None:
+
+                if (
+                    existing_delivery["recipient_email"]
+                    != recipient_email
+                    or existing_delivery["subject"] != subject
+                ):
+                    raise rpc_error(
+                        "Notification idempotency conflict"
+                    )
+
+                notification_id = existing_delivery[
+                    "notification_id"
+                ]
+
+                if notification_id is None:
+                    return SimpleNamespace(
+                        data={
+                            "created": False,
+                            "notification": None,
+                            "delivery": deepcopy(
+                                existing_delivery
+                            ),
+                        }
+                    )
+
+                notification = next(
+                    (
+                        row
+                        for row in self.db.rows(
+                            "notifications"
+                        )
+                        if row["id"] == notification_id
+                    ),
+                    None,
+                )
+
+                if notification is None:
+                    raise rpc_error(
+                        "Associated notification not found"
+                    )
+
+                if (
+                    notification["user_id"] != user_id
+                    or notification["study_id"] != study_id
+                    or notification["message"] != message
+                ):
+                    raise rpc_error(
+                        "Notification idempotency conflict"
+                    )
+
+                return SimpleNamespace(
+                    data={
+                        "created": False,
+                        "notification": deepcopy(notification),
+                        "delivery": deepcopy(
+                            existing_delivery
+                        ),
+                    }
+                )
+
+            original_tables = deepcopy(self.db.tables)
+
+            try:
+                notification = (
+                    self.db.table("notifications")
+                    .insert(
+                        {
+                            "user_id": user_id,
+                            "study_id": study_id,
+                            "message": message,
+                        }
+                    )
+                    .execute()
+                    .data[0]
+                )
+
+                delivery = (
+                    self.db.table("notification_deliveries")
+                    .insert(
+                        {
+                            "notification_id": notification["id"],
+                            "idempotency_key": idempotency_key,
+                            "recipient_email": recipient_email,
+                            "subject": subject,
+                        }
+                    )
+                    .execute()
+                    .data[0]
+                )
+
+                return SimpleNamespace(
+                    data={
+                        "created": True,
+                        "notification": deepcopy(notification),
+                        "delivery": deepcopy(delivery),
+                    }
+                )
+
+            except Exception:
+                self.db.tables.clear()
+                self.db.tables.update(original_tables)
+                raise
 
     def _change_study_state_atomic(self):
         study_id = self.params["p_study_id"]
@@ -454,12 +627,261 @@ class FakeRPC:
 
             raise
 
+    def _raise_rpc_error(self, message: str):
+        raise APIError(
+            {
+                "message": message,
+                "code": "P0001",
+                "details": None,
+                "hint": None,
+            }
+        )
+
+    def _register_study_resampling_atomic(self):
+        study_id = self.params["p_study_id"]
+        reason = self.params["p_reason"]
+        detail = self.params["p_detail"]
+        requested_by = self.params["p_requested_by"]
+        expected_analysis_id = self.params.get(
+            "p_expected_analysis_id"
+        )
+
+        if study_id is None or study_id <= 0:
+            self._raise_rpc_error("Invalid study ID")
+
+        if reason not in (
+            "mala_calidad_de_muestra",
+            "adn_desnaturalizado",
+        ):
+            self._raise_rpc_error("Invalid resampling reason")
+
+        if (
+            expected_analysis_id is not None
+            and expected_analysis_id <= 0
+        ):
+            self._raise_rpc_error("Invalid expected analysis ID")
+
+        study = next(
+            (
+                row
+                for row in self.db.rows("studies")
+                if row["id"] == study_id
+            ),
+            None,
+        )
+
+        if study is None:
+            self._raise_rpc_error("Study not found")
+
+        previous_state = study["state"]
+
+        if previous_state not in (
+            "EnViajeACorea",
+            "EnElAreaDeBioinformatica",
+            "EnAnalisisPorUnBioinformatico",
+        ):
+            self._raise_rpc_error(
+                "Study is not eligible for resampling"
+            )
+
+        pending_resampling = any(
+            row["study_id"] == study_id
+            and row.get("resolved_at") is None
+            for row in self.db.rows("resamplings")
+        )
+
+        if pending_resampling:
+            self._raise_rpc_error(
+                "Study already has a pending resampling"
+            )
+
+        open_analysis = next(
+            (
+                row
+                for row in self.db.rows("analyses")
+                if row["study_id"] == study_id
+                and row.get("finished_at") is None
+            ),
+            None,
+        )
+
+        analysis_id = None
+
+        if previous_state == "EnAnalisisPorUnBioinformatico":
+            if reason != "adn_desnaturalizado":
+                self._raise_rpc_error(
+                    "Invalid resampling reason during analysis"
+                )
+
+            if expected_analysis_id is None:
+                self._raise_rpc_error(
+                    "Expected analysis ID is required"
+                )
+
+            if (
+                open_analysis is None
+                or open_analysis["id"] != expected_analysis_id
+            ):
+                self._raise_rpc_error(
+                    "Expected analysis is no longer open"
+                )
+
+            if (
+                requested_by is None
+                or open_analysis.get("bioinformatician_id")
+                != requested_by
+            ):
+                self._raise_rpc_error(
+                    "Analysis does not belong to this bioinformatician"
+                )
+
+            analysis_id = open_analysis["id"]
+
+        else:
+            if expected_analysis_id is not None:
+                self._raise_rpc_error(
+                    "Study is no longer in the expected analysis"
+                )
+
+            if open_analysis is not None:
+                self._raise_rpc_error(
+                    "Study has an inconsistent open analysis"
+                )
+
+        previous_batch_id = study.get("batch_id")
+        previous_batch_state = None
+
+        if previous_batch_id is not None:
+            batch = next(
+                (
+                    row
+                    for row in self.db.rows("batches")
+                    if row["id"] == previous_batch_id
+                ),
+                None,
+            )
+
+            if batch is None:
+                self._raise_rpc_error(
+                    "Associated batch not found"
+                )
+
+            previous_batch_state = batch["state"]
+
+            if previous_batch_state != "EnViajeACorea":
+                self._raise_rpc_error(
+                    "Study and batch states are inconsistent"
+                )
+
+        original_tables = deepcopy(self.db.tables)
+
+        try:
+            changed_study = FakeRPC(
+                self.db,
+                "change_study_state_atomic",
+                {
+                    "p_study_id": study_id,
+                    "p_from_state": previous_state,
+                    "p_to_state": "TurnoSacado",
+                    "p_changed_by": requested_by,
+                },
+            ).execute().data
+
+            if changed_study is None:
+                self._raise_rpc_error(
+                    "Concurrent study state change"
+                )
+
+            created_at = changed_study["state_changed_at"]
+
+            if analysis_id is not None:
+                updated_analyses = (
+                    self.db.table("analyses")
+                    .update(
+                        {
+                            "outcome": "ADNInsuficiente",
+                            "finished_at": created_at,
+                            "result_pdf_path": None,
+                        }
+                    )
+                    .eq("id", analysis_id)
+                    .is_("finished_at", "null")
+                    .execute()
+                    .data
+                )
+
+                if not updated_analyses:
+                    self._raise_rpc_error(
+                        "Concurrent analysis completion"
+                    )
+
+            if previous_batch_id is not None:
+                (
+                    self.db.table("studies")
+                    .update({"batch_id": None})
+                    .eq("id", study_id)
+                    .execute()
+                )
+
+            resampling = (
+                self.db.table("resamplings")
+                .insert(
+                    {
+                        "study_id": study_id,
+                        "reason": reason,
+                        "detail": detail if detail is not None else "",
+                        "requested_by": requested_by,
+                        "created_at": created_at,
+                        "resolved_at": None,
+                    }
+                )
+                .execute()
+                .data[0]
+            )
+
+            if previous_batch_id is not None:
+                (
+                    self.db.table("audit_log")
+                    .insert(
+                        {
+                            "entity": "lote",
+                            "entity_id": str(previous_batch_id),
+                            "action": "modificacion",
+                            "changed_by": requested_by,
+                            "changed_at": created_at,
+                            "details": {
+                                "operation": (
+                                    "study_detached_for_resampling"
+                                ),
+                                "study_id": study_id,
+                                "resampling_id": resampling["id"],
+                                "previous_batch_id": previous_batch_id,
+                                "new_batch_id": None,
+                                "previous_batch_state": (
+                                    previous_batch_state
+                                ),
+                                "new_batch_state": previous_batch_state,
+                                "reason": reason,
+                            },
+                        }
+                    )
+                    .execute()
+                )
+
+            return SimpleNamespace(data=resampling)
+
+        except Exception:
+            self.db.tables.clear()
+            self.db.tables.update(original_tables)
+            raise
+
 class FakeSupabase:
     def __init__(self, **tables: list[dict]):
         self.selects: list[tuple[str, str]] = []
         self._ticks = 0
         self._serial: dict[str, int] = {}
         self.tables = {}
+        self._notification_atomic_lock = RLock()
         for name, rows in tables.items():
             self.tables[name] = []
             for row in rows:

@@ -110,6 +110,33 @@ class RepositorioRemuestreosSupabase(RepositorioRemuestreos):
             tabla = supabase_admin.table
         self._tabla = tabla
 
+    def register_atomic(
+        self,
+        study_id: int,
+        reason: str,
+        detail: str,
+        requested_by: str | None = None,
+        expected_analysis_id: int | None = None,
+    ) -> Remuestreo:
+        """Register a resampling and detach its previous batch atomically."""
+        from app.database import supabase_admin
+
+        response = supabase_admin.rpc(
+            "register_study_resampling_atomic",
+            {
+                "p_study_id": study_id,
+                "p_reason": reason,
+                "p_detail": detail,
+                "p_requested_by": requested_by,
+                "p_expected_analysis_id": expected_analysis_id,
+            },
+        ).execute()
+
+        if not isinstance(response.data, dict):
+            raise RuntimeError("Invalid resampling RPC response")
+
+        return _fila_a_remuestreo(response.data)
+
     def registrar(
         self,
         estudio_id: int,

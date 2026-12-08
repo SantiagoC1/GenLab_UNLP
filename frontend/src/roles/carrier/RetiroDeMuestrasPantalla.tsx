@@ -170,6 +170,7 @@ export default function RetiroDeMuestrasPantalla() {
 
     const stop = selectedStop
     const routeDate = dailyRoute.date
+    const routeId = dailyRoute.id
 
     submissionLock.current = true
 
@@ -215,6 +216,23 @@ export default function RetiroDeMuestrasPantalla() {
 
       setDailyRoute(updatedRoute)
       setRequiresRefresh(false)
+
+      const updatedStop = updatedRoute.stops.find(
+        (item) => item.laboratory_id === stop.laboratory_id,
+      )
+
+      if (
+        !pickupConfirmed &&
+        updatedRoute.id === routeId &&
+        updatedRoute.date === routeDate &&
+        updatedStop !== undefined &&
+        updatedStop.picked_up_at !== null
+      ) {
+        setError('')
+        setSuccess(
+          `El retiro de muestras de ${stop.laboratory} figura registrado correctamente en el sistema.`,
+        )
+      }
     } catch {
       setRequiresRefresh(true)
 

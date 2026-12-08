@@ -9,6 +9,7 @@ from app.modules.presupuesto_pago.repositorio import EstudioParaPresupuesto, Rep
 from app.modules.turnos import documentos, reglas
 from app.modules.turnos.reglas import ARG
 from app.modules.turnos.remuestreos import RepositorioRemuestreos
+from app.modules.turnos.remuestreos import RepositorioRemuestreosSupabase
 from app.modules.turnos.repositorio import (
     AUSENTE,
     CANCELADO,
@@ -328,24 +329,43 @@ class TurnosServicio:
     # --- M6-RF10: resampling ---------------------------------------------------------------------
 
     def solicitar_remuestreo_por_adn(
-        self, estudio_id: int, detalle: str | None, usuario_id: str | None = None
+        self,
+        estudio_id: int,
+        detalle: str | None,
+        usuario_id: str | None = None,
+        expected_analysis_id: int | None = None,
     ) -> RemuestreoSalida:
-        """The bioinformatician found the DNA insufficient (denatured) while analysing."""
+        """The bioinformatician found the DNA insufficient while analysing."""
         estudio = self.estudios.obtener(estudio_id)
+
         if estudio is None:
-            raise BusinessRuleError("No existe el estudio.", status_code=404)
+            raise BusinessRuleError(
+                "No existe el estudio.",
+                status_code=404,
+            )
+
         if estudio.estado != EstadoEstudio.EN_ANALISIS_POR_UN_BIOINFORMATICO:
             raise BusinessRuleError(
                 f"El estudio está {estudio.estado.value}: el ADN insuficiente solo se informa "
                 "durante el análisis.",
                 code="estudio_no_en_analisis",
             )
+
+        if isinstance(self.remuestreos, RepositorioRemuestreosSupabase):
+            if expected_analysis_id is None or expected_analysis_id <= 0:
+                raise BusinessRuleError(
+                    "No se pudo identificar el análisis para solicitar el remuestreo.",
+                    status_code=422,
+                    code="expected_analysis_required",
+                )
+
         return self._habilitar_remuestreo(
             estudio,
             reglas.MOTIVO_ADN,
             (detalle or "").strip() or "ADN desnaturalizado",
             CAUSAS_DE_REMUESTREO[reglas.MOTIVO_ADN],
             usuario_id,
+            expected_analysis_id=expected_analysis_id,
         )
 
     def estudios_remuestreables(self) -> list[EstudioRemuestreableSalida]:
@@ -410,17 +430,52 @@ class TurnosServicio:
         detalle: str,
         causa: str,
         pedido_por: str | None = None,
+        expected_analysis_id: int | None = None,
     ) -> RemuestreoSalida:
-        # Same study, no new charge and no new study: it goes back to TurnoSacado and, with no
-        # valid appointment, the patient can book again. The previous sample and the history of
-        # the study are kept.
-        # TODO (coordinate with C): the study must leave its batch here (`studies.batch_id`) and
-        # the batch must forget it. Batches are not persisted yet, so nothing is done about it.
-        estudio = self.estudios.cambiar_estado(
-            estudio.id, EstadoEstudio.TURNO_SACADO, self.ahora, pedido_por
-        )
-        remuestreo = self.remuestreos.registrar(estudio.id, motivo, detalle, self.ahora, pedido_por)
-        medico_avisado = bool(estudio.contacto_medico) and notify_study_safely(
+        # Keep the same study, previous samples and state history.
+        # A resampling does not generate a new study or an additional charge.
+
+        if isinstance(self.remuestreos, RepositorioRemuestreosSupabase):
+            # Persist the state transition, batch detachment, resampling
+            # and audit record within a single database transaction.
+            remuestreo = self.remuestreos.register_atomic(
+                study_id=estudio.id,
+                reason=motivo,
+                detail=detalle,
+                requested_by=pedido_por,
+                expected_analysis_id=expected_analysis_id,
+            )
+
+            updated_study = self.estudios.obtener(estudio.id)
+
+            if updated_study is None:
+                raise RuntimeError(
+                    "Study not found after resampling registration"
+                )
+
+            estudio = updated_study
+
+        else:
+            # Preserve the existing behavior for in-memory repositories.
+            estudio = self.estudios.cambiar_estado(
+                estudio.id,
+                EstadoEstudio.TURNO_SACADO,
+                self.ahora,
+                pedido_por,
+            )
+
+            remuestreo = self.remuestreos.registrar(
+                estudio.id,
+                motivo,
+                detalle,
+                self.ahora,
+                pedido_por,
+            )
+
+        # Notify the doctor after the resampling has been registered.
+        medico_avisado = bool(
+            estudio.contacto_medico
+        ) and notify_study_safely(
             integration=self.avisos,
             recipient=estudio.contacto_medico,
             message=(
@@ -433,6 +488,7 @@ class TurnosServicio:
             event_key=f"resampling-doctor-{remuestreo.id}",
         )
 
+        # Notify the patient after the resampling has been registered.
         paciente_avisado = notify_study_safely(
             integration=self.avisos,
             recipient=estudio.contacto_paciente,
@@ -444,6 +500,7 @@ class TurnosServicio:
             study_id=estudio.id,
             event_key=f"resampling-patient-{remuestreo.id}",
         )
+
         return RemuestreoSalida(
             remuestreo_id=remuestreo.id,
             estudio_id=estudio.id,

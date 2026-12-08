@@ -1,150 +1,258 @@
-import { useEffect, useState } from 'react'
-import { api, API_URL, ApiError } from '../../lib/api'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useMockActor } from '../../lib/mockIdentity'
-import { FIELD_CLASS } from '../../components/TextField'
+import { errorMessage } from '../../lib/api'
+import {
+  usePatientStudies,
+  type StudyListItem,
+} from '../../lib/studies'
+import {
+  getPatientResultAvailability,
+  downloadPatientResult,
+} from '../../lib/bioinformatics'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
 
-type ResultSummary = {
-  study_id: number
-  state: string
-  variant_count: number
-  negative: boolean
-  completed_at: string
-}
-
-const PATIENTS = [
-  { id: 'patient-1', name: 'Paciente de prueba 1' },
-  { id: 'patient-2', name: 'Paciente de prueba 2' },
-]
-
 export default function ResultadoPantalla() {
-  const [patientId, setPatientId] = useMockActor('paciente')
   const [searchParams] = useSearchParams()
-  const requestedStudyId = Number(searchParams.get('study_id'))
-  const [results, setResults] = useState<ResultSummary[]>([])
-  // The first load starts with the screen.
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
 
-  // Another patient: the load below starts, and the results shown stay until it ends.
-  const [shownPatientId, setShownPatientId] = useState(patientId)
-  if (patientId !== shownPatientId) {
-    setShownPatientId(patientId)
-    setLoading(true)
-    setError('')
-  }
+  const requestedStudyId = Number(
+    searchParams.get('study_id'),
+  )
+
+  const studiesQuery = usePatientStudies()
+
+  const [results, setResults] = useState<StudyListItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [downloadError, setDownloadError] = useState('')
+  const [downloading, setDownloading] = useState<number | null>(null)
+  const [refreshCount, setRefreshCount] = useState(0)
+
+  const downloadLock = useRef(false)
 
   useEffect(() => {
+    if (!studiesQuery.data) return
+
     let cancelled = false
 
-    api<ResultSummary[]>(
-      `/bioinformatics/results?role=paciente&actor_id=${encodeURIComponent(patientId)}`,
-    )
-      .then((data) => {
-        if (!cancelled) setResults(data)
-      })
-      .catch((caught) => {
-        if (!cancelled) {
-          setError(
-            caught instanceof ApiError ? caught.message : 'No se pudieron cargar los resultados.',
+    async function loadResults() {
+      setLoading(true)
+      setLoadError('')
+
+      try {
+        const studies = studiesQuery.data ?? []
+
+        const responses = await Promise.allSettled(
+          studies.map(async (study) => ({
+            study,
+            availability:
+              await getPatientResultAvailability(study.id),
+          })),
+        )
+
+        if (cancelled) return
+
+        const availableResults: StudyListItem[] = []
+        let failed = false
+
+        for (const response of responses) {
+          if (response.status === 'rejected') {
+            failed = true
+            continue
+          }
+
+          if (response.value.availability.has_result) {
+            availableResults.push(response.value.study)
+          }
+        }
+
+        availableResults.sort(
+          (first, second) =>
+            new Date(second.state_changed_at).getTime() -
+            new Date(first.state_changed_at).getTime(),
+        )
+
+        setResults(availableResults)
+
+        if (failed) {
+          setLoadError(
+            'No se pudieron consultar todos los resultados. Volvé a intentarlo.',
           )
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
+      } catch (caught) {
+        if (!cancelled) {
+          setLoadError(errorMessage(caught))
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    void loadResults()
 
     return () => {
       cancelled = true
     }
-  }, [patientId])
+  }, [studiesQuery.data, refreshCount])
+
+  async function refreshResults() {
+    setLoadError('')
+    setDownloadError('')
+    setLoading(true)
+
+    const response = await studiesQuery.refetch()
+
+    if (response.isError) {
+      setLoading(false)
+      return
+    }
+
+    setRefreshCount((current) => current + 1)
+  }
 
   async function downloadPdf(studyId: number) {
-    setError('')
+    if (downloadLock.current) return
+
+    downloadLock.current = true
+
+    setDownloading(studyId)
+    setDownloadError('')
 
     try {
-      const response = await fetch(
-        `${API_URL}/bioinformatics/results/${studyId}/pdf?role=paciente&actor_id=${encodeURIComponent(patientId)}`,
-      )
-
-      if (!response.ok) {
-        throw new Error('No se pudo descargar el PDF.')
-      }
-
-      const blob = await response.blob()
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `resultado-estudio-${studyId}.pdf`
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      URL.revokeObjectURL(url)
+      await downloadPatientResult(studyId)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No se pudo descargar el PDF.')
+      setDownloadError(errorMessage(caught))
+    } finally {
+      downloadLock.current = false
+      setDownloading(null)
     }
   }
+
+  const isLoading =
+    studiesQuery.isLoading ||
+    (!studiesQuery.isError && loading)
 
   return (
     <section className="space-y-6">
       <PageHeader
         title="Descargar el resultado del estudio"
-        description="Descargá los resultados disponibles desde la plataforma."
+        reference="Escenario 38 · M8-RF7"
+        description="Consultá y descargá tus informes desde la plataforma."
       />
 
-      <div className="max-w-md rounded-card border border-hair bg-panel shadow-card p-4">
-        <label htmlFor="result-patient" className="block text-sm font-medium">
-          Paciente de prueba
-        </label>
-        <select
-          id="result-patient"
-          value={patientId}
-          onChange={(event) => setPatientId(event.target.value)}
-          className={FIELD_CLASS}
-        >
-          {PATIENTS.map((patient) => (
-            <option key={patient.id} value={patient.id}>
-              {patient.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      {studiesQuery.isError && (
+        <Alert kind="error">
+          {errorMessage(studiesQuery.error)}
+        </Alert>
+      )}
 
-      {error && <Alert kind="error">{error}</Alert>}
+      {loadError && (
+        <Alert kind="error">{loadError}</Alert>
+      )}
+
+      {downloadError && (
+        <Alert kind="error">{downloadError}</Alert>
+      )}
 
       <div className="rounded-card border border-hair bg-panel shadow-card p-5">
-        <h2 className="mb-4 text-lg font-semibold">Mis resultados disponibles</h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">
+            Mis resultados disponibles
+          </h2>
 
-        {loading && <LoadingRows rows={3} label="Cargando..." />}
+          <Button
+            variant="secondary"
+            disabled={
+              isLoading ||
+              studiesQuery.isFetching ||
+              downloading !== null
+            }
+            onClick={() => void refreshResults()}
+          >
+            Actualizar
+          </Button>
+        </div>
 
-        {!loading && results.length === 0 && (
-          <p className="text-sm text-muted">Todavía no hay resultados disponibles.</p>
+        {isLoading && (
+          <LoadingRows rows={3} label="Cargando resultados..." />
         )}
 
+        {!isLoading &&
+          !studiesQuery.isError &&
+          !loadError &&
+          results.length === 0 && (
+            <p className="text-sm text-muted">
+              Todavía no hay resultados disponibles.
+              Podrás descargar el informe cuando
+              finalice el análisis de tu estudio.
+            </p>
+          )}
+
         <div className="space-y-3">
-          {results.map((result) => (
+          {results.map((study) => (
             <div
-              key={result.study_id}
-              className={`flex flex-wrap items-center justify-between gap-3 rounded-control bg-panel-2 p-4 ${
-                result.study_id === requestedStudyId ? 'border-brand bg-brand-soft' : ''
+              key={study.id}
+              className={`flex flex-wrap items-center justify-between gap-3 rounded-control border p-4 ${
+                study.id === requestedStudyId
+                  ? 'border-brand bg-brand-soft'
+                  : 'border-hair bg-panel-2'
               }`}
             >
-              <div>
-                <p className="font-medium">Estudio #{result.study_id}</p>
-                <p className="text-sm text-muted">Resultado disponible</p>
+              <div className="space-y-1">
+                <p className="font-medium">
+                  Estudio #{study.id}
+                </p>
+
+                <p className="text-sm">
+                  Paciente: {study.patient_name}
+                </p>
+
+                {study.pathologies.length > 0 && (
+                  <p className="text-sm text-muted">
+                    {study.pathologies.join(', ')}
+                  </p>
+                )}
+
+                <p className="text-sm text-muted">
+                  Resultado disponible
+                </p>
               </div>
 
-              <Button disabled={loading} onClick={() => void downloadPdf(result.study_id)}>
-                Descargar PDF
+              <Button
+                disabled={isLoading || downloading !== null}
+                onClick={() => void downloadPdf(study.id)}
+              >
+                {downloading === study.id
+                  ? 'Descargando...'
+                  : 'Descargar PDF'}
               </Button>
             </div>
           ))}
         </div>
+
+        {!isLoading &&
+          !studiesQuery.isError &&
+          !loadError &&
+          requestedStudyId > 0 &&
+          !results.some(
+            (study) => study.id === requestedStudyId,
+          ) && (
+            <p className="mt-4 text-sm text-muted">
+              El resultado del estudio solicitado
+              todavía no está disponible.
+            </p>
+          )}
       </div>
+
+      <p className="text-sm text-muted">
+        Los informes están disponibles mediante tu cuenta
+        de GenLab. Consultá con tu médico tratante
+        para interpretar los resultados.
+      </p>
     </section>
   )
 }
