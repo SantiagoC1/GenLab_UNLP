@@ -101,6 +101,26 @@ SEED_COUPONS = (COUPON_FOR_JOEL[0], COUPON_USED[0])
 OBRA_SOCIAL = "OSDE"
 OBRA_SOCIAL_RNOS = "4-0080-0"
 # From Listo para retirar on, the states are reached one after the other.
+# Every table with a foreign key to `studies`, in the order the reset deletes their rows (before the
+# studies themselves). Some would go with the study anyway (`on delete cascade` or `set null`), but
+# the ones without it block the delete: payments, appointments, samples, resamplings, raw_data
+# and analyses. `study_genes` goes before `analyses` because it points to them. A test reads
+# `supabase/schema.sql` and fails if a table references `studies` and is not in this list: add it
+# here, in the right place, when a new table does.
+STUDY_DEPENDENTS = (
+    "notifications",
+    "study_genes",
+    "study_pathologies",
+    "study_state_history",
+    "resamplings",
+    "samples",
+    "appointments",
+    "payments",
+    "authorizations",
+    "budgets",
+    "raw_data",
+    "analyses",
+)
 LOGISTICS_CHAIN = [
     E.LISTO_PARA_RETIRAR,
     E.EN_CAMINO_AL_LABORATORIO_CENTRAL,
@@ -718,9 +738,7 @@ def _remove_studies_of(doctor_email: str) -> None:
         studies = table("studies").select("id").eq("requested_by", doctor["id"]).execute().data
         ids = [s["id"] for s in studies]
         if ids:
-            for name in ("resamplings", "samples", "appointments", "payments"):
-                table(name).delete().in_("study_id", ids).execute()
-            for name in ("authorizations", "budgets"):
+            for name in STUDY_DEPENDENTS:
                 table(name).delete().in_("study_id", ids).execute()
             table("studies").delete().in_("id", ids).execute()
         patients = table("patients").select("id").eq("registered_by", doctor["id"]).execute().data
