@@ -1,5 +1,6 @@
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { PageContainer } from '../../components/PageContainer'
 import { PageHeader } from '../../components/PageHeader'
@@ -94,17 +95,14 @@ export default function PagoResultadoPantalla() {
       )}
 
       {confirmacion.isError && (
-        <div className="space-y-3">
-          <Alert kind="error">{errorMessage(confirmacion.error)}</Alert>
-          <div className="flex flex-wrap gap-3">
-            <Button variant="secondary" onClick={() => void confirmacion.refetch()}>
-              Reintentar
-            </Button>
+        <ErrorState onRetry={() => void confirmacion.refetch()} retrying={confirmacion.isFetching}>
+          {errorMessage(confirmacion.error)}
+          <div className="mt-3">
             <Button variant="secondary" onClick={() => navigate('/paciente/estudios')}>
               Ir a mis estudios
             </Button>
           </div>
-        </div>
+        </ErrorState>
       )}
 
       {confirmacion.data && (

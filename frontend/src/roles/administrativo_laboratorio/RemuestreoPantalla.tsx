@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { EmptyState } from '../../components/EmptyState'
 import { PageContainer } from '../../components/PageContainer'
@@ -19,7 +20,7 @@ import {
   type EstudioRemuestreable,
   type MotivoRemuestreo,
 } from '../../lib/remuestreo'
-import { STATE_LABELS } from '../../lib/studies'
+import { StatusBadge } from '../../components/ui'
 
 interface Errores {
   motivo?: string
@@ -113,14 +114,9 @@ export default function RemuestreoPantalla() {
             </div>
           )}
           {estudios.isError && (
-            <div className="mt-3 space-y-3">
-              <Alert kind="error">
-                No se pudieron cargar los estudios: {errorMessage(estudios.error)}
-              </Alert>
-              <Button variant="secondary" onClick={() => void estudios.refetch()}>
-                Reintentar
-              </Button>
-            </div>
+            <ErrorState onRetry={() => void estudios.refetch()} retrying={estudios.isFetching}>
+              No se pudieron cargar los estudios: {errorMessage(estudios.error)}
+            </ErrorState>
           )}
           {estudios.data?.length === 0 && (
             <div className="mt-3">
@@ -143,7 +139,7 @@ export default function RemuestreoPantalla() {
                       Estudio {e.estudio_id} · {e.paciente}
                     </span>
                     <span className="text-muted">
-                      DNI {e.dni} · {STATE_LABELS[e.estado] ?? e.estado}
+                      DNI {e.dni} · <StatusBadge kind="estudio" status={e.estado} />
                     </span>
                     {e.remuestreo_pendiente && (
                       <span className="w-fit rounded-control border border-warn bg-panel px-2 py-0.5 text-xs font-medium text-warn">
@@ -166,7 +162,7 @@ export default function RemuestreoPantalla() {
               Estudio {estudio.estudio_id} · {estudio.paciente}
             </h2>
             <p className="mt-1 text-sm text-muted">
-              DNI {estudio.dni} · {STATE_LABELS[estudio.estado] ?? estudio.estado}
+              DNI {estudio.dni} · <StatusBadge kind="estudio" status={estudio.estado} />
             </p>
 
             {estudio.remuestreo_pendiente ? (

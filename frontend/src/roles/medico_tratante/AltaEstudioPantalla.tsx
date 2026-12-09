@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { StatusBadge } from '../../components/ui'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { TextField } from '../../components/TextField'
 import { ApiError, errorMessage } from '../../lib/api'
@@ -122,13 +124,16 @@ export default function AltaEstudioPantalla() {
         </Alert>
       )}
       {patientQuery.isError && !patientNotFound && (
-        <Alert kind="error">{errorMessage(patientQuery.error)}</Alert>
+        <ErrorState onRetry={() => void patientQuery.refetch()} retrying={patientQuery.isFetching}>
+          {errorMessage(patientQuery.error)}
+        </ErrorState>
       )}
 
       {created && (
         <Alert kind="success">
           Se solicitó el estudio {created.id} de {patient?.first_name} {patient?.last_name}. Estado:{' '}
-          {created.state}.{created.pompe_urgent ? ' Pompe urgente.' : ''}
+          <StatusBadge kind="estudio" status={created.state} />.
+          {created.pompe_urgent ? ' Pompe urgente.' : ''}
         </Alert>
       )}
 
@@ -144,7 +149,12 @@ export default function AltaEstudioPantalla() {
             </legend>
             {pathologies.isPending && <LoadingRows rows={3} label="Cargando…" />}
             {pathologies.isError && (
-              <p className="text-sm text-error">{errorMessage(pathologies.error)}</p>
+              <ErrorState
+                onRetry={() => void pathologies.refetch()}
+                retrying={pathologies.isFetching}
+              >
+                {errorMessage(pathologies.error)}
+              </ErrorState>
             )}
             <div className="mt-1 flex flex-wrap gap-4">
               {pathologies.data?.map((pathology) => (
@@ -175,7 +185,14 @@ export default function AltaEstudioPantalla() {
               <p className="text-sm text-muted">Elegí al menos una patología.</p>
             )}
             {genesQuery.isFetching && <p className="text-sm text-muted">Buscando los genes…</p>}
-            {genesQuery.isError && <Alert kind="error">{errorMessage(genesQuery.error)}</Alert>}
+            {genesQuery.isError && (
+              <ErrorState
+                onRetry={() => void genesQuery.refetch()}
+                retrying={genesQuery.isFetching}
+              >
+                {errorMessage(genesQuery.error)}
+              </ErrorState>
+            )}
             {shownGenes.length > 0 && (
               <ul aria-label="Genes a analizar" className="flex flex-wrap gap-2">
                 {shownGenes.map((item) => (

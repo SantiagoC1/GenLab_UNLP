@@ -104,12 +104,9 @@ export default function PagoMercadoPagoPantalla() {
 
       {estudios.isPending && <LoadingBlock label="Cargando tus estudios…" />}
       {estudios.isError && (
-        <div className="space-y-3">
-          <Alert kind="error">{errorMessage(estudios.error)}</Alert>
-          <Button variant="secondary" onClick={() => void estudios.refetch()}>
-            Reintentar
-          </Button>
-        </div>
+        <ErrorState onRetry={() => void estudios.refetch()} retrying={estudios.isFetching}>
+          {errorMessage(estudios.error)}
+        </ErrorState>
       )}
       {consultar.data && (
         <div className="mb-6">
@@ -159,12 +156,12 @@ export default function PagoMercadoPagoPantalla() {
 
             {condiciones.isPending && <LoadingBlock label="Calculando el importe…" />}
             {condiciones.isError && (
-              <div className="space-y-3">
-                <Alert kind="error">{errorMessage(condiciones.error)}</Alert>
-                <Button variant="secondary" onClick={() => void condiciones.refetch()}>
-                  Reintentar
-                </Button>
-              </div>
+              <ErrorState
+                onRetry={() => void condiciones.refetch()}
+                retrying={condiciones.isFetching}
+              >
+                {errorMessage(condiciones.error)}
+              </ErrorState>
             )}
 
             {condiciones.data && (

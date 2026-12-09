@@ -2,13 +2,15 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import type { StudyListItem } from '../lib/studies'
-import { STATE_LABELS } from '../lib/studies'
 import { Alert } from './Alert'
+import { Badge } from './Badge'
 import { Button } from './Button'
 import { Card } from './Card'
 import { EmptyState } from './EmptyState'
+import { ErrorState } from './ErrorState'
 import { LoadingBlock } from './Skeleton'
 import { StudyHistory } from './StudyHistory'
+import { StatusBadge } from './ui'
 
 interface Props {
   query: UseQueryResult<StudyListItem[]>
@@ -35,14 +37,8 @@ function StudyItem({ study }: { study: StudyListItem }) {
           <p className="text-sm text-muted">DNI {study.patient_dni}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {study.pompe_urgent && (
-            <span className="rounded-control bg-error-soft px-2 py-1 text-sm font-medium text-error">
-              Pompe urgente
-            </span>
-          )}
-          <span className="rounded-control bg-brand-tint px-2 py-1 text-sm font-medium text-brand-strong">
-            {STATE_LABELS[study.state] ?? study.state}
-          </span>
+          {study.pompe_urgent && <Badge tone="error">Pompe urgente</Badge>}
+          <StatusBadge kind="estudio" status={study.state} />
         </div>
       </div>
       <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
@@ -90,7 +86,11 @@ export function StudyList({ query, emptyMessage }: Props) {
   if (query.isPending) return <LoadingBlock />
 
   if (query.isError) {
-    return <Alert kind="error">{query.error.message}</Alert>
+    return (
+      <ErrorState onRetry={() => void query.refetch()} retrying={query.isFetching}>
+        {query.error.message}
+      </ErrorState>
+    )
   }
 
   const selectedStudy = hasRequestedStudy

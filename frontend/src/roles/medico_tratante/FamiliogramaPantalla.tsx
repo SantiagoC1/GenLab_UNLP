@@ -74,9 +74,15 @@ export default function FamiliogramaPantalla() {
 
       {patientNotFound && <Alert kind="warning">No hay un paciente registrado con ese DNI.</Alert>}
       {patientQuery.isError && !patientNotFound && (
-        <Alert kind="error">{errorMessage(patientQuery.error)}</Alert>
+        <ErrorState onRetry={() => void patientQuery.refetch()} retrying={patientQuery.isFetching}>
+          {errorMessage(patientQuery.error)}
+        </ErrorState>
       )}
-      {relatives.isError && <Alert kind="error">{errorMessage(relatives.error)}</Alert>}
+      {relatives.isError && (
+        <ErrorState onRetry={() => void relatives.refetch()} retrying={relatives.isFetching}>
+          {errorMessage(relatives.error)}
+        </ErrorState>
+      )}
 
       {patient && relatives.data && (
         <RelativesEditor key={patient.id} patient={patient} initial={relatives.data} />

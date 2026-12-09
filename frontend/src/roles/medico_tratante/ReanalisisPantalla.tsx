@@ -13,6 +13,7 @@ import {
 } from '../../lib/bioinformatics'
 import { FIELD_CLASS } from '../../components/TextField'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
@@ -356,7 +357,11 @@ export default function ReanalisisPantalla() {
         description="Solicitá el análisis de nuevos genes sin realizar otra extracción."
       />
 
-      {studiesQuery.isError && <Alert kind="error">{errorMessage(studiesQuery.error)}</Alert>}
+      {studiesQuery.isError && (
+        <ErrorState onRetry={() => void studiesQuery.refetch()} retrying={studiesQuery.isFetching}>
+          {errorMessage(studiesQuery.error)}
+        </ErrorState>
+      )}
 
       <div className="space-y-4 rounded-card border border-hair bg-panel shadow-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">

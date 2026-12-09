@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { statusInfo } from '../../components/ui'
 import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { FIELD_CLASS, TextField } from '../../components/TextField'
@@ -48,12 +49,6 @@ const RAIZ = '/presupuesto_pago'
 const PENDIENTES_KEY = ['autorizaciones', 'pendientes']
 /** The obras sociales module asks for at least this many characters in a rejection motivo. */
 const MOTIVO_MINIMO = 3
-const ESTADOS_DE_LA_SOLICITUD: Record<EstadoSolicitud['estado_solicitud'], string> = {
-  pendiente: 'Pendiente',
-  autorizada: 'Autorizada',
-  rechazada: 'Rechazada',
-  demanda_en_curso: 'Demanda en curso',
-}
 const ACLARACION_DEL_PORCENTAJE =
   'Es opcional. Si lo dejás vacío, la obra social usa su porcentaje habitual. Se guarda el ' +
   'porcentaje que responde el módulo de obras sociales, redondeado a un número entero (por ' +
@@ -72,7 +67,9 @@ function validarPorcentaje(texto: string): { valor: number | null; error: string
 }
 
 function resumenDelEstado(e: EstadoSolicitud): string {
-  const partes = [`Estado en la obra social: ${ESTADOS_DE_LA_SOLICITUD[e.estado_solicitud]}.`]
+  const partes = [
+    `Estado en la obra social: ${statusInfo('autorizacion', e.estado_solicitud).label}.`,
+  ]
   if (e.estado_solicitud === 'autorizada' && e.porcentaje !== null) {
     partes.push(`Cubre el ${e.porcentaje}%.`)
   }

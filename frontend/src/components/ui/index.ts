@@ -15,7 +15,11 @@ export type { StatCardProps } from './StatCard'
 export { StatusBadge } from './StatusBadge'
 export {
   AUTHORIZATION_STATUS,
+  BATCH_STATUS,
+  COUPON_STATUS,
   PAYMENT_STATUS,
+  ROUTE_STATUS,
+  SHIPMENT_STATUS,
   STUDY_STATUS,
   TONE_CLASS,
   TURN_STATUS,

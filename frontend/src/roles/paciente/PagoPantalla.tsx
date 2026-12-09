@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { StatusBadge } from '../../components/ui'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { FileField } from '../../components/FileField'
 import { SelectField } from '../../components/SelectField'
@@ -122,7 +124,11 @@ export default function PagoPantalla() {
 
       <div className="mt-4 space-y-3">
         {estudios.isPending && <LoadingRows rows={3} label="Cargando…" />}
-        {estudios.isError && <Alert kind="error">{errorMessage(estudios.error)}</Alert>}
+        {estudios.isError && (
+          <ErrorState onRetry={() => void estudios.refetch()} retrying={estudios.isFetching}>
+            {errorMessage(estudios.error)}
+          </ErrorState>
+        )}
         {pagar.isError && <Alert kind="error">{errorMessage(pagar.error)}</Alert>}
         {pagar.isSuccess && (
           <Alert kind="success">
@@ -326,7 +332,8 @@ export default function PagoPantalla() {
                 <div className="text-sm">
                   <p className="font-semibold text-ink">{cupon.codigo}</p>
                   <p>
-                    {cupon.descuento}% de descuento · {cupon.estado}
+                    {cupon.descuento}% de descuento ·{' '}
+                    <StatusBadge kind="cupon" status={cupon.estado} />
                   </p>
                   <div className="mt-1 flex gap-3">
                     {estudio && cupon.estado === 'Vigente' && (

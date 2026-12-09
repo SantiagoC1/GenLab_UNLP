@@ -1,3 +1,4 @@
+import { statusInfo } from '../components/ui/status'
 import { API_URL, SESSION_EXPIRED_EVENT, ApiError, api, errorMessage } from './api'
 import { clearSession, readSession } from './session'
 
@@ -236,15 +237,7 @@ export function getBatchStudies(batchId: number, signal?: AbortSignal): Promise<
 }
 
 export function formatBatchState(state: BatchState): string {
-  const labels: Record<BatchState, string> = {
-    Abierto: 'Abierto',
-    Cerrado: 'Cerrado',
-    Autorizado: 'Autorizado',
-    RetiroProgramado: 'Retiro programado',
-    EnViajeACorea: 'En viaje a Corea',
-  }
-
-  return labels[state] ?? state
+  return statusInfo('lote', state).label
 }
 
 export function formatBatchClosureReason(reason: BatchClosureReason | null): string {

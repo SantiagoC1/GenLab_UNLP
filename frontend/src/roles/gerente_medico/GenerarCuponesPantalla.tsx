@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Alert } from '../../components/Alert'
+import { StatusBadge } from '../../components/ui'
 import { Button } from '../../components/Button'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
@@ -111,7 +112,7 @@ export default function GenerarCuponesPantalla() {
             <div className="min-w-0 text-sm">
               <p className="font-semibold text-ink">{cupon.codigo}</p>
               <p>
-                {cupon.descuento}% · {cupon.estado}
+                {cupon.descuento}% · <StatusBadge kind="cupon" status={cupon.estado} />
               </p>
               <Button
                 variant="ghost"

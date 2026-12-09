@@ -4,6 +4,7 @@ import { Button } from '../../components/Button'
 import { Modal } from '../../components/Modal'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
+import { StatusBadge } from '../../components/ui'
 import {
   applyPickupConfirmation,
   canRegisterPickup,
@@ -305,12 +306,11 @@ export default function RetiroDeMuestrasPantalla() {
                         {stop.address}, {stop.province}
                       </p>
 
-                      <p
-                        className={`mt-2 text-sm font-medium ${
-                          isCompleted ? 'text-ok' : 'text-warn'
-                        }`}
-                      >
-                        {isCompleted ? 'Completado' : 'Sin recolectar'}
+                      <p className="mt-2">
+                        <StatusBadge
+                          kind="recorrido"
+                          status={isCompleted ? 'Completado' : 'SinRecolectar'}
+                        />
                       </p>
 
                       {stop.picked_up_at !== null && (

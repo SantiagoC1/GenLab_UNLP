@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Alert } from '../../../components/Alert'
+import { ErrorState } from '../../../components/ErrorState'
 import { Button } from '../../../components/Button'
-import { api, json } from '../../../lib/api'
+import { api, errorMessage, json } from '../../../lib/api'
 import { formatearFechaHora } from '../../../lib/turnos'
 import { LoadingRows } from '../../../components/Skeleton'
 
@@ -79,7 +80,11 @@ export default function LaboratorioExtraccionSimulador() {
 
       <div className="mt-4 space-y-3">
         {agenda.isPending && <LoadingRows rows={3} label="Cargando…" />}
-        {agenda.isError && <Alert kind="error">{agenda.error.message}</Alert>}
+        {agenda.isError && (
+          <ErrorState onRetry={() => void agenda.refetch()} retrying={agenda.isFetching}>
+            {errorMessage(agenda.error)}
+          </ErrorState>
+        )}
         {inasistencia.isError && <Alert kind="error">{inasistencia.error.message}</Alert>}
         {muestra.isError && <Alert kind="error">{muestra.error.message}</Alert>}
         {inasistencia.isSuccess && (

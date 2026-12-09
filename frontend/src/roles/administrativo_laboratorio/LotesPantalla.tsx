@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert } from '../../components/Alert'
-import { Badge, type BadgeTone } from '../../components/Badge'
+import { Badge } from '../../components/Badge'
+import { StatusBadge } from '../../components/ui'
 import { Card } from '../../components/Card'
 import { Button } from '../../components/Button'
 import { ErrorState } from '../../components/ErrorState'
@@ -10,7 +11,6 @@ import { PageHeader } from '../../components/PageHeader'
 import { BatchStudies } from '../../components/BatchStudies'
 import {
   getBatches,
-  formatBatchState,
   formatBatchClosureReason,
   formatLogisticsDateTime,
   logisticsErrorMessage,
@@ -21,24 +21,8 @@ import {
   downloadBatchDocument,
   ministryErrorMessage,
   type Batch,
-  type BatchState,
   type BatchDocumentType,
 } from '../../lib/logistics'
-
-function getStatusTone(state: BatchState): BadgeTone {
-  switch (state) {
-    case 'Autorizado':
-    case 'RetiroProgramado':
-    case 'EnViajeACorea':
-      return 'ok'
-
-    case 'Cerrado':
-      return 'warn'
-
-    default:
-      return 'neutral'
-  }
-}
 
 export default function LotesPantalla() {
   const [batches, setBatches] = useState<Batch[]>([])
@@ -280,9 +264,7 @@ export default function LotesPantalla() {
                     <p className="mt-2 text-sm text-muted">{batch.study_count} de 10 estudios</p>
                   </div>
 
-                  <Badge tone={getStatusTone(batch.state)}>
-                    {isAuthorizing ? 'En evaluación' : formatBatchState(batch.state)}
-                  </Badge>
+                  <StatusBadge kind="lote" status={isAuthorizing ? 'EnEvaluacion' : batch.state} />
                 </div>
 
                 <div

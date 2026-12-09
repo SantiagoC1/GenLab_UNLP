@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert } from './Alert'
 import { Button } from './Button'
 import { LoadingRows } from './Skeleton'
+import { StatusBadge } from './ui'
 import { getBatchStudies, logisticsErrorMessage, type BatchStudy } from '../lib/logistics'
 
 interface BatchStudiesProps {
@@ -106,7 +107,9 @@ export function BatchStudies({ batchId }: BatchStudiesProps) {
               <tr key={study.id} className="border-t border-line">
                 <td className="p-3 font-medium">#{study.id}</td>
 
-                <td className="p-3">{study.state.replace(/([a-z])([A-Z])/g, '$1 $2')}</td>
+                <td className="p-3">
+                  <StatusBadge kind="estudio" status={study.state} />
+                </td>
 
                 <td className="p-3">
                   {study.pompe_urgent ? (

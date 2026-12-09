@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { FileField } from '../../components/FileField'
 import { SelectField } from '../../components/SelectField'
@@ -55,7 +56,11 @@ export default function DemandaPantalla() {
 
       <div className="mt-4 space-y-3">
         {estudios.isPending && <LoadingRows rows={3} label="Cargando…" />}
-        {estudios.isError && <Alert kind="error">{errorMessage(estudios.error)}</Alert>}
+        {estudios.isError && (
+          <ErrorState onRetry={() => void estudios.refetch()} retrying={estudios.isFetching}>
+            {errorMessage(estudios.error)}
+          </ErrorState>
+        )}
         {enviar.isError && <Alert kind="error">{errorMessage(enviar.error)}</Alert>}
         {enviar.isSuccess && (
           <Alert kind="success">
