@@ -4,6 +4,8 @@ export interface Session {
   token: string
   rol: Rol
   mustChangePassword: boolean
+  /** What the person typed to enter. Only for showing who is signed in; the API never sends it. */
+  email?: string
 }
 
 const SESSION_KEY = 'genlab.session'

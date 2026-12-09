@@ -23,7 +23,7 @@ export default function IngresarPantalla() {
   const [challenge, setChallenge] = useState('')
 
   const enter = (response: SessionResponse) => {
-    const session = toSession(response)
+    const session = { ...toSession(response), email: email.trim() }
     startSession(session)
     // Back to where the person was, when that screen belongs to the role that just came in.
     const from = routeState?.from
