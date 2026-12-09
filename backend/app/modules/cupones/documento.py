@@ -1,8 +1,8 @@
 """The PDF of a coupon: what the patient or the doctor downloads and shows when paying.
 
-Layout, from the top: the GenLab mark and name, the code as the hero element, the discount, the
-state, the QR with its caption and a footer. Colors are the brand ones (docs/instrucciones_paleta
-_genlab.md). Every piece of information is also told by its text and its shape, never by color
+Layout, from the top: the GenLab header, the code as the hero element, the discount, the state,
+the QR with its caption and the GenLab footer (both from `app.documentos.brand`, which also holds
+the brand colors, the ones of the light theme of the frontend). Every piece of information is also told by its text and its shape, never by color
 alone, so the page reads the same printed in black and white. The coupon has no validity date: the
 state (Vigente, Usado...) is what says whether it can still be used.
 
@@ -10,23 +10,11 @@ The platform reads the code back from this PDF when a patient attaches it (the t
 followed by the code), so that line has to stay.
 """
 
-import textwrap
-
 from app.documentos import qr as qr_code
-from app.documentos.pdf import Canvas, build_document, rgb, text_width
+from app.documentos.brand import BRAND, INK, LEFT, MUTED, OK, OK_SOFT, PANEL, WIDTH, Document
+from app.documentos.pdf import text_width, wrap_text
 from app.modules.cupones.repositorio import Cupon
 
-INK = rgb("#14122B")
-MUTED = rgb("#565B73")
-BRAND = rgb("#5B34D6")
-SIGNAL = rgb("#B4531A")
-PANEL = rgb("#EEF0F8")
-HAIR = rgb("#D5D9E8")
-OK = rgb("#09694A")
-OK_SOFT = rgb("#E7F3EE")
-
-LEFT, RIGHT = 56, 539
-WIDTH = RIGHT - LEFT
 # Label and colors of the state: (text color, fill).
 STATE_COLORS = {"Vigente": (OK, OK_SOFT)}
 INSTRUCTION = "Presentá este cupón al pagar tu estudio: adjuntá este PDF o ingresá el código."
@@ -40,14 +28,11 @@ def qr_de(codigo: str) -> list[list[bool]] | None:
 
 
 def documento_pdf(cupon: Cupon) -> bytes:
-    page = Canvas()
-
-    # Header: mark and name on the left, the kind of document on the right.
-    page.mark(LEFT, 52, 54, BRAND, SIGNAL)
-    page.text(LEFT + 66, 77, "GenLab", 22, bold=True, color=INK)
-    title = "Cupón de descuento"
-    page.text(RIGHT - text_width(title, 12), 77, title, 12, color=MUTED)
-    page.line(LEFT, RIGHT, 106, HAIR)
+    # "Código: ..." is also what the platform reads when a patient attaches this PDF to apply the
+    # coupon (presupuesto_pago.paciente.CODIGO_EN_EL_PDF): the footer keeps that label and the
+    # code together, in one line of text.
+    documento = Document("Cupón de descuento", reference=f"Código: {cupon.codigo}")
+    page = documento.canvas
 
     # The code: the hero. It shrinks only if a long code would not fit.
     page.rect(LEFT, 138, WIDTH, 168, fill=PANEL)
@@ -82,15 +67,7 @@ def documento_pdf(cupon: Cupon) -> bytes:
         text_x_top = 640
     else:
         text_x_top = 580
-    for index, part in enumerate(textwrap.wrap(INSTRUCTION, 52 if modules else 80)):
+    for index, part in enumerate(wrap_text(INSTRUCTION, 12, 300 if modules else WIDTH)):
         page.text(text_x, text_x_top + index * 16, part, 12, color=INK)
 
-    # Footer.
-    page.line(LEFT, RIGHT, 772, HAIR)
-    # "Código: ..." is also what the platform reads when a patient attaches this PDF to apply the
-    # coupon (presupuesto_pago.paciente.CODIGO_EN_EL_PDF): keep that label and the code together.
-    page.text(LEFT, 792, f"Código: {cupon.codigo}", 10, bold=True, color=INK)
-    footer = "GenLab · Laboratorio de genética"
-    page.text(RIGHT - text_width(footer, 10), 792, footer, 10, color=MUTED)
-
-    return build_document(page)
+    return documento.build()

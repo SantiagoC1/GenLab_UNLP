@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.enums import Rol
 from app.core.errors import InvalidIntegration, TooManyRequests
 from app.integrations.chatbot import (
@@ -16,8 +16,19 @@ from app.main import app
 
 
 def test_simulator_is_the_default_mode(monkeypatch):
-    # The mode comes from the settings, so fix it here: a local .env cannot change the result.
-    monkeypatch.setattr(get_settings(), "chatbot_integration", "simulador")
+    # Verify the default mode independently of local environment settings.
+    monkeypatch.delenv("CHATBOT_INTEGRATION", raising=False)
+
+    default_settings = Settings(_env_file=None)
+
+    assert default_settings.chatbot_integration == "simulador"
+
+    monkeypatch.setattr(
+        get_settings(),
+        "chatbot_integration",
+        default_settings.chatbot_integration,
+    )
+
     assert isinstance(get_chatbot(), ChatbotSimulator)
 
 

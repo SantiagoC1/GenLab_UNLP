@@ -1,8 +1,12 @@
+import logging
 from datetime import UTC, datetime
 
 from app.core.errors import BusinessRuleError
 from app.integrations.avisos import AvisosIntegracion
-from app.modules.presupuesto_pago.repositorio import EstudioParaPresupuesto, RepositorioEstudios
+from app.modules.presupuesto_pago.repositorio import (
+    EstudioParaPresupuesto,
+    RepositorioEstudios,
+)
 from app.modules.presupuesto_pago.schemas import (
     DetalleEstudioSalida,
     EstudioPendienteSalida,
@@ -12,20 +16,31 @@ from app.modules.presupuesto_pago.tarifa import calcular_importe
 
 CANAL_AVISO = "email"
 
+logger = logging.getLogger(__name__)
+
 
 class PresupuestoServicio:
-    def __init__(self, repositorio: RepositorioEstudios, avisos: AvisosIntegracion):
+    def __init__(
+        self,
+        repositorio: RepositorioEstudios,
+        avisos: AvisosIntegracion,
+    ):
         self.repositorio = repositorio
         self.avisos = avisos
 
     def listar_pendientes(self) -> list[EstudioPendienteSalida]:
         return [
-            EstudioPendienteSalida(id=e.id, paciente=e.paciente, cantidad_genes=len(e.genes))
+            EstudioPendienteSalida(
+                id=e.id,
+                paciente=e.paciente,
+                cantidad_genes=len(e.genes),
+            )
             for e in self.repositorio.listar_creados_sin_presupuesto()
         ]
 
     def detalle(self, estudio_id: int) -> DetalleEstudioSalida:
         estudio = self._estudio(estudio_id)
+
         return DetalleEstudioSalida(
             id=estudio.id,
             paciente=estudio.paciente,
@@ -35,20 +50,47 @@ class PresupuestoServicio:
             presupuesto_emitido=estudio.tiene_presupuesto,
         )
 
-    def emitir(self, estudio_id: int, usuario_id: str | None = None) -> PresupuestoEmitidoSalida:
+    def emitir(
+        self,
+        estudio_id: int,
+        usuario_id: str | None = None,
+    ) -> PresupuestoEmitidoSalida:
         estudio = self._estudio(estudio_id)
+
         if estudio.tiene_presupuesto:
             raise BusinessRuleError("El estudio ya tiene el presupuesto emitido.")
+
         importe = calcular_importe(len(estudio.genes))
         emitido_en = datetime.now(UTC)
-        self.repositorio.guardar_presupuesto(estudio.id, importe, emitido_en, usuario_id)
-        # [supuesto] M4-RF2: el paciente recibe un aviso al publicarse el presupuesto.
-        avisado = self.avisos.enviar_aviso(
-            estudio.contacto_paciente,
-            CANAL_AVISO,
-            f"Ya está disponible el presupuesto de su estudio: USD {importe}, "
-            "con la extracción y el turno incluidos.",
+
+        self.repositorio.guardar_presupuesto(
+            estudio.id,
+            importe,
+            emitido_en,
+            usuario_id,
         )
+
+        # M4-RF2: notify the patient after publishing the budget.
+        message = (
+            f"Ya está disponible el presupuesto de su estudio: USD {importe}, "
+            "con la extracción y el turno incluidos."
+        )
+
+        try:
+            avisado = self.avisos.notify_study(
+                recipient=estudio.contacto_paciente,
+                message=message,
+                study_id=estudio.id,
+                event_key=f"budget-{estudio.id}",
+            )
+        except Exception as error:
+            logger.warning(
+                "Budget notification failed for study %s (%s).",
+                estudio.id,
+                type(error).__name__,
+            )
+            avisado = False
+
         return PresupuestoEmitidoSalida(
             estudio_id=estudio.id,
             importe_usd=importe,
@@ -56,8 +98,16 @@ class PresupuestoServicio:
             paciente_avisado=avisado,
         )
 
-    def _estudio(self, estudio_id: int) -> EstudioParaPresupuesto:
+    def _estudio(
+        self,
+        estudio_id: int,
+    ) -> EstudioParaPresupuesto:
         estudio = self.repositorio.obtener(estudio_id)
+
         if estudio is None:
-            raise BusinessRuleError("No existe el estudio.", status_code=404)
+            raise BusinessRuleError(
+                "No existe el estudio.",
+                status_code=404,
+            )
+
         return estudio

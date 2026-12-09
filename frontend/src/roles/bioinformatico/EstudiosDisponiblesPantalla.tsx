@@ -1,247 +1,225 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, ApiError, json } from '../../lib/api'
+import { useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { errorMessage } from '../../lib/api'
+import {
+  assignStudy,
+  listAvailableStudies,
+  listAssignedAnalyses,
+  type AvailableStudy,
+} from '../../lib/bioinformatics'
 import { Button } from '../../components/Button'
 import { Modal } from '../../components/Modal'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
 import { Alert } from '../../components/Alert'
-import { FIELD_CLASS } from '../../components/TextField'
+import { Card } from '../../components/Card'
+import { EmptyState } from '../../components/EmptyState'
+import { ErrorState } from '../../components/ErrorState'
 import { TD_CLASS, TH_CLASS } from '../../components/Table'
 
-type AvailableStudy = {
-  id: number
-  batch_id: number
-  state: string
-  pompe_urgent: boolean
-  arrived_at: string
-  pathology: string
-}
+const AVAILABLE_STUDIES_KEY = ['bioinformatics', 'available-studies']
 
-type StudyGenes = {
-  study_id: number
-  pathology: string
-  genes: string[]
-  simulated: boolean
-}
-
-type StudyAssignment = {
-  study_id: number
-  batch_id: number
-  analyst_id: string
-  analyst_name: string
-  assigned_at: string
-  state: string
-}
-
-const ANALYSTS = [
-  { id: 'analyst-1', name: 'Bioinformático de prueba 1' },
-  { id: 'analyst-2', name: 'Bioinformático de prueba 2' },
-]
+const ASSIGNED_ANALYSES_KEY = ['bioinformatics', 'assigned-analyses']
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString('es-AR')
 }
 
 export default function EstudiosDisponiblesPantalla() {
-  const [studies, setStudies] = useState<AvailableStudy[]>([])
-  const [assignedStudies, setAssignedStudies] = useState<StudyAssignment[]>([])
+  const queryClient = useQueryClient()
+  const assignmentLock = useRef(false)
+  const [searchParams, setSearchParams] = useSearchParams()
 
-  const [analystId, setAnalystId] = useState('analyst-1')
+  const requestedStudy = searchParams.get('study_id')
+  const requestedStudyId = Number(requestedStudy)
+
+  const hasRequestedStudy = requestedStudy !== null
+
+  const isValidRequestedStudy =
+    hasRequestedStudy && Number.isSafeInteger(requestedStudyId) && requestedStudyId > 0
+
   const [selectedStudy, setSelectedStudy] = useState<AvailableStudy | null>(null)
-  const [genes, setGenes] = useState<StudyGenes | null>(null)
-
-  const [isLoading, setIsLoading] = useState(true)
-  const [isLoadingGenes, setIsLoadingGenes] = useState(false)
-  const [isTaking, setIsTaking] = useState(false)
 
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
-  // `isActive` lets the effect ignore the answer when the analyst changed or the screen is gone.
-  const loadStudies = useCallback(
-    async (selectedAnalyst: string, isActive: () => boolean = () => true) => {
-      try {
-        const [available, assigned] = await Promise.all([
-          api<AvailableStudy[]>('/bioinformatics/studies/available'),
-          api<StudyAssignment[]>(
-            `/bioinformatics/studies/assigned?analyst_id=${encodeURIComponent(selectedAnalyst)}`,
-          ),
-        ])
+  const availableStudies = useQuery({
+    queryKey: AVAILABLE_STUDIES_KEY,
+    queryFn: listAvailableStudies,
+    retry: false,
+  })
 
-        if (!isActive()) return
-        setStudies(available)
-        setAssignedStudies(assigned)
-        setError('')
-      } catch {
-        if (isActive()) setError('No se pudieron consultar los estudios.')
-      } finally {
-        if (isActive()) setIsLoading(false)
-      }
-    },
-    [],
+  const assignedAnalyses = useQuery({
+    queryKey: ASSIGNED_ANALYSES_KEY,
+    queryFn: listAssignedAnalyses,
+    retry: false,
+  })
+
+  const visibleAvailableStudies = (availableStudies.data ?? []).filter(
+    (study) => !hasRequestedStudy || (isValidRequestedStudy && study.id === requestedStudyId),
   )
 
-  useEffect(() => {
-    let active = true
+  const visibleAssignedAnalyses = (assignedAnalyses.data ?? []).filter(
+    (analysis) =>
+      !hasRequestedStudy || (isValidRequestedStudy && analysis.study_id === requestedStudyId),
+  )
 
-    async function start() {
-      await loadStudies(analystId, () => active)
-    }
+  const requestedStudyNotFound =
+    isValidRequestedStudy &&
+    availableStudies.isSuccess &&
+    assignedAnalyses.isSuccess &&
+    visibleAvailableStudies.length === 0 &&
+    visibleAssignedAnalyses.length === 0
 
-    void start()
+  const assignment = useMutation({
+    mutationFn: assignStudy,
 
-    return () => {
-      active = false
-    }
-  }, [analystId, loadStudies])
-
-  async function openStudy(study: AvailableStudy) {
-    setSelectedStudy(study)
-    setGenes(null)
-    setError('')
-    setSuccess('')
-    setIsLoadingGenes(true)
-
-    try {
-      const result = await api<StudyGenes>(`/bioinformatics/studies/${study.id}/genes`)
-
-      setGenes(result)
-    } catch (caughtError) {
+    onSuccess: (analysis) => {
       setSelectedStudy(null)
-
-      if (caughtError instanceof ApiError) {
-        setError(caughtError.message)
-      } else {
-        setError('No se pudo consultar la lista de genes.')
-      }
-
-      await loadStudies(analystId)
-    } finally {
-      setIsLoadingGenes(false)
-    }
-  }
-
-  async function handleTakeStudy() {
-    if (!selectedStudy || isTaking) return
-
-    setIsTaking(true)
-    setError('')
-    setSuccess('')
-
-    try {
-      const result = await api<StudyAssignment>(
-        `/bioinformatics/studies/${selectedStudy.id}/take`,
-        {
-          method: 'POST',
-          ...json({ analyst_id: analystId }),
-        },
-      )
-
-      setSelectedStudy(null)
-      setGenes(null)
-
-      await loadStudies(analystId)
 
       setSuccess(
-        `El estudio #${result.study_id} fue asignado correctamente a ${result.analyst_name}.`,
+        `El estudio #${analysis.study_id} fue asignado ` +
+          'correctamente. Ya podés comenzar su análisis.',
       )
-    } catch (caughtError) {
+
+      queryClient.setQueryData<AvailableStudy[]>(AVAILABLE_STUDIES_KEY, (current) =>
+        current?.filter((study) => study.id !== analysis.study_id),
+      )
+
+      void queryClient.invalidateQueries({
+        queryKey: ['bioinformatics'],
+      })
+
+      void queryClient.invalidateQueries({
+        queryKey: ['studies'],
+      })
+    },
+
+    onError: (caughtError) => {
       setSelectedStudy(null)
-      setGenes(null)
+      setError(errorMessage(caughtError))
 
-      if (caughtError instanceof ApiError) {
-        setError(caughtError.message)
-      } else {
-        setError('No se pudo tomar el estudio.')
-      }
+      void queryClient.invalidateQueries({
+        queryKey: ['bioinformatics'],
+      })
+    },
 
-      await loadStudies(analystId)
-    } finally {
-      setIsTaking(false)
+    onSettled: () => {
+      assignmentLock.current = false
+    },
+  })
+
+  function refreshStudies() {
+    void availableStudies.refetch()
+    void assignedAnalyses.refetch()
+  }
+
+  function clearStudyFilter() {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous)
+      next.delete('study_id')
+      return next
+    })
+  }
+
+  function selectStudy(study: AvailableStudy) {
+    setError('')
+    setSuccess('')
+    setSelectedStudy(study)
+  }
+
+  function confirmAssignment() {
+    if (!selectedStudy || assignmentLock.current) {
+      return
     }
+
+    assignmentLock.current = true
+
+    setError('')
+    setSuccess('')
+
+    assignment.mutate(selectedStudy.id)
   }
 
   return (
     <section className="space-y-6">
       <PageHeader
         title="Estudios disponibles"
-        description="Consultá los estudios recibidos desde Corea y seleccioná uno para comenzar su análisis."
+        description="Consultá los estudios disponibles y asignate aquellos que vas a analizar."
         actions={
           <Button
             variant="secondary"
-            disabled={isLoading || isTaking}
-            onClick={() => {
-              setIsLoading(true)
-              void loadStudies(analystId)
-            }}
+            disabled={
+              availableStudies.isFetching || assignedAnalyses.isFetching || assignment.isPending
+            }
+            onClick={refreshStudies}
           >
             Actualizar
           </Button>
         }
       />
 
-      <div className="max-w-sm rounded-card border border-hair bg-panel shadow-card p-4">
-        <label htmlFor="analyst-selector" className="block text-sm font-medium">
-          Bioinformático de prueba
-        </label>
-
-        <select
-          id="analyst-selector"
-          value={analystId}
-          disabled={isTaking}
-          onChange={(event) => {
-            setAnalystId(event.target.value)
-            setSelectedStudy(null)
-            setGenes(null)
-            setError('')
-            setSuccess('')
-            setIsLoading(true)
-          }}
-          className={FIELD_CLASS}
-        >
-          {ANALYSTS.map((analyst) => (
-            <option key={analyst.id} value={analyst.id}>
-              {analyst.name}
-            </option>
-          ))}
-        </select>
-
-        <p className="mt-2 text-xs text-muted">
-          Selector disponible únicamente para probar la asignación entre distintos usuarios.
-        </p>
-      </div>
-
       {error && <Alert kind="error">{error}</Alert>}
 
       {success && <Alert kind="success">{success}</Alert>}
 
-      <div className="space-y-4">
-        <h2 className="text-lg font-semibold">Pendientes de asignación</h2>
+      {hasRequestedStudy && (
+        <Card className="space-y-3">
+          {isValidRequestedStudy ? (
+            <p className="text-sm font-medium">Mostrando el estudio #{requestedStudyId}.</p>
+          ) : (
+            <Alert kind="warning">El identificador del estudio no es válido.</Alert>
+          )}
 
-        {isLoading ? (
-          <LoadingRows rows={3} label="Cargando estudios..." />
-        ) : studies.length === 0 ? (
-          <div className="rounded-card border border-hair bg-panel shadow-card p-5">
-            No hay estudios disponibles para tomar.
-          </div>
+          {requestedStudyNotFound && (
+            <Alert kind="warning">
+              El estudio solicitado ya no se encuentra disponible ni está asignado a tu cuenta.
+            </Alert>
+          )}
+
+          <Button variant="secondary" disabled={assignment.isPending} onClick={clearStudyFilter}>
+            Ver todos los estudios
+          </Button>
+        </Card>
+      )}
+
+      <Card className="space-y-4">
+        <h2 className="text-lg font-semibold text-ink">Estudios pendientes de asignación</h2>
+
+        {availableStudies.isPending ? (
+          <LoadingRows rows={3} label="Cargando estudios disponibles..." />
+        ) : availableStudies.isError ? (
+          <ErrorState
+            retrying={availableStudies.isFetching}
+            onRetry={() => void availableStudies.refetch()}
+          >
+            {errorMessage(availableStudies.error)}
+          </ErrorState>
+        ) : visibleAvailableStudies.length === 0 ? (
+          <EmptyState>
+            {hasRequestedStudy
+              ? 'El estudio solicitado no está disponible para asignación.'
+              : 'No hay estudios disponibles para analizar.'}
+          </EmptyState>
         ) : (
-          <div className="overflow-x-auto rounded-card border border-hair bg-panel shadow-card">
+          <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr>
                   <th className={TH_CLASS}>Estudio</th>
-                  <th className={TH_CLASS}>Lote</th>
                   <th className={TH_CLASS}>Prioridad</th>
-                  <th className={TH_CLASS}>Llegada</th>
-                  <th className={TH_CLASS}>Acción</th>
+                  <th className={TH_CLASS}>Genes</th>
+                  <th className={TH_CLASS}>Disponible desde</th>
+                  <th className={TH_CLASS}>Acciones</th>
                 </tr>
               </thead>
 
               <tbody>
-                {studies.map((study) => (
-                  <tr key={study.id} className="border-t">
-                    <td className={`${TD_CLASS} font-medium`}>#{study.id}</td>
-                    <td className={TD_CLASS}>#{study.batch_id}</td>
+                {visibleAvailableStudies.map((study) => (
+                  <tr key={study.id}>
+                    <td className={TD_CLASS}>#{study.id}</td>
+
                     <td className={TD_CLASS}>
                       {study.pompe_urgent ? (
                         <span className="font-semibold text-error">Pompe urgente</span>
@@ -249,14 +227,20 @@ export default function EstudiosDisponiblesPantalla() {
                         'Normal'
                       )}
                     </td>
-                    <td className={TD_CLASS}>{formatDate(study.arrived_at)}</td>
+
+                    <td className={TD_CLASS}>
+                      {study.genes.map((item) => item.gene).join(', ') || 'No registrados'}
+                    </td>
+
+                    <td className={TD_CLASS}>{formatDate(study.state_changed_at)}</td>
+
                     <td className={TD_CLASS}>
                       <Button
                         variant="secondary"
-
-                        onClick={() => void openStudy(study)}
+                        disabled={assignment.isPending}
+                        onClick={() => selectStudy(study)}
                       >
-                        Ver genes y tomar
+                        Tomar estudio
                       </Button>
                     </td>
                   </tr>
@@ -265,107 +249,118 @@ export default function EstudiosDisponiblesPantalla() {
             </table>
           </div>
         )}
-      </div>
+      </Card>
 
-      <div className="space-y-4">
-        <h2 className="text-lg font-semibold">Mis estudios asignados</h2>
+      <Card className="space-y-4">
+        <h2 className="text-lg font-semibold text-ink">Mis estudios asignados</h2>
 
-        {assignedStudies.length === 0 ? (
-          <div className="rounded-card border border-hair bg-panel shadow-card p-5 text-sm">
-            Este bioinformático todavía no tiene estudios asignados.
-          </div>
+        {assignedAnalyses.isPending ? (
+          <LoadingRows rows={3} label="Cargando estudios asignados..." />
+        ) : assignedAnalyses.isError ? (
+          <ErrorState
+            retrying={assignedAnalyses.isFetching}
+            onRetry={() => void assignedAnalyses.refetch()}
+          >
+            {errorMessage(assignedAnalyses.error)}
+          </ErrorState>
+        ) : visibleAssignedAnalyses.length === 0 ? (
+          <EmptyState>
+            {hasRequestedStudy
+              ? 'El estudio solicitado no está asignado a tu cuenta.'
+              : 'Todavía no tenés estudios asignados.'}
+          </EmptyState>
         ) : (
-          <div className="overflow-x-auto rounded-card border border-hair bg-panel shadow-card">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr>
-                  <th className={TH_CLASS}>Estudio</th>
-                  <th className={TH_CLASS}>Lote</th>
-                  <th className={TH_CLASS}>Estado</th>
-                  <th className={TH_CLASS}>Asignado el</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {assignedStudies.map((assignment) => (
-                  <tr key={assignment.study_id} className="border-t">
-                    <td className={`${TD_CLASS} font-medium`}>#{assignment.study_id}</td>
-                    <td className={TD_CLASS}>#{assignment.batch_id}</td>
-                    <td className={TD_CLASS}>En análisis</td>
-                    <td className={TD_CLASS}>{formatDate(assignment.assigned_at)}</td>
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr>
+                    <th className={TH_CLASS}>Estudio</th>
+                    <th className={TH_CLASS}>Análisis</th>
+                    <th className={TH_CLASS}>Asignado el</th>
+                    <th className={TH_CLASS}>Estado</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+
+                <tbody>
+                  {visibleAssignedAnalyses.map((analysis) => (
+                    <tr key={analysis.id}>
+                      <td className={TD_CLASS}>#{analysis.study_id}</td>
+
+                      <td className={TD_CLASS}>#{analysis.id}</td>
+
+                      <td className={TD_CLASS}>{formatDate(analysis.started_at)}</td>
+
+                      <td className={TD_CLASS}>En análisis</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <p className="text-sm text-muted">
+              Ingresá a la sección de análisis para continuar trabajando sobre tus estudios
+              asignados.
+            </p>
+          </>
         )}
-      </div>
+      </Card>
 
       <Modal
-        open={Boolean(selectedStudy)}
-        title={selectedStudy ? `Estudio #${selectedStudy.id}` : ''}
-        dismissible={!isTaking}
-        onClose={() => {
-          setSelectedStudy(null)
-          setGenes(null)
-        }}
+        open={selectedStudy !== null}
+        title="Confirmar asignación del estudio"
+        dismissible={!assignment.isPending}
+        onClose={() => setSelectedStudy(null)}
         actions={
           <>
             <Button
               variant="secondary"
-
-              disabled={isTaking}
-              onClick={() => {
-                setSelectedStudy(null)
-                setGenes(null)
-              }}
+              disabled={assignment.isPending}
+              onClick={() => setSelectedStudy(null)}
             >
               Cancelar
             </Button>
 
-            <Button
-              disabled={isTaking || isLoadingGenes || !genes}
-              onClick={() => void handleTakeStudy()}
-            >
-              {isTaking ? 'Asignando...' : 'Confirmar asignación'}
+            <Button loading={assignment.isPending} onClick={confirmAssignment}>
+              Confirmar asignación
             </Button>
           </>
         }
       >
         {selectedStudy && (
-          <div className="space-y-3">
-            <p className="text-sm">
-              <strong>Patología sospechada:</strong> {selectedStudy.pathology}
+          <div className="space-y-4">
+            <p>
+              ¿Confirmás que querés tomar el estudio <strong>#{selectedStudy.id}</strong>?
             </p>
 
             {selectedStudy.pompe_urgent && (
-              <p className="font-semibold text-error">Prioridad Pompe urgente</p>
+              <Alert kind="warning">
+                Este estudio tiene prioridad por sospecha urgente de enfermedad de Pompe.
+              </Alert>
             )}
 
-            <h3 className="font-semibold">Genes para el análisis</h3>
+            <div className="rounded-control bg-panel-2 p-4">
+              <p className="mb-2 font-medium">Genes solicitados</p>
 
-            {isLoadingGenes ? (
-              <p className="text-sm">Consultando genes...</p>
-            ) : genes ? (
-              <div className="space-y-3">
-                <ul className="list-inside list-disc text-sm">
-                  {genes.genes.map((gene) => (
-                    <li key={gene}>{gene}</li>
+              {selectedStudy.genes.length === 0 ? (
+                <p className="text-sm text-muted">No hay genes registrados.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {selectedStudy.genes.map((item) => (
+                    <span
+                      key={item.gene}
+                      className="rounded-control bg-panel px-3 py-1 text-sm font-medium"
+                    >
+                      {item.gene}
+                    </span>
                   ))}
-                </ul>
-
-                <p className="rounded-lg bg-warn-soft p-3 text-xs text-warn">
-                  Lista generada por un simulador. No representa una recomendación clínica.
-                </p>
-              </div>
-            ) : (
-              <p className="text-sm">No se pudo obtener la lista de genes.</p>
-            )}
+                </div>
+              )}
+            </div>
 
             <p className="text-sm text-muted">
-              Si confirmás, el estudio quedará asignado a{' '}
-              <strong>{ANALYSTS.find((analyst) => analyst.id === analystId)?.name}</strong> y dejará
-              de estar disponible para otros bioinformáticos.
+              El estudio quedará asignado a tu cuenta y dejará de estar disponible para los demás
+              bioinformáticos.
             </p>
           </div>
         )}

@@ -1,5 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useSearchParams, Link } from 'react-router-dom'
 import type { StudyListItem } from '../lib/studies'
 import { STATE_LABELS } from '../lib/studies'
 import { Alert } from './Alert'
@@ -14,12 +15,12 @@ interface Props {
   emptyMessage: string
 }
 
-/** Fecha corta en español, por ejemplo "20/11/2026". */
+/** Format a date using the Argentine locale. */
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('es-AR')
 }
 
-/** Una fila de la lista, con el botón que abre y cierra el historial de estados. */
+/** One list row, with the button that opens and closes the state history. */
 function StudyItem({ study }: { study: StudyListItem }) {
   const [showHistory, setShowHistory] = useState(false)
   const historyId = `historial-estudio-${study.id}`
@@ -77,22 +78,52 @@ function StudyItem({ study }: { study: StudyListItem }) {
   )
 }
 
-/**
- * Lista de estudios con su paciente, patologías y estado. La comparten
- * "Mis estudios" del médico y la del paciente: cambia solo la consulta.
- */
+/** Display the studies available to the authenticated user. */
 export function StudyList({ query, emptyMessage }: Props) {
+  const [searchParams] = useSearchParams()
+
+  const requestedStudy = searchParams.get('study_id')
+  const requestedStudyId = Number(requestedStudy)
+
+  const hasRequestedStudy = requestedStudy !== null
+
   if (query.isPending) return <LoadingBlock />
-  if (query.isError) return <Alert kind="error">{query.error.message}</Alert>
-  if (query.data.length === 0) return <EmptyState>{emptyMessage}</EmptyState>
+
+  if (query.isError) {
+    return <Alert kind="error">{query.error.message}</Alert>
+  }
+
+  const selectedStudy = hasRequestedStudy
+    ? query.data.find((study) => study.id === requestedStudyId)
+    : undefined
+
+  const visibleStudies = hasRequestedStudy ? (selectedStudy ? [selectedStudy] : []) : query.data
 
   return (
-    <ul className="space-y-3">
-      {query.data.map((study) => (
-        <li key={study.id}>
-          <StudyItem study={study} />
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-4">
+      {hasRequestedStudy && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm text-muted">Estudio seleccionado desde un enlace</span>
+
+          <Link to="." className="text-sm font-medium text-brand-strong underline">
+            Ver todos mis estudios
+          </Link>
+        </div>
+      )}
+
+      {hasRequestedStudy && !selectedStudy && (
+        <Alert kind="error">El estudio solicitado no está disponible.</Alert>
+      )}
+
+      {!hasRequestedStudy && visibleStudies.length === 0 && <EmptyState>{emptyMessage}</EmptyState>}
+
+      <ul className="space-y-3">
+        {visibleStudies.map((study) => (
+          <li key={study.id}>
+            <StudyItem study={study} />
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

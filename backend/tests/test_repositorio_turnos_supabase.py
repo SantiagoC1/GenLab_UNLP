@@ -203,3 +203,60 @@ def test_a_row_without_reminder_reminds_from_its_creation(repo, db):
     db.rows("appointments")[0]["reminder_at"] = None
 
     assert repo.listar_programados()[0].recordatorio.enviar_en == AHORA
+
+
+def test_sample_preserves_its_appointment_reference(repo, db):
+    appointment_id = 100
+
+    db.rows("appointments").append(
+        {
+            "id": appointment_id,
+            "study_id": 1,
+            "lab_id": 1,
+            "starts_at": AHORA.isoformat(),
+            "status": "Realizado",
+            "created_at": AHORA.isoformat(),
+            "reminder_at": None,
+            "reminder_cancelled": True,
+        }
+    )
+
+    sample = repo.registrar_muestra(
+        1,
+        3.5,
+        AHORA,
+        appointment_id=appointment_id,
+    )
+
+    assert sample.appointment_id == appointment_id
+
+    (stored_sample,) = db.rows("samples")
+
+    assert stored_sample["appointment_id"] == appointment_id
+    assert stored_sample["study_id"] == 1
+
+    (retrieved_sample,) = repo.listar_muestras(1)
+
+    assert retrieved_sample.id == sample.id
+    assert retrieved_sample.appointment_id == appointment_id
+    assert retrieved_sample.estudio_id == 1
+    assert retrieved_sample.volumen_ml == 3.5
+
+
+def test_legacy_sample_without_appointment_can_still_be_retrieved(repo, db):
+    db.rows("samples").append(
+        {
+            "id": 100,
+            "study_id": 1,
+            "volume_ml": 3.5,
+            "taken_at": AHORA.isoformat(),
+            "appointment_id": None,
+        }
+    )
+
+    (sample,) = repo.listar_muestras(1)
+
+    assert sample.id == 100
+    assert sample.estudio_id == 1
+    assert sample.volumen_ml == 3.5
+    assert sample.appointment_id is None

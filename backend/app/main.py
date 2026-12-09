@@ -17,6 +17,7 @@ from app.modules.familiograma.router import router as router_familiograma
 from app.modules.historia_clinica.router import router as router_historia_clinica
 from app.modules.logistics.router import router as router_logistica
 from app.modules.presupuesto_pago.router import router as router_presupuesto_pago
+from app.modules.tablero.router import router as router_tablero
 from app.modules.turnos.router import router as router_turnos
 
 
@@ -50,6 +51,7 @@ def create_app():
     app.include_router(router_avisos)
     app.include_router(router_chatbot)
     app.include_router(router_auditoria)
+    app.include_router(router_tablero)
     return app
 
 

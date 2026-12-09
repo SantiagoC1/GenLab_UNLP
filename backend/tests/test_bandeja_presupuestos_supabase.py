@@ -1,8 +1,11 @@
-"""The budget tray, end to end through the real wiring (no repository is overridden).
+"""End-to-end budget tray tests using the persistent repository wiring.
 
-Without DEV_AUTH the studies come from the database: one created by the doctor shows up in the
-tray, and leaves it once the budget is issued. With DEV_AUTH the tray shows the in-memory demo
-studies and never the database ones.
+Studies come from the database regardless of the authentication mode.
+A study created by the doctor appears in the budget tray and leaves it
+after the budget is issued.
+
+The database and external notification service are simulated to keep
+the tests isolated from real infrastructure.
 """
 
 import pytest
@@ -70,24 +73,56 @@ def names(client) -> list[str]:
 def test_a_study_created_in_the_database_shows_up_and_leaves_after_issuing_the_budget(
     client, login_as, monkeypatch, db, avisos
 ):
-    monkeypatch.setattr("app.core.dev_auth.is_enabled", lambda: False)
-    login_as(Rol.ADMINISTRATIVO_LABORATORIO, id=ADMIN_ID)
+    monkeypatch.setattr(
+        "app.core.dev_auth.is_enabled",
+        lambda: False,
+    )
 
-    # Only the database study: none of the in-memory demo studies leaks into the tray.
-    bandeja = client.get(TRAY).json()
-    assert bandeja == [{"id": 4, "paciente": "Paula Ramos", "cantidad_genes": len(GENES)}]
+    login_as(
+        Rol.ADMINISTRATIVO_LABORATORIO,
+        id=ADMIN_ID,
+    )
 
-    emitido = client.post("/presupuesto_pago/estudios/4/presupuesto")
-    assert emitido.status_code == 201, emitido.text
-    assert emitido.json()["paciente_avisado"] is True
+    tray = client.get(TRAY).json()
+
+    assert tray == [
+        {
+            "id": 4,
+            "paciente": "Paula Ramos",
+            "cantidad_genes": len(GENES),
+        }
+    ]
+
+    response = client.post("/presupuesto_pago/estudios/4/presupuesto")
+
+    assert response.status_code == 201, response.text
+    assert response.json()["paciente_avisado"] is True
     assert avisos.para(PATIENT_MAIL)
 
-    # The budget is a row of `budgets` made by the administrative user, and the tray is empty.
-    (presupuesto,) = db.rows("budgets")
-    assert presupuesto["study_id"] == 4
-    assert presupuesto["issued_by"] == ADMIN_ID
-    assert presupuesto["gene_count"] == len(GENES)
+    # Verify that the original budget workflow remains unchanged.
+    (budget,) = db.rows("budgets")
+
+    assert budget["study_id"] == 4
+    assert budget["issued_by"] == ADMIN_ID
+    assert budget["gene_count"] == len(GENES)
     assert names(client) == []
+
+    # Verify the internal notification.
+    (notification,) = db.rows("notifications")
+
+    assert notification["user_id"] == "u-paula"
+    assert notification["study_id"] == 4
+    assert notification["is_read"] is False
+    assert "presupuesto" in notification["message"]
+
+    # Verify the external delivery registration.
+    (delivery,) = db.rows("notification_deliveries")
+
+    assert delivery["notification_id"] == notification["id"]
+    assert delivery["recipient_email"] == PATIENT_MAIL
+    assert delivery["idempotency_key"] == "genlab-budget-4-u-paula"
+    assert delivery["external_notice_id"] is not None
+    assert delivery["status"] == "pendiente"
 
 
 def test_the_detail_and_a_second_budget_also_go_through_the_database(
@@ -105,13 +140,19 @@ def test_the_detail_and_a_second_budget_also_go_through_the_database(
     again = client.post("/presupuesto_pago/estudios/4/presupuesto")
     assert again.status_code == 409
     assert len(db.rows("budgets")) == 1
+    assert len(db.rows("notifications")) == 1
+    assert len(db.rows("notification_deliveries")) == 1
 
 
-def test_with_dev_auth_the_tray_shows_the_demo_data_and_not_the_database(
-    client, login_as, monkeypatch, db
-):
-    monkeypatch.setattr("app.core.dev_auth.is_enabled", lambda: True)
-    login_as(Rol.ADMINISTRATIVO_LABORATORIO, id=ADMIN_ID)
+def test_with_dev_auth_the_tray_still_uses_the_database(client, login_as, monkeypatch, db):
+    monkeypatch.setattr(
+        "app.core.dev_auth.is_enabled",
+        lambda: True,
+    )
 
-    assert "Paula Ramos" not in names(client)
-    assert db.rows("budgets") == []
+    login_as(
+        Rol.ADMINISTRATIVO_LABORATORIO,
+        id=ADMIN_ID,
+    )
+
+    assert "Paula Ramos" in names(client)

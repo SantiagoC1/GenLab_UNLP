@@ -398,7 +398,15 @@ def test_con_adn_insuficiente_el_bioinformatico_habilita_el_remuestreo(
     client, en_analisis, remuestreos
 ):
     estudios, turnos, avisos = en_analisis
-    r = client.post("/turnos/estudios/1/remuestreo", json={"detalle": "ADN desnaturalizado"})
+
+    r = client.post(
+        "/turnos/estudios/1/remuestreo",
+        json={
+            "expected_analysis_id": 1,
+            "detalle": "ADN desnaturalizado",
+        },
+    )
+
     assert r.status_code == 200
     assert r.json()["motivo"] == MOTIVO_ADN
     assert r.json()["estado"] == "TurnoSacado"
@@ -413,7 +421,13 @@ def test_con_adn_insuficiente_el_bioinformatico_habilita_el_remuestreo(
 def test_despues_del_adn_insuficiente_el_paciente_reserva_un_nuevo_turno(
     client, en_analisis, login_as
 ):
-    client.post("/turnos/estudios/1/remuestreo", json={})
+    response = client.post(
+        "/turnos/estudios/1/remuestreo",
+        json={"expected_analysis_id": 1},
+    )
+
+    assert response.status_code == 200
+
     login_as(Rol.PACIENTE, email=LUCIA)
     habilitado = client.get("/turnos/habilitados").json()[0]
     assert habilitado["remuestreo_motivo"] == MOTIVO_ADN
@@ -424,14 +438,71 @@ def test_despues_del_adn_insuficiente_el_paciente_reserva_un_nuevo_turno(
 
 def test_el_adn_insuficiente_solo_se_informa_durante_el_analisis(client, entorno, login_as):
     login_as(Rol.BIOINFORMATICO)
-    r = client.post("/turnos/estudios/1/remuestreo", json={})
+
+    r = client.post(
+        "/turnos/estudios/1/remuestreo",
+        json={"expected_analysis_id": 1},
+    )
+
     assert r.status_code == 409
     assert r.json()["code"] == "estudio_no_en_analisis"
-    assert client.post("/turnos/estudios/99/remuestreo", json={}).status_code == 404
+
+    assert (
+        client.post(
+            "/turnos/estudios/99/remuestreo",
+            json={"expected_analysis_id": 1},
+        ).status_code
+        == 404
+    )
 
 
 def test_solo_el_bioinformatico_informa_el_adn_insuficiente(client, en_analisis, login_as):
-    for rol in (Rol.PACIENTE, Rol.ADMINISTRATIVO_LABORATORIO, Rol.MEDICO_TRATANTE):
+    for rol in (
+        Rol.PACIENTE,
+        Rol.ADMINISTRATIVO_LABORATORIO,
+        Rol.MEDICO_TRATANTE,
+    ):
         login_as(rol, email=LUCIA)
-        assert client.post("/turnos/estudios/1/remuestreo", json={}).status_code == 403
+
+        assert (
+            client.post(
+                "/turnos/estudios/1/remuestreo",
+                json={"expected_analysis_id": 1},
+            ).status_code
+            == 403
+        )
+
+    assert en_analisis[0].obtener(1).estado == EstadoEstudio.EN_ANALISIS_POR_UN_BIOINFORMATICO
+
+
+def test_resampling_requires_expected_analysis_id(client, en_analisis):
+    response = client.post(
+        "/turnos/estudios/1/remuestreo",
+        json={},
+    )
+
+    assert response.status_code == 422
+
+    assert en_analisis[0].obtener(1).estado == EstadoEstudio.EN_ANALISIS_POR_UN_BIOINFORMATICO
+
+
+def test_resampling_rejects_zero_analysis_id(client, en_analisis):
+    response = client.post(
+        "/turnos/estudios/1/remuestreo",
+        json={"expected_analysis_id": 0},
+    )
+
+    assert response.status_code == 422
+
+    assert en_analisis[0].obtener(1).estado == EstadoEstudio.EN_ANALISIS_POR_UN_BIOINFORMATICO
+
+
+def test_resampling_rejects_negative_analysis_id(client, en_analisis):
+    response = client.post(
+        "/turnos/estudios/1/remuestreo",
+        json={"expected_analysis_id": -1},
+    )
+
+    assert response.status_code == 422
+
     assert en_analisis[0].obtener(1).estado == EstadoEstudio.EN_ANALISIS_POR_UN_BIOINFORMATICO

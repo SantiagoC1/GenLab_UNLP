@@ -1,11 +1,25 @@
+from unittest.mock import Mock
+
 import pytest
 
 from app.core.enums import Rol
-from app.integrations.avisos import AvisosIntegracion, obtener_avisos
+from app.integrations.avisos import AvisosIntegracion, AvisosSimulador, obtener_avisos
 from app.main import app
+from app.modules.avisos.repositorio import Destinatario
+from app.modules.avisos.repositorio_memoria import (
+    RepositorioAvisosEnMemoria,
+)
+from app.modules.avisos.servicio import (
+    PersistentStudyNotifications,
+    ServicioAvisos,
+)
 from app.modules.presupuesto_pago import router as router_presupuesto
 from app.modules.presupuesto_pago.repositorio import obtener_repositorio
 from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
+from app.modules.presupuesto_pago.repositorio_supabase import (
+    RepositorioEstudiosSupabase,
+)
+from app.modules.presupuesto_pago.servicio import PresupuestoServicio
 
 
 class AvisosEspia(AvisosIntegracion):
@@ -75,3 +89,174 @@ def test_los_endpoints_exigen_el_rol_administrativo(client, login_as):
     assert client.get("/presupuesto_pago/estudios-pendientes").status_code == 403
     login_as(Rol.ADMINISTRATIVO_LABORATORIO)
     assert client.get("/presupuesto_pago/estudios-pendientes").status_code == 200
+
+
+@pytest.fixture
+def persistent_notifications():
+    recipient = Destinatario(
+        id="patient-1",
+        email="lucia.fernandez@example.com",
+        rol=Rol.PACIENTE,
+        bloqueado=False,
+    )
+
+    repository = RepositorioAvisosEnMemoria(
+        usuarios=[recipient],
+    )
+
+    integration = AvisosSimulador()
+
+    service = ServicioAvisos(
+        repositorio=repository,
+        integracion=integration,
+    )
+
+    adapter = PersistentStudyNotifications(service)
+
+    return repository, adapter
+
+
+def test_budget_emission_creates_an_internal_notification(
+    persistent_notifications,
+):
+    notification_repository, adapter = persistent_notifications
+
+    study_repository = RepositorioEstudiosEnMemoria()
+
+    service = PresupuestoServicio(
+        study_repository,
+        adapter,
+    )
+
+    result = service.emitir(1, "admin-1")
+
+    notifications = notification_repository.listar_notificaciones("patient-1")
+
+    assert result.paciente_avisado is True
+    assert len(notifications) == 1
+    assert notifications[0].estudio_id == 1
+    assert notifications[0].usuario_id == "patient-1"
+    assert notifications[0].leida is False
+    assert "USD 500" in notifications[0].mensaje
+
+
+def test_budget_emission_registers_the_external_delivery(
+    persistent_notifications,
+):
+    notification_repository, adapter = persistent_notifications
+
+    service = PresupuestoServicio(
+        RepositorioEstudiosEnMemoria(),
+        adapter,
+    )
+
+    service.emitir(1, "admin-1")
+
+    delivery = notification_repository.obtener_envio_por_clave("genlab-budget-1-patient-1")
+
+    notifications = notification_repository.listar_notificaciones("patient-1")
+
+    assert delivery is not None
+    assert delivery.notificacion_id == notifications[0].id
+    assert delivery.destinatario == "lucia.fernandez@example.com"
+    assert delivery.aviso_externo_id is not None
+    assert delivery.estado == "pendiente"
+
+
+def test_budget_remains_published_when_notification_fails():
+    study_repository = RepositorioEstudiosEnMemoria()
+
+    integration = AvisosEspia()
+
+    integration.notify_study = Mock(
+        side_effect=ConnectionError("Notification service unavailable.")
+    )
+
+    service = PresupuestoServicio(
+        study_repository,
+        integration,
+    )
+
+    result = service.emitir(1, "admin-1")
+
+    assert result.paciente_avisado is False
+    assert result.importe_usd == 500
+    assert study_repository.obtener(1).tiene_presupuesto is True
+
+
+def test_budget_notification_receives_the_correct_event_context():
+    integration = AvisosEspia()
+    integration.notify_study = Mock(return_value=True)
+
+    service = PresupuestoServicio(
+        RepositorioEstudiosEnMemoria(),
+        integration,
+    )
+
+    service.emitir(1, "admin-1")
+
+    integration.notify_study.assert_called_once_with(
+        recipient="lucia.fernandez@example.com",
+        message=(
+            "Ya está disponible el presupuesto de su estudio: USD 500, "
+            "con la extracción y el turno incluidos."
+        ),
+        study_id=1,
+        event_key="budget-1",
+    )
+
+
+def test_budget_service_factory_uses_persistent_notifications(
+    monkeypatch,
+):
+    study_repository = RepositorioEstudiosSupabase()
+    integration = AvisosEspia()
+
+    persistent_adapter = Mock(
+        spec=PersistentStudyNotifications,
+    )
+
+    factory = Mock(
+        return_value=persistent_adapter,
+    )
+
+    monkeypatch.setattr(
+        router_presupuesto,
+        "build_study_notifications",
+        factory,
+    )
+
+    service = router_presupuesto.obtener_servicio(
+        study_repository,
+        integration,
+    )
+
+    factory.assert_called_once_with(integration)
+
+    assert service.repositorio is study_repository
+    assert service.avisos is persistent_adapter
+
+
+def test_budget_service_factory_preserves_injected_test_notifications(
+    monkeypatch,
+):
+    study_repository = RepositorioEstudiosEnMemoria()
+    integration = AvisosEspia()
+
+    factory = Mock()
+
+    monkeypatch.setattr(
+        router_presupuesto,
+        "build_study_notifications",
+        factory,
+    )
+
+    service = router_presupuesto.obtener_servicio(
+        study_repository,
+        integration,
+    )
+
+    factory.assert_not_called()
+
+    assert service.repositorio is study_repository
+    assert service.avisos is integration

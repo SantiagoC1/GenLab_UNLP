@@ -1,5 +1,7 @@
 import base64
+import json
 from datetime import UTC, datetime
+from hashlib import sha256
 
 from app.core.enums import Rol
 from app.core.errors import BusinessRuleError, InvalidIntegration
@@ -24,8 +26,22 @@ from app.modules.cupones.schemas import (
 )
 
 INTEGRACION = "cupones"
-CANAL_AVISO = "email"
 VIGENTE = "Vigente"
+
+
+def coupon_event_key(
+    event: str,
+    codes: list[str],
+) -> str:
+    payload = json.dumps(
+        sorted(codes),
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+    digest = sha256(payload.encode("utf-8")).hexdigest()
+
+    return f"coupon-{event}-{digest}"
 
 
 class CuponesServicio:
@@ -106,7 +122,10 @@ class CuponesServicio:
         return AsignacionSalida(
             medico=MedicoSalida(**vars(medico)),
             codigos=codigos,
-            medico_avisado=self._avisar_al_medico(medico, len(codigos)),
+            medico_avisado=self._avisar_al_medico(
+                medico,
+                codigos,
+            ),
         )
 
     # --- M5-RF3 and M5-RF4: the doctor gives a coupon to a patient ---------------------------
@@ -152,19 +171,38 @@ class CuponesServicio:
         self._modulo(self.cupones.asignar_cupon_a_paciente, cupon.codigo, paciente.id, medico_id)
         asignado = self.repositorio.asignar_a_paciente(cupon.codigo, paciente.contacto)
         return AsignacionAPacienteSalida(
-            paciente=PacienteSalida(contacto=paciente.contacto, nombre=paciente.nombre),
+            paciente=PacienteSalida(
+                contacto=paciente.contacto,
+                nombre=paciente.nombre,
+            ),
             cupon=self.salida(asignado),
             disponibles=len(disponibles) - 1,
             paciente_avisado=self._avisar(
-                paciente.contacto,
-                f"Su médico le asignó un cupón de descuento del {asignado.descuento}% "
-                "para el pago de su estudio.",
+                recipient=paciente.contacto,
+                message=(
+                    f"Su médico le asignó un cupón de descuento "
+                    f"del {asignado.descuento}% "
+                    "para el pago de su estudio."
+                ),
+                event_key=coupon_event_key(
+                    "patient",
+                    [asignado.codigo],
+                ),
             ),
         )
 
-    def _avisar(self, destinatario: str, mensaje: str) -> bool:
+    def _avisar(
+        self,
+        recipient: str,
+        message: str,
+        event_key: str,
+    ) -> bool:
         try:
-            return self.avisos.enviar_aviso(destinatario, CANAL_AVISO, mensaje)
+            return self.avisos.notify_user(
+                recipient=recipient,
+                message=message,
+                event_key=event_key,
+            )
         except Exception:
             return False
 
@@ -195,15 +233,27 @@ class CuponesServicio:
         except Exception:
             raise InvalidIntegration(INTEGRACION) from None
 
-    def _avisar_al_medico(self, medico: Medico, cantidad: int) -> bool:
-        mensaje = (
-            f"El gerente médico le asignó {cantidad} "
-            f"{'cupón' if cantidad == 1 else 'cupones'} de descuento para entregar a sus pacientes."
+    def _avisar_al_medico(
+        self,
+        medico: Medico,
+        codes: list[str],
+    ) -> bool:
+        count = len(codes)
+
+        message = (
+            f"El gerente médico le asignó {count} "
+            f"{'cupón' if count == 1 else 'cupones'} "
+            "de descuento para entregar a sus pacientes."
         )
-        try:
-            return self.avisos.enviar_aviso(medico.contacto, CANAL_AVISO, mensaje)
-        except Exception:
-            return False
+
+        return self._avisar(
+            recipient=medico.contacto,
+            message=message,
+            event_key=coupon_event_key(
+                "doctor",
+                codes,
+            ),
+        )
 
     def pdf(self, codigo: str, usuario: dict) -> bytes:
         cupon = self.repositorio.obtener(codigo)

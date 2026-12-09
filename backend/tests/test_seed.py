@@ -1,6 +1,8 @@
 """The demo seed (`make seed`) against the fake Supabase client: no real database is touched."""
 
 import re
+from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -18,6 +20,9 @@ from app.modules.presupuesto_pago.autorizacion import AutorizacionServicio
 from app.modules.presupuesto_pago.estado import can_transition
 from app.modules.presupuesto_pago.paciente import PacienteServicio
 from app.modules.presupuesto_pago.repositorio_supabase import RepositorioEstudiosSupabase
+from app.modules.tablero import service as dashboard
+from app.modules.tablero.service import DateRange
+from app.modules.tablero.source_supabase import SupabaseSource
 from scripts import seed
 from tests.fake_supabase import FakeSupabase
 
@@ -177,7 +182,7 @@ def test_a_study_has_a_resampling_asked_by_the_administrative_user(db):
 
 
 def test_joel_is_reused_and_gets_the_studies_of_the_walkthrough(db):
-    seed.run()
+    seed.run(with_filler=False)
 
     assert len(db.rows("patients")) == 1 + 7
     joel = [s for s in seed_studies(db) if s["patient_id"] == "p-joel"]
@@ -282,7 +287,7 @@ def coberturas(db) -> list[dict]:
 
 
 def test_the_coverages_are_created_through_the_obras_sociales_module(db):
-    seed.run()
+    seed.run(with_filler=False)
 
     filas = coberturas(db)
     assert len(filas) == 3  # Lucia twice and Sofia once
@@ -295,7 +300,7 @@ def test_the_coverages_are_created_through_the_obras_sociales_module(db):
 
 
 def test_the_answers_of_the_obra_social_are_the_ones_of_its_module(db):
-    seed.run()
+    seed.run(with_filler=False)
 
     por_estado = {f["status"]: f for f in coberturas(db)}
     assert set(por_estado) == {"Pendiente", "Autorizado", "Rechazado"}
@@ -459,7 +464,7 @@ def servicios_de_la_demo(modulo: ModuloReal):
 
 
 def test_real_obras_sociales_resolve_osde_by_rnos_with_a_single_read(db, modulo_real):
-    seed.run()
+    seed.run(with_filler=False)
 
     assert modulo_real.peticiones == [("GET", LISTING_PATH)]
     filas = coberturas(db)
@@ -478,7 +483,7 @@ def test_real_obras_sociales_resolve_osde_by_rnos_with_a_single_read(db, modulo_
 
 
 def test_real_mode_registering_the_answer_updating_and_the_demand_never_write(db, modulo_real):
-    seed.run()
+    seed.run(with_filler=False)
     autorizaciones, pacientes = servicios_de_la_demo(modulo_real)
     por_estado = {f["status"]: f for f in coberturas(db)}
     pendiente, rechazada = por_estado["Pendiente"]["study_id"], por_estado["Rechazado"]["study_id"]
@@ -563,3 +568,324 @@ def test_the_read_only_adapter_raises_on_every_write_and_reads_the_listing(modul
             escritura()
 
     assert modulo_real.peticiones == [("GET", LISTING_PATH)]
+
+
+# --- filler studies and retime (management dashboard) -----------------------------------------
+
+FILLER_DOCTOR = "seed.relleno.medico@example.com"
+WALKTHROUGH = ("p-joel", "Lucía", "Sofía", "Martín")
+
+
+def filler_studies(db) -> list[dict]:
+    doctor = user_id(db, FILLER_DOCTOR)
+    return [s for s in db.rows("studies") if s["requested_by"] == doctor]
+
+
+def walkthrough_study_ids(db) -> list[int]:
+    """The studies of Joel, Lucía, Sofía and Martín: the ones the live demo consumes."""
+    patients = {
+        p["id"]
+        for p in db.rows("patients")
+        if p["id"] == "p-joel" or p["first_name"] in WALKTHROUGH
+    }
+    return [s["id"] for s in db.rows("studies") if s["patient_id"] in patients and s["id"] != 1]
+
+
+def rows_of(db, names, study_ids) -> dict:
+    return {
+        name: sorted(
+            (dict(r) for r in db.rows(name) if r.get("study_id", r.get("id")) in study_ids),
+            key=lambda r: r["id"],
+        )
+        for name in names
+    }
+
+
+def test_the_filler_studies_are_thirty_and_belong_to_their_own_doctor(db):
+    seed.run()
+
+    studies = filler_studies(db)
+    assert len(studies) == 30
+    # the demo doctor still owns exactly the studies of the walkthrough
+    assert len(seed_studies(db)) == 17
+    assert {s["patient_id"] for s in studies}.isdisjoint(
+        {s["patient_id"] for s in seed_studies(db)}
+    )
+
+
+def test_the_filler_studies_cover_the_flow_with_every_kind_of_payment(db):
+    seed.run()
+
+    ids = {s["id"] for s in filler_studies(db)}
+    states = {s["state"] for s in filler_studies(db)}
+    assert {"Creado", "Pagado", "Autorizado", "Rechazado", "ResultadoDisponible"} <= states
+    methods = {p["method"].split(" (")[0] for p in db.rows("payments") if p["study_id"] in ids}
+    assert methods == {"simulado", "mercadopago_credit_card", "obra_social"}
+    # every filler study has its budget, and the amounts are not all the same
+    budgets = {b["study_id"]: b["amount_usd"] for b in db.rows("budgets") if b["study_id"] in ids}
+    assert set(budgets) == ids and len(set(budgets.values())) > 1
+
+
+def test_the_filler_studies_never_show_up_in_the_trays_of_the_demo_users(db):
+    ctx, _placed = seed.run()
+
+    ids = {s["id"] for s in filler_studies(db)}
+    estudios = RepositorioEstudiosSupabase()
+    # the administrative user: budgets to issue, answers of the obra social, resamplings
+    assert not ids & {e.id for e in estudios.listar_creados_sin_presupuesto()}
+    assert not ids & {p.estudio_id for p in ctx.authorizations.listar_pendientes()}
+    assert not ids & {e.estudio_id for e in ctx.service.estudios_remuestreables()}
+    # no appointment, no sample and no resampling: no slot of the walkthrough is taken
+    for name in ("appointments", "samples", "resamplings"):
+        assert not ids & {r["study_id"] for r in db.rows(name)}
+    # the demo doctor and the walkthrough patients own none of them
+    assert not ids & {s["id"] for s in seed_studies(db)}
+
+
+def test_the_filler_does_not_change_the_walkthrough_studies(db):
+    seed.run(with_filler=False)
+    before = {(s["id"], s["patient_id"], s["state"]) for s in seed_studies(db)}
+
+    seed.run()
+
+    assert {(s["id"], s["patient_id"], s["state"]) for s in seed_studies(db)} == before
+
+
+def test_without_filler_nothing_of_it_is_loaded(db):
+    seed.run(with_filler=False)
+
+    assert filler_studies_exist(db) is False
+
+
+def filler_studies_exist(db) -> bool:
+    return any(u["email"] == FILLER_DOCTOR for u in db.rows("users"))
+
+
+def test_changing_the_state_stamps_state_changed_at(db):
+    seed.run()
+
+    for study in db.rows("studies"):
+        changes = [h for h in db.rows("study_state_history") if h["study_id"] == study["id"]]
+        if len(changes) > 1:
+            assert study.get("state_changed_at") is not None
+
+
+def test_reset_removes_the_filler_too_and_it_loads_again(db):
+    seed.run()
+
+    seed.reset()
+
+    assert [s["id"] for s in db.rows("studies")] == [1]
+    assert [p["id"] for p in db.rows("patients")] == ["p-joel"]
+    assert {u["email"] for u in db.rows("users")} == {JOEL_EMAIL, "otro.medico@example.com"}
+    seed.run()
+    assert len(filler_studies(db)) == 30
+
+
+def test_retime_gives_the_filler_studies_ordered_dates_spread_over_months(db):
+    ctx, _ = seed.run(with_retime=True)
+
+    now = ctx.now
+    months = set()
+    for study in filler_studies(db):
+        history = sorted(
+            (h for h in db.rows("study_state_history") if h["study_id"] == study["id"]),
+            key=lambda h: h["id"],
+        )
+        moments = [datetime.fromisoformat(h["changed_at"]) for h in history]
+        assert moments == sorted(moments) and len(set(moments)) == len(moments)
+        assert moments[-1] < now
+        assert study["created_at"] == history[0]["changed_at"]
+        assert study["state_changed_at"] == history[-1]["changed_at"]
+        months.add(moments[0].strftime("%Y-%m"))
+        budget = next(b for b in db.rows("budgets") if b["study_id"] == study["id"])
+        assert (
+            history[0]["changed_at"]
+            < budget["issued_at"]
+            < (history[1]["changed_at"] if len(history) > 1 else now.isoformat())
+        )
+    assert len(months) >= 4
+
+
+def test_the_payment_is_dated_when_the_study_was_paid_or_authorized(db):
+    seed.run(with_retime=True)
+
+    for study in filler_studies(db):
+        change = next(
+            (
+                h
+                for h in sorted(db.rows("study_state_history"), key=lambda h: h["id"])
+                if h["study_id"] == study["id"] and h["to_state"] in ("Pagado", "Autorizado")
+            ),
+            None,
+        )
+        for payment in (p for p in db.rows("payments") if p["study_id"] == study["id"]):
+            assert payment["paid_at"] == change["changed_at"]
+
+
+def test_retime_leaves_the_walkthrough_studies_and_every_appointment_as_they_were(db):
+    seed.run()
+    ids = walkthrough_study_ids(db)
+    tables = ("studies", "study_state_history", "budgets", "payments", "authorizations")
+    before = rows_of(db, tables, set(ids))
+    appointments = [dict(a) for a in db.rows("appointments")]
+    states = {s["id"]: s["state"] for s in db.rows("studies")}
+
+    seed.run(with_retime=True)
+
+    assert rows_of(db, tables, set(ids)) == before
+    assert [dict(a) for a in db.rows("appointments")] == appointments
+    # nobody changed state or id
+    assert {s["id"]: s["state"] for s in db.rows("studies")} == states
+
+
+def test_retime_is_idempotent(db):
+    seed.run(with_retime=True)
+    tables = ("studies", "study_state_history", "budgets", "payments", "authorizations")
+    every = {s["id"] for s in db.rows("studies")}
+    first = rows_of(db, tables, every)
+
+    seed.run(with_retime=True)
+
+    assert rows_of(db, tables, every) == first
+
+
+def test_retime_also_dates_the_studies_of_the_walkthrough_that_are_not_live(db):
+    seed.run()
+    ids = {s["id"] for s in seed_studies(db)} - set(walkthrough_study_ids(db))
+    before = {s["id"]: s["created_at"] for s in db.rows("studies") if s["id"] in ids}
+
+    seed.run(with_retime=True)
+
+    after = {s["id"]: s["created_at"] for s in db.rows("studies") if s["id"] in ids}
+    assert after != before and all(a < before[i] for i, a in after.items())
+
+
+def test_the_dashboard_shows_spread_with_the_retimed_seed(db):
+    seed.run(with_retime=True)
+
+    snapshot = SupabaseSource().load()
+    period = DateRange()
+    times = dashboard.times(snapshot, period)
+    cash = dashboard.cash(snapshot, period)
+
+    assert len(times.monthly_by_state) >= 4
+    assert len({t.mean_seconds for t in times.by_state}) > 3
+    assert times.request_to_result.studies >= 15
+    assert len(cash.monthly) >= 4 and cash.discount_usd > 0
+    assert cash.invoiced_to_insurers
+    stuck = dashboard.bottlenecks(snapshot, period, datetime.now(UTC))
+    assert {s.state for s in stuck.stuck_now} >= {"Creado", "Pagado", "Autorizado"}
+    delays = dashboard.payment_delays(snapshot, datetime.now(UTC), 7)
+    assert delays.overdue and dashboard.debts(snapshot, period, datetime.now(UTC)).by_patient
+
+
+# --- the reset knows every table that points to studies -----------------------------------------
+
+SCHEMA = Path(__file__).resolve().parents[2] / "supabase" / "schema.sql"
+STUDY_REFERENCE = re.compile(
+    r"references\s+(?:public\.)?studies\b\s*(?:\(\s*\w+\s*\))?(\s+on\s+delete\s+(cascade|set\s+null))?",
+    re.IGNORECASE,
+)
+STATEMENT_TABLE = re.compile(
+    r"(?:create\s+table(?:\s+if\s+not\s+exists)?|alter\s+table(?:\s+only)?)\s+(?:public\.)?(\w+)",
+    re.IGNORECASE,
+)
+
+
+def tables_pointing_to_studies() -> dict[str, bool]:
+    """Every table of `schema.sql` with a foreign key to `studies`, and whether it blocks the
+    delete of a study (no `on delete cascade` or `set null`)."""
+    text = re.sub(r"--[^\n]*", "", SCHEMA.read_text(encoding="utf-8"))
+    found: dict[str, bool] = {}
+    for statement in text.split(";"):
+        references = list(STUDY_REFERENCE.finditer(statement))
+        table_name = STATEMENT_TABLE.search(statement)
+        if references and table_name:
+            blocks = any(r.group(1) is None for r in references)
+            found[table_name.group(1)] = found.get(table_name.group(1), False) or blocks
+    return found
+
+
+def test_the_parser_of_the_schema_finds_the_tables_that_point_to_studies():
+    found = tables_pointing_to_studies()
+
+    assert {"payments", "appointments", "samples", "resamplings", "raw_data", "analyses"} <= {
+        name for name, blocks in found.items() if blocks
+    }
+    assert found["budgets"] is False and found["study_genes"] is False
+
+
+def test_the_reset_knows_every_table_with_a_foreign_key_to_studies():
+    unknown = set(tables_pointing_to_studies()) - set(seed.STUDY_DEPENDENTS)
+
+    assert not unknown, (
+        f"supabase/schema.sql has tables that reference studies and the reset of the seed does "
+        f"not delete: {sorted(unknown)}. Add them to STUDY_DEPENDENTS in scripts/seed.py."
+    )
+
+
+def test_the_reset_deletes_study_genes_before_the_analyses_they_point_to():
+    order = seed.STUDY_DEPENDENTS
+
+    assert order.index("study_genes") < order.index("analyses")
+    assert len(order) == len(set(order))
+
+
+def test_reset_deletes_the_dependents_that_block_the_delete_of_the_studies(db, monkeypatch):
+    """With the foreign keys of schema.sql emulated: raw_data, analyses (and the variants and the
+    genes that point to them) and a notification hang from a seed study."""
+    seed.run(with_filler=False)
+    seed_ids = [s["id"] for s in seed_studies(db)]
+    mine, kept = seed_ids[0], 1  # study 1 belongs to another doctor and stays
+    for study in (mine, kept):
+        db.table("raw_data").insert({"id": study, "study_id": study, "file_path": "x"}).execute()
+        db.table("analyses").insert({"id": study, "study_id": study}).execute()
+        db.table("variants").insert({"analysis_id": study, "gene": "GLA"}).execute()
+        db.table("notifications").insert({"study_id": study, "message": "m"}).execute()
+    db.table("study_genes").insert({"study_id": mine, "gene": "ZZZ", "analysis_id": mine}).execute()
+    blocking = {name for name, blocks in tables_pointing_to_studies().items() if blocks}
+    real_table = db.table
+
+    def with_foreign_keys(name):
+        query = real_table(name)
+        if name in ("studies", "analyses"):
+            execute = query.execute
+
+            def checked():
+                if query.mode == "delete":
+                    _refuse_if_pointed_to(db, name, query, blocking)
+                result = execute()
+                if query.mode == "delete" and name == "analyses":  # variants: on delete cascade
+                    alive = {a["id"] for a in db.rows("analyses")}
+                    db.tables["variants"] = [
+                        v for v in db.rows("variants") if v["analysis_id"] in alive
+                    ]
+                return result
+
+            query.execute = checked
+        return query
+
+    monkeypatch.setattr(db, "table", with_foreign_keys)
+
+    seed.reset()  # raw_data_study_id_fkey would fail here without the fix
+
+    for name in ("raw_data", "analyses", "notifications"):
+        assert [r["study_id"] for r in db.rows(name)] == [kept]
+    assert [v["analysis_id"] for v in db.rows("variants")] == [kept]
+    assert [s["id"] for s in db.rows("studies")] == [kept]
+
+
+def _refuse_if_pointed_to(db, name, query, blocking) -> None:
+    """The foreign keys: a study with rows in a blocking table, or an analysis a gene points to,
+    cannot be deleted."""
+    doomed = [r for r in db.rows(name) if all(f(r) for f in query.filters)]
+    if name == "studies":
+        for table_name in blocking:
+            pointed = {r["study_id"] for r in db.rows(table_name)}
+            if pointed & {r["id"] for r in doomed}:
+                raise RuntimeError(f'violates foreign key constraint "{table_name}_study_id_fkey"')
+    else:
+        pointed = {g["analysis_id"] for g in db.rows("study_genes") if g.get("analysis_id")}
+        if pointed & {r["id"] for r in doomed}:
+            raise RuntimeError('violates foreign key constraint "study_genes_analysis_id_fkey"')

@@ -1,9 +1,11 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import App from '../../App'
+import { ToastProvider } from '../ToastProvider'
 import { RolProvider } from '../../roles/RolProvider'
 import DevUiPage from './DevUiPage'
 import { STUDY_STATUS } from './status'
@@ -75,14 +77,27 @@ describe('La página /dev/ui', () => {
     ).toBeInTheDocument()
   })
 
-  it('en la aplicación la ruta existe solo en desarrollo', async () => {
+  it('the application exposes the UI demonstration route in development', async () => {
     expect(import.meta.env.DEV).toBe(true)
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+        },
+      },
+    })
+
     render(
-      <MemoryRouter initialEntries={['/dev/ui']}>
-        <RolProvider>
-          <App />
-        </RolProvider>
-      </MemoryRouter>,
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/dev/ui']}>
+          <RolProvider>
+            <ToastProvider>
+              <App />
+            </ToastProvider>
+          </RolProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
 
     expect(

@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 
 from app.core.config import get_settings
+from app.documentos.brand import Document
 
 _TODO = "TODO: el contrato real de MinisterioSalud todavía no está cerrado (decisión 1 de la especificación)."
 
@@ -19,7 +20,9 @@ class MinisterioSaludSimulador(MinisterioSaludIntegracion):
     """Devuelve datos de ejemplo para desarrollar y demostrar sin depender de otro grupo."""
 
     def solicitar_permiso(self, csv_pacientes: bytes) -> bytes:
-        return b"%PDF-1.4 permiso de ejemplo"
+        document = Document("Permiso")
+        document.title_block("Permiso de ejemplo")
+        return document.build()
 
 
 class MinisterioSaludReal(MinisterioSaludIntegracion):

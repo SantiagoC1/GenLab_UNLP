@@ -1,5 +1,3 @@
-from datetime import UTC, datetime
-
 from postgrest.exceptions import APIError
 
 from app.database import supabase_admin
@@ -211,28 +209,24 @@ def list_all_state_changes() -> list[dict]:
 
 
 def change_study_state(
-    study_id: int, from_state: str, to_state: str, changed_by: str | None
+    study_id: int,
+    from_state: str,
+    to_state: str,
+    changed_by: str | None,
 ) -> dict | None:
-    """Cambia el estado del estudio y lo anota en el historial.
+    """Atomically update the study state and register its history.
 
-    Solo actualiza si el estudio sigue en `from_state`: si otro pedido
-    lo cambió antes, no toca nada y devuelve None.
+    Return None if the study does not exist or its current state
+    no longer matches the expected state.
     """
-    rows = (
-        _table("studies")
-        .update({"state": to_state, "state_changed_at": datetime.now(UTC).isoformat()})
-        .eq("id", study_id)
-        .eq("state", from_state)
-        .execute()
-        .data
-    )
-    if not rows:
-        return None
-    history = {
-        "study_id": study_id,
-        "from_state": from_state,
-        "to_state": to_state,
-        "changed_by": changed_by,
-    }
-    _table("study_state_history").insert(history).execute()
-    return rows[0]
+    result = supabase_admin.rpc(
+        "change_study_state_atomic",
+        {
+            "p_study_id": study_id,
+            "p_from_state": from_state,
+            "p_to_state": to_state,
+            "p_changed_by": changed_by,
+        },
+    ).execute()
+
+    return result.data

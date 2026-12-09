@@ -1,12 +1,21 @@
 from datetime import UTC, datetime
+from unittest.mock import Mock
 from urllib.parse import quote
 
 import pytest
 
 from app.core.enums import EstadoEstudio, Rol
-from app.integrations.avisos import obtener_avisos
+from app.integrations.avisos import AvisosSimulador, obtener_avisos
 from app.integrations.obras_sociales import obtener_obras_sociales
 from app.main import app
+from app.modules.avisos.repositorio import Destinatario
+from app.modules.avisos.repositorio_memoria import (
+    RepositorioAvisosEnMemoria,
+)
+from app.modules.avisos.servicio import (
+    PersistentStudyNotifications,
+    ServicioAvisos,
+)
 from app.modules.presupuesto_pago.repositorio import obtener_repositorio
 from app.modules.presupuesto_pago.repositorio_memoria import RepositorioEstudiosEnMemoria
 from tests.fakes import AvisosEspia, ObrasSocialesFalsa
@@ -159,3 +168,336 @@ def test_los_permisos_de_la_demanda(client, entorno, login_as):
     login_as(Rol.PACIENTE, email=LUCIA)
     enviar(client)
     assert client.get("/presupuesto_pago/estudios/1/demanda").status_code == 403
+
+
+# --- Persistent court decision notifications -------------------------------
+
+
+@pytest.fixture
+def persistent_demand_notifications(entorno):
+    studies, _ = entorno
+
+    recipients = [
+        Destinatario(
+            id="admin-1",
+            email="admin1@example.com",
+            rol=Rol.ADMINISTRATIVO_LABORATORIO,
+            bloqueado=False,
+        ),
+        Destinatario(
+            id="admin-2",
+            email="admin2@example.com",
+            rol=Rol.ADMINISTRATIVO_LABORATORIO,
+            bloqueado=False,
+        ),
+        Destinatario(
+            id="admin-blocked",
+            email="blocked@example.com",
+            rol=Rol.ADMINISTRATIVO_LABORATORIO,
+            bloqueado=True,
+        ),
+        Destinatario(
+            id="patient-1",
+            email=LUCIA,
+            rol=Rol.PACIENTE,
+            bloqueado=False,
+        ),
+        Destinatario(
+            id="doctor-1",
+            email="doctor@example.com",
+            rol=Rol.MEDICO_TRATANTE,
+            bloqueado=False,
+        ),
+        Destinatario(
+            id="general-admin",
+            email="general@example.com",
+            rol=Rol.ADMINISTRADOR_GENERAL,
+            bloqueado=False,
+        ),
+    ]
+
+    repository = RepositorioAvisosEnMemoria(
+        usuarios=recipients,
+    )
+
+    integration = AvisosSimulador()
+
+    service = ServicioAvisos(
+        repositorio=repository,
+        integracion=integration,
+    )
+
+    adapter = PersistentStudyNotifications(service)
+
+    app.dependency_overrides[obtener_avisos] = lambda: adapter
+
+    return studies, repository, integration
+
+
+def test_court_decision_notifies_all_active_administrative_users(
+    client,
+    persistent_demand_notifications,
+):
+    studies, repository, _ = persistent_demand_notifications
+
+    response = enviar(client)
+
+    assert response.status_code == 201
+    assert response.json()["administrativo_avisado"] is True
+
+    study = studies.obtener(1)
+
+    assert study.estado == EstadoEstudio.RECHAZADO
+    assert study.cobertura.demanda == PDF
+
+    for user_id in ("admin-1", "admin-2"):
+        notifications = repository.listar_notificaciones(user_id)
+
+        assert len(notifications) == 1
+
+        notification = notifications[0]
+
+        assert notification.usuario_id == user_id
+        assert notification.estudio_id == 1
+        assert notification.leida is False
+        assert "reautorización" in notification.mensaje
+
+
+def test_court_decision_does_not_notify_blocked_users_or_other_roles(
+    client,
+    persistent_demand_notifications,
+):
+    _, repository, _ = persistent_demand_notifications
+
+    response = enviar(client)
+
+    assert response.status_code == 201
+
+    for user_id in (
+        "admin-blocked",
+        "patient-1",
+        "doctor-1",
+        "general-admin",
+    ):
+        assert repository.listar_notificaciones(user_id) == []
+
+
+def test_court_decision_does_not_send_external_emails(
+    client,
+    persistent_demand_notifications,
+):
+    _, repository, integration = persistent_demand_notifications
+
+    integration.crear_aviso = Mock(wraps=integration.crear_aviso)
+
+    integration.enviar_aviso = Mock(wraps=integration.enviar_aviso)
+
+    response = enviar(client)
+
+    assert response.status_code == 201
+    assert response.json()["administrativo_avisado"] is True
+
+    assert repository.envios == {}
+
+    integration.crear_aviso.assert_not_called()
+    integration.enviar_aviso.assert_not_called()
+
+
+def test_repeated_court_decision_does_not_duplicate_notifications(
+    client,
+    persistent_demand_notifications,
+):
+    _, repository, _ = persistent_demand_notifications
+
+    first = enviar(client)
+    second = enviar(client)
+
+    assert first.status_code == 201
+    assert second.status_code == 409
+    assert second.json()["code"] == "demanda_ya_enviada"
+
+    for user_id in ("admin-1", "admin-2"):
+        assert len(repository.listar_notificaciones(user_id)) == 1
+
+
+def test_invalid_court_decision_creates_no_notifications(
+    client,
+    persistent_demand_notifications,
+):
+    studies, repository, _ = persistent_demand_notifications
+
+    response = enviar(
+        client,
+        contenido=b"Invalid PDF content.",
+    )
+
+    assert response.status_code == 422
+    assert studies.obtener(1).cobertura.demanda is None
+
+    for user_id in ("admin-1", "admin-2"):
+        assert repository.listar_notificaciones(user_id) == []
+
+
+def test_another_patients_court_decision_creates_no_notifications(
+    client,
+    login_as,
+    persistent_demand_notifications,
+):
+    _, repository, _ = persistent_demand_notifications
+
+    login_as(
+        Rol.PACIENTE,
+        email="martin.gomez@example.com",
+    )
+
+    response = enviar(client)
+
+    assert response.status_code == 404
+
+    for user_id in ("admin-1", "admin-2"):
+        assert repository.listar_notificaciones(user_id) == []
+
+
+def test_unauthorized_court_decision_creates_no_notifications(
+    client,
+    login_as,
+    persistent_demand_notifications,
+):
+    _, repository, _ = persistent_demand_notifications
+
+    login_as(Rol.ADMINISTRATIVO_LABORATORIO)
+
+    response = enviar(client)
+
+    assert response.status_code == 403
+
+    for user_id in ("admin-1", "admin-2"):
+        assert repository.listar_notificaciones(user_id) == []
+
+
+def test_court_decision_is_preserved_without_active_administrative_users(
+    client,
+    persistent_demand_notifications,
+):
+    studies, repository, _ = persistent_demand_notifications
+
+    repository.listar_usuarios_por_rol = Mock(return_value=[])
+
+    response = enviar(client)
+
+    assert response.status_code == 201
+    assert response.json()["administrativo_avisado"] is False
+
+    study = studies.obtener(1)
+
+    assert study.estado == EstadoEstudio.RECHAZADO
+    assert study.cobertura.demanda == PDF
+
+
+def test_court_decision_survives_notification_failure(
+    client,
+    persistent_demand_notifications,
+):
+    studies, repository, _ = persistent_demand_notifications
+
+    repository.crear_notificacion = Mock(
+        side_effect=ConnectionError("Notification repository unavailable.")
+    )
+
+    response = enviar(client)
+
+    assert response.status_code == 201
+    assert response.json()["administrativo_avisado"] is False
+
+    study = studies.obtener(1)
+
+    assert study.estado == EstadoEstudio.RECHAZADO
+    assert study.cobertura.demanda == PDF
+
+    assert repository.crear_notificacion.call_count == 2
+
+
+def test_notification_failure_does_not_prevent_notifying_other_users(
+    client,
+    persistent_demand_notifications,
+):
+    studies, repository, _ = persistent_demand_notifications
+
+    original_create = repository.crear_notificacion
+
+    def create_notification(
+        usuario_id,
+        mensaje,
+        estudio_id=None,
+    ):
+        if usuario_id == "admin-1":
+            raise ConnectionError("Could not persist the first notification.")
+
+        return original_create(
+            usuario_id=usuario_id,
+            mensaje=mensaje,
+            estudio_id=estudio_id,
+        )
+
+    repository.crear_notificacion = Mock(side_effect=create_notification)
+
+    response = enviar(client)
+
+    assert response.status_code == 201
+    assert response.json()["administrativo_avisado"] is False
+
+    assert studies.obtener(1).cobertura.demanda == PDF
+
+    assert repository.listar_notificaciones("admin-1") == []
+
+    assert len(repository.listar_notificaciones("admin-2")) == 1
+
+
+def test_new_court_decision_after_rejection_creates_new_notifications(
+    client,
+    login_as,
+    persistent_demand_notifications,
+):
+    studies, repository, _ = persistent_demand_notifications
+
+    first = enviar(client)
+
+    assert first.status_code == 201
+
+    first_demand_date = studies.obtener(1).cobertura.demanda_en
+
+    login_as(Rol.ADMINISTRATIVO_LABORATORIO)
+
+    rejection = client.post(
+        "/presupuesto_pago/estudios/1/autorizacion",
+        json={
+            "resultado": "Rechazado",
+            "motivo": "The appeal was rejected.",
+        },
+    )
+
+    assert rejection.status_code == 200
+
+    login_as(Rol.PACIENTE, email=LUCIA)
+
+    second = enviar(
+        client,
+        contenido=b"%PDF-1.4 second court decision",
+    )
+
+    assert second.status_code == 201
+    assert second.json()["administrativo_avisado"] is True
+
+    study = studies.obtener(1)
+
+    assert study.estado == EstadoEstudio.RECHAZADO
+    assert study.cobertura.demanda_en != first_demand_date
+
+    for user_id in ("admin-1", "admin-2"):
+        notifications = repository.listar_notificaciones(user_id)
+
+        assert len(notifications) == 2
+
+        assert notifications[0].id != notifications[1].id
+
+        assert all(notification.estudio_id == 1 for notification in notifications)

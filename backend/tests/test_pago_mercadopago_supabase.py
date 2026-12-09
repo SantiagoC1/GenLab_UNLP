@@ -10,7 +10,7 @@ import pytest
 
 from app.core.enums import Rol
 from app.integrations import cupones as integracion_cupones
-from app.integrations.avisos import obtener_avisos
+from app.integrations.avisos import AvisosSimulador, obtener_avisos
 from app.integrations.mercadopago import obtener_mercadopago
 from app.main import app
 from app.modules.presupuesto_pago.mercadopago import MercadoPagoConfig
@@ -36,10 +36,27 @@ def db(monkeypatch):
     """Paula's study 4 has its 500 USD budget, and she holds the coupon CUP-0002 (20%)."""
     fake = FakeSupabase(
         users=[
-            {"id": ADMIN_ID, "email": "admin@example.com", "role": Rol.ADMINISTRATIVO_LABORATORIO},
-            {"id": "u-doctor", "email": "ana.perez@example.com", "role": Rol.MEDICO_TRATANTE},
-            {"id": "u-paula", "email": PATIENT_MAIL, "role": Rol.PACIENTE},
+            {
+                "id": ADMIN_ID,
+                "email": "admin@example.com",
+                "role": Rol.ADMINISTRATIVO_LABORATORIO,
+                "blocked": False,
+            },
+            {
+                "id": "u-doctor",
+                "email": "ana.perez@example.com",
+                "role": Rol.MEDICO_TRATANTE,
+                "blocked": False,
+            },
+            {
+                "id": "u-paula",
+                "email": PATIENT_MAIL,
+                "role": Rol.PACIENTE,
+                "blocked": False,
+            },
         ],
+        notifications=[],
+        notification_deliveries=[],
         patients=[
             {
                 "id": PATIENT_ID,
@@ -191,3 +208,98 @@ def test_the_charge_is_made_with_the_budget_stored_in_the_database(client, db, m
     assert (r.json()["importe_usd"], r.json()["importe"]) == (500, 1000.0)
     assert mercadopago.preferences[0]["external_reference"] == "genlab-study-4"
     assert db.rows("payments") == []
+
+
+@pytest.fixture
+def persistent_mp_integration(mercadopago):
+    integration = AvisosSimulador()
+
+    app.dependency_overrides[obtener_avisos] = lambda: integration
+
+    return mercadopago
+
+
+def test_mp_payment_persists_the_notification_and_delivery(
+    client,
+    db,
+    persistent_mp_integration,
+):
+    persistent_mp_integration.add_payment(
+        "5551234",
+        reference="genlab-study-4",
+        amount="1000.00",
+    )
+
+    response = confirm(client, "5551234")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["paciente_avisado"] is True
+
+    assert len(db.rows("payments")) == 1
+    assert db.rows("studies")[0]["state"] == "Pagado"
+
+    (notification,) = db.rows("notifications")
+
+    assert notification["user_id"] == "u-paula"
+    assert notification["study_id"] == 4
+    assert notification["is_read"] is False
+    assert "USD 500" in notification["message"]
+
+    (delivery,) = db.rows("notification_deliveries")
+
+    assert delivery["notification_id"] == notification["id"]
+    assert delivery["recipient_email"] == PATIENT_MAIL
+    assert delivery["idempotency_key"] == ("genlab-mp-payment-5551234-u-paula")
+    assert delivery["external_notice_id"] is not None
+    assert delivery["status"] == "pendiente"
+
+
+def test_repeated_mp_confirmation_persists_only_one_notification(
+    client,
+    db,
+    persistent_mp_integration,
+):
+    persistent_mp_integration.add_payment(
+        "5551234",
+        reference="genlab-study-4",
+        amount="1000.00",
+    )
+
+    first = confirm(client, "5551234")
+    second = confirm(client, "5551234")
+
+    assert first.status_code == second.status_code == 200
+    assert first.json()["paciente_avisado"] is True
+    assert second.json()["paciente_avisado"] is False
+
+    assert len(db.rows("payments")) == 1
+    assert len(db.rows("notifications")) == 1
+    assert len(db.rows("notification_deliveries")) == 1
+
+    changes = [row for row in db.rows("study_state_history") if row["to_state"] == "Pagado"]
+
+    assert len(changes) == 1
+
+
+@pytest.mark.parametrize("status", ["pending", "rejected"])
+def test_unapproved_mp_payment_persists_no_notifications(
+    client,
+    db,
+    persistent_mp_integration,
+    status,
+):
+    persistent_mp_integration.add_payment(
+        "5551234",
+        reference="genlab-study-4",
+        amount="1000.00",
+        status=status,
+    )
+
+    response = confirm(client, "5551234")
+
+    assert response.status_code == 200
+
+    assert db.rows("payments") == []
+    assert db.rows("notifications") == []
+    assert db.rows("notification_deliveries") == []
+    assert db.rows("studies")[0]["state"] == "Creado"

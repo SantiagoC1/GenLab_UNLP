@@ -1,30 +1,42 @@
-"""Small in-memory demo dataset, loaded on startup only when DEV_AUTH=true.
+"""Optional in-memory demo dataset.
 
-It uses the same in-memory repositories the screens read, so nothing is written to the database.
-Each module adds its own seeder here as it gets in-memory data worth demonstrating.
+The demo dataset is independent from the development authentication
+bypass and is disabled by default.
 """
 
 from datetime import UTC, datetime
 
 from app.core import dev_auth
+from app.core.config import get_settings
 from app.modules.presupuesto_pago.repositorio import obtener_repositorio
 from app.modules.presupuesto_pago.tarifa import calcular_importe
 
 
 def seed_presupuestos() -> None:
-    """The patients' studies already have a budget (study 3 stays in the administrative tray)."""
+    """Populate example budgets for development demonstrations."""
+
     estudios = obtener_repositorio()
+
     for estudio_id in (1, 2):
         estudio = estudios.obtener(estudio_id)
+
         if estudio is not None and not estudio.tiene_presupuesto:
             estudios.guardar_presupuesto(
-                estudio_id, calcular_importe(len(estudio.genes)), datetime.now(UTC)
+                estudio_id,
+                calcular_importe(len(estudio.genes)),
+                datetime.now(UTC),
             )
 
 
 def seed_demo() -> bool:
-    """Loads the demo data if the bypass is enabled. Returns whether it did."""
+    """Load the demo dataset only when explicitly enabled in development."""
+
     if not dev_auth.is_enabled():
         return False
+
+    if not get_settings().dev_seed_demo:
+        return False
+
     seed_presupuestos()
+
     return True

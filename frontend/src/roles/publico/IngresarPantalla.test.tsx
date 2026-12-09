@@ -1,7 +1,9 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockApi, renderApp, sentTo, sessionResponse } from '../../test-utils'
-import { readSession } from '../../lib/session'
+import { readSession, saveSession } from '../../lib/session'
+import { api } from '../../lib/api'
+import { act } from '@testing-library/react'
 
 const LOGIN = 'POST /acceso/login'
 const VERIFY = 'POST /acceso/verify-code'
@@ -159,5 +161,73 @@ describe('Ingresar al sistema', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Esperá un momento')
     expect(screen.getByLabelText('Código de verificación')).toBeInTheDocument()
+  })
+
+  describe('session expiry', () => {
+    const LIST = 'GET /turnos/mis-turnos'
+    const HABILITADOS = 'GET /turnos/habilitados'
+    const EXPIRED = {
+      status: 401,
+      body: { detalle: 'Sesión inválida o vencida.', code: 'invalid_session' },
+    }
+    /** Rejects the first call as an expired session and answers normally afterwards. */
+    const expiresOnce = () => {
+      let calls = 0
+      return () => (calls++ === 0 ? EXPIRED : { body: [] })
+    }
+
+    it('sends an expired session to the login with a notice, and back to the screen after entering', async () => {
+      saveSession({ token: 'old', rol: 'paciente', mustChangePassword: false })
+      mockApi({
+        [LOGIN]: CODE_SENT,
+        [VERIFY]: { body: sessionResponse('paciente') },
+        [LIST]: expiresOnce(),
+        [HABILITADOS]: { body: [] },
+      })
+      renderApp('/paciente/turnos')
+      expect(await screen.findByText('Tu sesión venció. Volvé a ingresar.')).toBeInTheDocument()
+      expect(readSession()).toBeNull()
+
+      const user = await submitCredentials()
+      await user.type(await screen.findByLabelText('Código de verificación'), '123456')
+      await user.click(screen.getByRole('button', { name: 'Verificar el código' }))
+      expect(await screen.findByRole('heading', { name: 'Mis turnos' })).toBeInTheDocument()
+      expect(readSession()).toMatchObject({ token: 'test-token' })
+    })
+
+    it('a request rejected after the expiry does not send the new session back to the login', async () => {
+      saveSession({ token: 'old', rol: 'paciente', mustChangePassword: false })
+      mockApi({
+        [LOGIN]: { body: sessionResponse('paciente') },
+        [LIST]: EXPIRED,
+        [HABILITADOS]: { body: [] },
+      })
+      renderApp('/paciente/turnos')
+      await screen.findByText('Tu sesión venció. Volvé a ingresar.')
+      await act(async () => {
+        await api('/turnos/mis-turnos').catch(() => undefined)
+      })
+      expect(screen.getAllByText('Tu sesión venció. Volvé a ingresar.')).toHaveLength(1)
+    })
+
+    it('wrong credentials show their message, no expiry notice and no redirect', async () => {
+      mockApi({ [LOGIN]: { status: 401, body: { detalle: 'Credenciales inválidas.' } } })
+      renderApp('/ingresar')
+      await submitCredentials('mala')
+      expect(await screen.findByText('Credenciales inválidas.')).toBeInTheDocument()
+      expect(screen.queryByText('Tu sesión venció. Volvé a ingresar.')).not.toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Ingresar al sistema' })).toBeInTheDocument()
+    })
+
+    it('a 403 keeps the session and the screen', async () => {
+      saveSession({ token: 'abc', rol: 'paciente', mustChangePassword: false })
+      mockApi({
+        [LIST]: { status: 403, body: { detalle: 'No tenés permiso para ver esto.' } },
+        [HABILITADOS]: { body: [] },
+      })
+      renderApp('/paciente/turnos')
+      expect(await screen.findByText(/No tenés permiso para ver esto/)).toBeInTheDocument()
+      expect(readSession()).not.toBeNull()
+    })
   })
 })

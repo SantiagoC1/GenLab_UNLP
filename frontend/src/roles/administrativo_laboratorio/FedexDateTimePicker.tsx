@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Button } from '../../components/Button'
+import { buildFedexScheduledAt, getOperationalDate } from '../../lib/logistics'
 
 type Props = {
   value: string
@@ -22,18 +23,40 @@ function toDateKey(year: number, month: number, day: number): string {
   return [year, String(month + 1).padStart(2, '0'), String(day).padStart(2, '0')].join('-')
 }
 
-function todayKey(): string {
-  const now = new Date()
+function getCalendarMonth(dateKey: string): Date {
+  const [year, month] = dateKey.split('-').map(Number)
 
-  return toDateKey(now.getFullYear(), now.getMonth(), now.getDate())
+  return new Date(Date.UTC(year, month - 1, 1))
 }
 
-function isPastTime(dateKey: string, time: string): boolean {
-  if (!dateKey || !time) return false
+function isPastTime(dateKey: string, time: string, now: number = Date.now()): boolean {
+  if (!dateKey || !time) {
+    return false
+  }
 
-  const selected = new Date(`${dateKey}T${time}:00`)
+  try {
+    const scheduledAt = buildFedexScheduledAt(`${dateKey}T${time}`)
 
-  return selected.getTime() <= Date.now()
+    return new Date(scheduledAt).getTime() <= now
+  } catch {
+    return true
+  }
+}
+
+function isBusinessDate(dateKey: string, holidays: Set<string>): boolean {
+  if (!dateKey || holidays.has(dateKey)) {
+    return false
+  }
+
+  const date = new Date(`${dateKey}T00:00:00Z`)
+
+  if (Number.isNaN(date.getTime())) {
+    return false
+  }
+
+  const weekday = date.getUTCDay()
+
+  return weekday !== 0 && weekday !== 6
 }
 
 export default function FedexDateTimePicker({
@@ -44,27 +67,54 @@ export default function FedexDateTimePicker({
 }: Props) {
   const [selectedDate = '', selectedTime = ''] = value.split('T')
 
-  const [visibleMonth, setVisibleMonth] = useState(() => {
-    const initial = selectedDate ? new Date(`${selectedDate}T12:00:00`) : new Date()
+  const [now, setNow] = useState(() => Date.now())
 
-    return new Date(initial.getFullYear(), initial.getMonth(), 1)
-  })
+  const operationalDate = getOperationalDate(new Date(now))
+
+  const [visibleMonth, setVisibleMonth] = useState(() =>
+    getCalendarMonth(selectedDate || getOperationalDate()),
+  )
 
   const holidaySet = useMemo(() => new Set(holidays), [holidays])
 
-  const year = visibleMonth.getFullYear()
-  const month = visibleMonth.getMonth()
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setNow(Date.now())
+    }, 1000)
 
-  const daysInMonth = new Date(year, month + 1, 0).getDate()
+    return () => window.clearInterval(interval)
+  }, [])
 
-  const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7
+  useEffect(() => {
+    if (!value) {
+      return
+    }
 
-  const weekdayOffset = Math.min(firstWeekday, 5)
+    const isValidSelection =
+      selectedDate >= operationalDate &&
+      isBusinessDate(selectedDate, holidaySet) &&
+      TIME_OPTIONS.includes(selectedTime) &&
+      !isPastTime(selectedDate, selectedTime, now)
+
+    if (!isValidSelection) {
+      onChange('')
+    }
+  }, [value, selectedDate, selectedTime, operationalDate, holidaySet, now, onChange])
+
+  const year = visibleMonth.getUTCFullYear()
+  const month = visibleMonth.getUTCMonth()
+
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+
+  const firstWeekday = new Date(Date.UTC(year, month, 1)).getUTCDay()
+
+  const weekdayOffset = firstWeekday === 0 || firstWeekday === 6 ? 0 : firstWeekday - 1
 
   const cells: (number | null)[] = [
     ...Array.from({ length: weekdayOffset }, () => null),
     ...Array.from({ length: daysInMonth }, (_, index) => index + 1).filter((day) => {
-      const weekday = new Date(year, month, day).getDay()
+      const weekday = new Date(Date.UTC(year, month, day)).getUTCDay()
+
       return weekday !== 0 && weekday !== 6
     }),
   ]
@@ -73,14 +123,34 @@ export default function FedexDateTimePicker({
     cells.push(null)
   }
 
+  const currentMonth = getCalendarMonth(operationalDate)
+
+  const previousMonth = new Date(Date.UTC(year, month - 1, 1))
+
+  const canGoPrevious = previousMonth.getTime() >= currentMonth.getTime()
+
   function changeMonth(offset: number) {
-    setVisibleMonth(new Date(year, month + offset, 1))
+    const nextMonth = new Date(Date.UTC(year, month + offset, 1))
+
+    const currentOperationalMonth = getCalendarMonth(getOperationalDate())
+
+    if (disabled || nextMonth.getTime() < currentOperationalMonth.getTime()) {
+      return
+    }
+
+    setVisibleMonth(nextMonth)
   }
 
   function selectDate(dateKey: string) {
+    if (disabled || dateKey < getOperationalDate() || !isBusinessDate(dateKey, holidaySet)) {
+      return
+    }
+
     const validTime = TIME_OPTIONS.find((time) => !isPastTime(dateKey, time))
 
-    if (!validTime) return
+    if (!validTime) {
+      return
+    }
 
     const nextTime =
       selectedTime && TIME_OPTIONS.includes(selectedTime) && !isPastTime(dateKey, selectedTime)
@@ -90,17 +160,28 @@ export default function FedexDateTimePicker({
     onChange(`${dateKey}T${nextTime}`)
   }
 
+  function selectTime(time: string) {
+    if (disabled || !selectedDate || !isBusinessDate(selectedDate, holidaySet)) {
+      return
+    }
+
+    if (!time) {
+      onChange('')
+      return
+    }
+
+    if (!TIME_OPTIONS.includes(time) || isPastTime(selectedDate, time)) {
+      return
+    }
+
+    onChange(`${selectedDate}T${time}`)
+  }
+
   const monthLabel = visibleMonth.toLocaleDateString('es-AR', {
     month: 'long',
     year: 'numeric',
+    timeZone: 'UTC',
   })
-
-  const previousMonth = new Date(year, month - 1, 1)
-  const currentMonth = new Date()
-  const canGoPrevious =
-    previousMonth.getFullYear() > currentMonth.getFullYear() ||
-    (previousMonth.getFullYear() === currentMonth.getFullYear() &&
-      previousMonth.getMonth() >= currentMonth.getMonth())
 
   return (
     <div className="space-y-4">
@@ -108,7 +189,6 @@ export default function FedexDateTimePicker({
         <div className="mb-4 flex items-center justify-between">
           <Button
             variant="secondary"
-
             aria-label="Mes anterior"
             disabled={disabled || !canGoPrevious}
             onClick={() => changeMonth(-1)}
@@ -120,7 +200,6 @@ export default function FedexDateTimePicker({
 
           <Button
             variant="secondary"
-
             aria-label="Mes siguiente"
             disabled={disabled}
             onClick={() => changeMonth(1)}
@@ -142,9 +221,12 @@ export default function FedexDateTimePicker({
             }
 
             const dateKey = toDateKey(year, month, day)
+
             const isHoliday = holidaySet.has(dateKey)
-            const isPast = dateKey < todayKey()
-            const hasAvailableTime = TIME_OPTIONS.some((time) => !isPastTime(dateKey, time))
+
+            const isPast = dateKey < operationalDate
+
+            const hasAvailableTime = TIME_OPTIONS.some((time) => !isPastTime(dateKey, time, now))
 
             const isUnavailable = isHoliday || isPast || !hasAvailableTime
 
@@ -195,21 +277,21 @@ export default function FedexDateTimePicker({
         <select
           id="fedex-pickup-time"
           value={selectedTime}
-          disabled={disabled || !selectedDate}
-          onChange={(event) => onChange(`${selectedDate}T${event.target.value}`)}
+          disabled={disabled || !selectedDate || !isBusinessDate(selectedDate, holidaySet)}
+          onChange={(event) => selectTime(event.target.value)}
           className="w-full rounded-lg border border-line bg-panel p-3 disabled:bg-panel-2"
         >
           <option value="">Seleccioná un horario</option>
 
           {TIME_OPTIONS.map((time) => (
-            <option key={time} value={time} disabled={isPastTime(selectedDate, time)}>
+            <option key={time} value={time} disabled={isPastTime(selectedDate, time, now)}>
               {time}
             </option>
           ))}
         </select>
 
         <p className="mt-2 text-xs text-muted">
-          Horarios disponibles: de 9:00 a 18:00, cada 30 minutos.
+          Horarios disponibles: de 9:00 a 18:00, cada 30 minutos, en horario argentino.
         </p>
       </div>
     </div>

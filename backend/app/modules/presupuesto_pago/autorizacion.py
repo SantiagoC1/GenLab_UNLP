@@ -11,7 +11,10 @@ from app.integrations.obras_sociales import (
     Solicitud,
 )
 from app.integrations.obras_sociales import RECHAZADA as RECHAZADA_EN_EL_MODULO
-from app.modules.presupuesto_pago.paciente import avisar, llamar_obras_sociales
+from app.modules.presupuesto_pago.paciente import (
+    llamar_obras_sociales,
+    notify_study_safely,
+)
 from app.modules.presupuesto_pago.repositorio import (
     AUTORIZADO,
     PENDIENTE,
@@ -235,16 +238,30 @@ class AutorizacionServicio:
     ) -> AutorizacionRegistradaSalida:
         cobertura.resuelta_en = ahora
         cobertura.registrada_por = usuario_id
-        # The court decision has been answered: a new one can be attached after a new rejection.
+
+        # The court decision has been answered: a new one can be
+        # attached after a new rejection.
         cobertura.demanda = cobertura.demanda_nombre = cobertura.demanda_en = None
+
         self.repositorio.guardar_cobertura(estudio.id, cobertura)
+
+        event_key = f"authorization-{estudio.id}-{ahora.isoformat()}"
+
+        notified = notify_study_safely(
+            integration=self.avisos,
+            recipient=estudio.contacto_paciente,
+            message=mensaje,
+            study_id=estudio.id,
+            event_key=event_key,
+        )
+
         return AutorizacionRegistradaSalida(
             estudio_id=estudio.id,
             estado=estudio.estado,
             resultado=resultado,
             motivo=motivo,
             porcentaje=cobertura.porcentaje if resultado == AUTORIZADO else None,
-            paciente_avisado=avisar(self.avisos, estudio.contacto_paciente, mensaje),
+            paciente_avisado=notified,
         )
 
     @staticmethod

@@ -28,6 +28,8 @@ A write is never retried by itself: after a timeout the state of the coupon is a
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -36,6 +38,7 @@ from app.core.config import get_settings
 logger = logging.getLogger("genlab.cupones")
 
 TIMEOUT_SECONDS = 15.0
+ARGENTINA_TIMEZONE = ZoneInfo("America/Argentina/Buenos_Aires")
 PAGE_SIZE = 100
 # A group does not hold more coupons than this: the search of one code stops here.
 MAX_PAGES = 50
@@ -218,13 +221,39 @@ class CuponesReal(CuponesIntegracion):
                 "p_porcentaje_descuento": descuento,
             },
         )
-        return [_cupon(item, descuento) for item in _items(response.json())]
+
+        try:
+            items = _items(response.json())
+
+            if len(items) != cantidad:
+                raise ValueError("Unexpected number of generated coupons.")
+
+            coupons = [_cupon(item, descuento, generated=True) for item in items]
+
+            if len({coupon["codigo"] for coupon in coupons}) != cantidad:
+                raise ValueError("Duplicate generated coupon codes.")
+
+            return coupons
+
+        except (KeyError, TypeError, ValueError, AttributeError):
+            logger.warning("The coupons module returned an invalid generation response.")
+            raise CuponesNoDisponible("invalid generation response") from None
 
     def validar_cupon(self, codigo: str) -> dict:
         encontrado = self._buscar(codigo)
+
         if encontrado is None:
-            return {"codigo": codigo, "descuento": 0, "estado": INEXISTENTE}
-        return _cupon(encontrado, 0)
+            return {
+                "codigo": codigo,
+                "descuento": 0,
+                "estado": INEXISTENTE,
+            }
+
+        try:
+            return _cupon(encontrado, 0)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            logger.warning("The coupons module returned an invalid coupon response.")
+            raise CuponesNoDisponible("invalid coupon response") from None
 
     def marcar_cupon_usado(self, codigo: str, paciente_id: str | None = None) -> dict:
         if not paciente_id:
@@ -340,13 +369,63 @@ def _estado(valor) -> str:
     return estado
 
 
-def _cupon(item: dict, descuento: int) -> dict:
-    """A coupon as the platform knows it: code, discount and state in its own words."""
-    pct = item.get("porcentaje_descuento") or item.get("porcentaje") or item.get("descuento")
+def _is_coupon_expired(item: dict) -> bool:
+    """Check the expiration date of an otherwise active coupon."""
+
+    expiration = item.get("fecha_vencimiento")
+
+    if expiration is None:
+        return False
+
+    try:
+        expiration_date = date.fromisoformat(expiration)
+    except (TypeError, ValueError):
+        logger.warning("The coupons module returned an invalid expiration date.")
+        raise CuponesNoDisponible("invalid expiration date") from None
+
+    today = datetime.now(ARGENTINA_TIMEZONE).date()
+
+    return expiration_date < today
+
+
+def _cupon(
+    item: dict,
+    descuento: int,
+    *,
+    generated: bool = False,
+) -> dict:
+    """Normalize an external coupon into the platform's vocabulary."""
+
+    code = item.get("codigo") or item.get("codigo_cupon")
+
+    if not isinstance(code, str) or not code.strip():
+        raise ValueError("Missing coupon code.")
+
+    percentage = item.get("porcentaje_descuento")
+
+    if percentage is None:
+        percentage = item.get("porcentaje")
+
+    if percentage is None:
+        percentage = item.get("descuento")
+
+    if percentage is None:
+        percentage = descuento
+
+    raw_state = item.get("estado")
+
+    if raw_state is None and generated:
+        raw_state = "disponible"
+
+    state = _estado(raw_state)
+
+    if state == VIGENTE and _is_coupon_expired(item):
+        state = VENCIDO
+
     return {
-        "codigo": str(item["codigo"]),
-        "descuento": int(pct) if pct else descuento,
-        "estado": _estado(item.get("estado")),
+        "codigo": code,
+        "descuento": int(percentage),
+        "estado": state,
     }
 
 

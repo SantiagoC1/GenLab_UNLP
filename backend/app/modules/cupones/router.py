@@ -7,6 +7,9 @@ from app.core.enums import Rol
 from app.core.security import get_current_user, require_role
 from app.integrations.avisos import AvisosIntegracion, obtener_avisos
 from app.integrations.cupones import CuponesIntegracion, obtener_cupones
+from app.modules.avisos.servicio import (
+    build_study_notifications,
+)
 from app.modules.cupones.repositorio import (
     RepositorioCupones,
     RepositorioMedicos,
@@ -14,6 +17,9 @@ from app.modules.cupones.repositorio import (
     obtener_repositorio,
     obtener_repositorio_medicos,
     obtener_repositorio_pacientes,
+)
+from app.modules.cupones.repositorio_supabase import (
+    RepositorioCuponesSupabase,
 )
 from app.modules.cupones.schemas import (
     AsignacionAPacienteSalida,
@@ -35,13 +41,41 @@ exigir_paciente = require_role(Rol.PACIENTE)
 
 
 def obtener_servicio(
-    repositorio: Annotated[RepositorioCupones, Depends(obtener_repositorio)],
-    cupones: Annotated[CuponesIntegracion, Depends(obtener_cupones)],
-    avisos: Annotated[AvisosIntegracion, Depends(obtener_avisos)],
-    medicos: Annotated[RepositorioMedicos, Depends(obtener_repositorio_medicos)],
-    pacientes: Annotated[RepositorioPacientes, Depends(obtener_repositorio_pacientes)],
+    repositorio: Annotated[
+        RepositorioCupones,
+        Depends(obtener_repositorio),
+    ],
+    cupones: Annotated[
+        CuponesIntegracion,
+        Depends(obtener_cupones),
+    ],
+    avisos: Annotated[
+        AvisosIntegracion,
+        Depends(obtener_avisos),
+    ],
+    medicos: Annotated[
+        RepositorioMedicos,
+        Depends(obtener_repositorio_medicos),
+    ],
+    pacientes: Annotated[
+        RepositorioPacientes,
+        Depends(obtener_repositorio_pacientes),
+    ],
 ) -> CuponesServicio:
-    return CuponesServicio(repositorio, cupones, avisos, medicos, pacientes)
+
+    if isinstance(
+        repositorio,
+        RepositorioCuponesSupabase,
+    ):
+        avisos = build_study_notifications(avisos)
+
+    return CuponesServicio(
+        repositorio,
+        cupones,
+        avisos,
+        medicos,
+        pacientes,
+    )
 
 
 Servicio = Annotated[CuponesServicio, Depends(obtener_servicio)]

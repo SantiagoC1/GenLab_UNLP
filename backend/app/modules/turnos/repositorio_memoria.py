@@ -1,7 +1,7 @@
 """Appointments, samples and extraction labs in memory.
 
-Only for `DEV_AUTH=true` (the demo data) and the tests: the real storage is
-`repositorio_supabase.py`.
+Used for isolated tests and optional development datasets.
+The persistent implementation is repositorio_supabase.py.
 """
 
 from datetime import datetime, timedelta
@@ -144,10 +144,24 @@ class RepositorioTurnosEnMemoria(RepositorioTurnos):
             None,
         )
 
-    def registrar_muestra(self, estudio_id: int, volumen_ml: float, tomada_en: datetime) -> Muestra:
-        muestra = Muestra(len(self.muestras) + 1, estudio_id, volumen_ml, tomada_en)
-        self.muestras.append(muestra)
-        return muestra
+    def registrar_muestra(
+        self,
+        estudio_id: int,
+        volumen_ml: float,
+        tomada_en: datetime,
+        appointment_id: int | None = None,
+    ) -> Muestra:
+        sample = Muestra(
+            id=len(self.muestras) + 1,
+            estudio_id=estudio_id,
+            volumen_ml=volumen_ml,
+            tomada_en=tomada_en,
+            appointment_id=appointment_id,
+        )
+
+        self.muestras.append(sample)
+
+        return sample
 
     def listar_muestras(self, estudio_id: int) -> list[Muestra]:
         return [m for m in self.muestras if m.estudio_id == estudio_id]
@@ -167,6 +181,26 @@ class RepositorioTurnosEnMemoria(RepositorioTurnos):
             (t for t in self.turnos.values() if t.estudio_id in estudio_ids),
             key=lambda t: t.id,
             reverse=True,
+        )
+
+    def list_due_reminders(
+        self,
+        now: datetime,
+    ) -> list[Turno]:
+
+        return sorted(
+            (
+                appointment
+                for appointment in self.turnos.values()
+                if appointment.estado == PROGRAMADO
+                and not appointment.recordatorio.anulado
+                and appointment.recordatorio.enviar_en <= now
+                and appointment.inicio > now
+            ),
+            key=lambda appointment: (
+                appointment.recordatorio.enviar_en,
+                appointment.id,
+            ),
         )
 
 
