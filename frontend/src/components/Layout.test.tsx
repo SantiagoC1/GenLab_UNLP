@@ -40,6 +40,24 @@ describe('side menu', () => {
     expect(menu.getByRole('link', { name: 'Lotes' })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('keeps the footer fixed: only the list of links scrolls, not the whole panel', () => {
+    startTestSession('paciente', { email: 'p@genlab.test' })
+    renderApp('/')
+    const aside = sidebar()
+    const nav = within(aside).getByRole('navigation', { name: 'Principal' })
+
+    expect(aside).toHaveClass('flex-col')
+    expect(aside.className).not.toMatch(/(^|\s)overflow-y-auto/)
+    expect(nav).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto')
+    // the theme, the user and "Cerrar sesión" live in a block that is not inside the scrolling list
+    const logout = within(aside).getByRole('button', { name: 'Cerrar sesión' })
+    expect(nav).not.toContainElement(logout)
+    expect(logout.parentElement).toHaveClass('shrink-0')
+    expect(
+      within(logout.parentElement as HTMLElement).getByRole('button', { name: 'Tema' }),
+    ).toBeInTheDocument()
+  })
+
   it('shows who is signed in: the e-mail and the role', () => {
     startTestSession('gerente_medico', { email: 'gerente@genlab.test' })
     renderApp('/')
