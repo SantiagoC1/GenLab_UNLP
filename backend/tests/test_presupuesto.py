@@ -260,3 +260,29 @@ def test_budget_service_factory_preserves_injected_test_notifications(
 
     assert service.repositorio is study_repository
     assert service.avisos is integration
+
+
+def test_emitting_the_budget_is_audited_with_the_amount(client, avisos, audit_entries):
+    assert client.post("/presupuesto_pago/estudios/1/presupuesto").status_code == 201
+
+    assert audit_entries == [
+        {
+            "entity": "estudio",
+            "entity_id": "1",
+            "action": "alta",
+            "changed_by": "u-admin",
+            "details": {"cambio": "presupuesto", "importe_usd": 500},
+        }
+    ]
+
+
+def test_a_failing_audit_does_not_undo_the_budget(client, avisos, monkeypatch):
+    def broken(row):
+        raise RuntimeError("the audit table is down")
+
+    monkeypatch.setattr("app.modules.auditoria.repository.insert", broken)
+
+    r = client.post("/presupuesto_pago/estudios/1/presupuesto")
+
+    assert r.status_code == 201
+    assert r.json()["importe_usd"] == 500

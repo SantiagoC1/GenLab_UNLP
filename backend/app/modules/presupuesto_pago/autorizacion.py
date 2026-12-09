@@ -11,6 +11,7 @@ from app.integrations.obras_sociales import (
     Solicitud,
 )
 from app.integrations.obras_sociales import RECHAZADA as RECHAZADA_EN_EL_MODULO
+from app.modules.auditoria.service import record_audit_safely
 from app.modules.presupuesto_pago.paciente import (
     llamar_obras_sociales,
     notify_study_safely,
@@ -244,6 +245,11 @@ class AutorizacionServicio:
         cobertura.demanda = cobertura.demanda_nombre = cobertura.demanda_en = None
 
         self.repositorio.guardar_cobertura(estudio.id, cobertura)
+
+        details = {"cambio": "autorizacion", "resultado": resultado}
+        if resultado == AUTORIZADO:
+            details["porcentaje"] = cobertura.porcentaje
+        record_audit_safely("estudio", str(estudio.id), "autorizacion", usuario_id, details)
 
         event_key = f"authorization-{estudio.id}-{ahora.isoformat()}"
 

@@ -13,6 +13,7 @@ from app.documentos.pdf import MAX_UPLOAD_BYTES, is_pdf
 from app.integrations.avisos import AvisosIntegracion
 from app.integrations.cupones import CuponesError, CuponesIntegracion
 from app.integrations.obras_sociales import ObrasSocialesError, ObrasSocialesIntegracion
+from app.modules.auditoria.service import record_audit_safely
 from app.modules.cupones.repositorio import RepositorioCupones
 from app.modules.presupuesto_pago.importes import convertir_a_ars, importe_ars, total_pagado_ars
 from app.modules.presupuesto_pago.repositorio import (
@@ -183,6 +184,7 @@ class PacienteServicio:
         estudio_id: int,
         obra_social: str | None = None,
         obra_social_id: str | None = None,
+        usuario_id: str | None = None,
     ) -> EstudioDelPacienteSalida:
         estudio = self.estudio_del_paciente(contacto, estudio_id)
         self._exigir_presupuesto_sin_resolver(estudio)
@@ -230,7 +232,15 @@ class PacienteServicio:
             url_rechazar=solicitud.url_rechazar,
         )
         # The study stays in Creado until the administrative user records the answer.
-        return self._salida(self.repositorio.guardar_cobertura(estudio.id, cobertura))
+        guardado = self.repositorio.guardar_cobertura(estudio.id, cobertura)
+        record_audit_safely(
+            "estudio",
+            str(estudio.id),
+            "modificacion",
+            usuario_id,
+            {"cambio": "cobertura", "obra_social": cobertura.obra_social},
+        )
+        return self._salida(guardado)
 
     # --- M4-RF5 and M4-RF9: private payment, simulated --------------------------------------
 
@@ -327,7 +337,9 @@ class PacienteServicio:
 
     # --- M4-RF6: apply a discount coupon ------------------------------------------------------
 
-    def aplicar_cupon(self, contacto: str, estudio_id: int, codigo: str) -> CuponAplicadoSalida:
+    def aplicar_cupon(
+        self, contacto: str, estudio_id: int, codigo: str, usuario_id: str | None = None
+    ) -> CuponAplicadoSalida:
         estudio = self.estudio_del_paciente(contacto, estudio_id)
         self.exigir_pago_posible(estudio)
         codigo = codigo.strip()
@@ -348,10 +360,21 @@ class PacienteServicio:
             )
         aplicado = CuponAplicado(cupon["codigo"], cupon["descuento"])
         self.repositorio.guardar_cupon_aplicado(estudio.id, aplicado)
+        record_audit_safely(
+            "estudio",
+            str(estudio.id),
+            "modificacion",
+            usuario_id,
+            {
+                "cambio": "cupon_aplicado",
+                "codigo": aplicado.codigo,
+                "descuento": aplicado.descuento,
+            },
+        )
         return self._cupon_salida(estudio, aplicado)
 
     def aplicar_cupon_con_pdf(
-        self, contacto: str, estudio_id: int, contenido: bytes
+        self, contacto: str, estudio_id: int, contenido: bytes, usuario_id: str | None = None
     ) -> CuponAplicadoSalida:
         self.exigir_pdf(contenido)
         encontrado = CODIGO_EN_EL_PDF.search(contenido)
@@ -361,7 +384,7 @@ class PacienteServicio:
                 status_code=422,
                 code="cupon_sin_codigo",
             )
-        return self.aplicar_cupon(contacto, estudio_id, encontrado.group(1).decode())
+        return self.aplicar_cupon(contacto, estudio_id, encontrado.group(1).decode(), usuario_id)
 
     @staticmethod
     def exigir_pdf(contenido: bytes) -> None:
@@ -383,6 +406,7 @@ class PacienteServicio:
         estudio_id: int,
         contenido: bytes,
         nombre: str | None,
+        usuario_id: str | None = None,
     ) -> DemandaEnviadaSalida:
         estudio = self.estudio_del_paciente(contacto, estudio_id)
         cobertura = estudio.cobertura
@@ -425,6 +449,14 @@ class PacienteServicio:
             cobertura,
         )
 
+        record_audit_safely(
+            "estudio",
+            str(estudio.id),
+            "modificacion",
+            usuario_id,
+            {"cambio": "demanda"},
+        )
+
         notified = notify_role_safely(
             integration=self.avisos,
             role=DESTINO_ADMINISTRATIVO,
@@ -443,9 +475,21 @@ class PacienteServicio:
             administrativo_avisado=notified,
         )
 
-    def quitar_cupon(self, contacto: str, estudio_id: int) -> EstudioDelPacienteSalida:
+    def quitar_cupon(
+        self, contacto: str, estudio_id: int, usuario_id: str | None = None
+    ) -> EstudioDelPacienteSalida:
         estudio = self.estudio_del_paciente(contacto, estudio_id)
-        return self._salida(self.repositorio.guardar_cupon_aplicado(estudio.id, None))
+        aplicado = estudio.cupon_aplicado
+        guardado = self.repositorio.guardar_cupon_aplicado(estudio.id, None)
+        if aplicado is not None:
+            record_audit_safely(
+                "estudio",
+                str(estudio.id),
+                "modificacion",
+                usuario_id,
+                {"cambio": "cupon_quitado", "codigo": aplicado.codigo},
+            )
+        return self._salida(guardado)
 
     def _validar_cupon(self, codigo: str) -> dict:
         try:

@@ -13,7 +13,11 @@ ADMIN_ONLY = require_role(Rol.ADMINISTRADOR_GENERAL)
 
 
 @router.get("", response_model=list[AuditEntryOut])
-def list_audit(entity: str | None = None, _admin: dict = Depends(ADMIN_ONLY)):
-    """Las últimas modificaciones de pacientes y familiares."""
+def list_audit(
+    entity: str | None = None,
+    entity_id: str | None = None,
+    _admin: dict = Depends(ADMIN_ONLY),
+):
+    """Las últimas modificaciones, de todas las entidades o de una (y de un solo id)."""
     raise_if_invalid(validate_entity_filter(entity))
-    return service.list_entries(entity)
+    return service.list_entries(entity, entity_id)

@@ -1,4 +1,4 @@
-ENTITIES = ("paciente", "familiares", "historia_clinica")
+ENTITIES = ("paciente", "familiares", "historia_clinica", "estudio", "lote")
 
 
 def validate_entity_filter(entity: str | None) -> list[str]:

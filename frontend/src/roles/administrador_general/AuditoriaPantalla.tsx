@@ -6,6 +6,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { SelectField } from '../../components/SelectField'
 import { LoadingBlock } from '../../components/Skeleton'
 import { TD_CLASS, TH_CLASS, Table } from '../../components/Table'
+import { TextField } from '../../components/TextField'
 import { formatDateTime } from '../../components/ui'
 import {
   ACTION_LABELS,
@@ -16,20 +17,21 @@ import {
 } from '../../lib/audit'
 
 /**
- * Las últimas modificaciones de pacientes y familiares, con la fecha, quién
- * las hizo y qué cambió. Solo la ve el administrador general.
+ * Las últimas modificaciones de pacientes, familiares, historias clínicas y estudios, con la
+ * fecha, quién las hizo y qué cambió. Solo la ve el administrador general.
  */
 export default function AuditoriaPantalla() {
   const [entity, setEntity] = useState('')
-  const entries = useAuditEntries(entity)
+  const [entityId, setEntityId] = useState('')
+  const entries = useAuditEntries(entity, entityId.trim())
 
   return (
     <PageContainer>
       <PageHeader
         title="Auditoría"
-        description="Las últimas modificaciones de pacientes y familiares."
+        description="Las últimas modificaciones de pacientes, familiares, historias clínicas y estudios."
       />
-      <div className="mb-4 max-w-xs">
+      <div className="mb-4 grid max-w-xl gap-4 sm:grid-cols-2">
         <SelectField label="Tipo" value={entity} onChange={(e) => setEntity(e.target.value)}>
           <option value="">Todos</option>
           {Object.entries(ENTITY_LABELS).map(([value, label]) => (
@@ -38,6 +40,13 @@ export default function AuditoriaPantalla() {
             </option>
           ))}
         </SelectField>
+        <TextField
+          label="Número"
+          hint="Por ejemplo, el número de un estudio."
+          inputMode="numeric"
+          value={entityId}
+          onChange={(e) => setEntityId(e.target.value)}
+        />
       </div>
       <AuditTable query={entries} />
     </PageContainer>

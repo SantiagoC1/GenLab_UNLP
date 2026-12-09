@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 from app.core.errors import BusinessRuleError
 from app.integrations.avisos import AvisosIntegracion
+from app.modules.auditoria.service import record_audit_safely
 from app.modules.presupuesto_pago.repositorio import (
     EstudioParaPresupuesto,
     RepositorioEstudios,
@@ -68,6 +69,14 @@ class PresupuestoServicio:
             importe,
             emitido_en,
             usuario_id,
+        )
+
+        record_audit_safely(
+            "estudio",
+            str(estudio.id),
+            "alta",
+            usuario_id,
+            {"cambio": "presupuesto", "importe_usd": importe},
         )
 
         # M4-RF2: notify the patient after publishing the budget.

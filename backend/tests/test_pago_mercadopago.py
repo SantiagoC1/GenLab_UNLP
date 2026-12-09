@@ -1003,3 +1003,41 @@ def test_mp_payment_notification_uses_the_discounted_amount(
     assert len(notifications) == 1
     assert "USD 400" in notifications[0].mensaje
     assert "USD 500" not in notifications[0].mensaje
+
+
+def test_a_confirmed_payment_is_audited_with_its_id_amount_and_currency_only(
+    client, entorno, audit_entries
+):
+    _, _, _, mercadopago = entorno
+    mercadopago.add_payment("1001", installments=3, installment_amount="333.33")
+
+    confirm(client)
+
+    (entrada,) = audit_entries
+    assert (entrada["entity"], entrada["entity_id"], entrada["action"]) == ("estudio", "1", "alta")
+    assert entrada["changed_by"] == "u-sesion"
+    assert entrada["details"] == {
+        "cambio": "pago",
+        "payment_id": "1001",
+        "importe": "1000.00",
+        "moneda": "ARS",
+    }
+
+
+def test_confirming_the_same_payment_again_is_audited_once(client, entorno, audit_entries):
+    _, _, _, mercadopago = entorno
+    mercadopago.add_payment("1001")
+
+    confirm(client)
+    confirm(client)
+
+    assert len(audit_entries) == 1
+
+
+def test_a_payment_that_is_not_approved_is_not_audited(client, entorno, audit_entries):
+    _, _, _, mercadopago = entorno
+    mercadopago.add_payment("1001", status="pending")
+
+    confirm(client)
+
+    assert audit_entries == []

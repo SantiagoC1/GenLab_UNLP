@@ -4,6 +4,7 @@ from datetime import date, datetime, time, timedelta
 from app.core.enums import EstadoEstudio
 from app.core.errors import BusinessRuleError
 from app.integrations.avisos import AvisosIntegracion
+from app.modules.auditoria.service import record_audit_safely
 from app.modules.presupuesto_pago.paciente import notify_study_safely
 from app.modules.presupuesto_pago.repositorio import EstudioParaPresupuesto, RepositorioEstudios
 from app.modules.turnos import documentos, reglas
@@ -468,6 +469,14 @@ class TurnosServicio:
                 self.ahora,
                 pedido_por,
             )
+
+        record_audit_safely(
+            "estudio",
+            str(estudio.id),
+            "alta",
+            pedido_por,
+            {"cambio": "remuestreo", "motivo": motivo, "remuestreo_id": remuestreo.id},
+        )
 
         # Notify the doctor after the resampling has been registered.
         medico_avisado = bool(estudio.contacto_medico) and notify_study_safely(

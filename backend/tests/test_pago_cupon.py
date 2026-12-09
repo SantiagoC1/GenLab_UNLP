@@ -210,3 +210,33 @@ def test_no_se_aplica_un_cupon_a_un_estudio_que_ya_no_se_puede_pagar(client, ent
 def test_solo_el_paciente_aplica_cupones(client, entorno, login_as):
     login_as(Rol.MEDICO_TRATANTE)
     assert aplicar(client).status_code == 403
+
+
+def test_applying_and_removing_a_coupon_are_audited_with_the_code_only(
+    client, entorno, audit_entries
+):
+    aplicar(client)
+    client.delete("/presupuesto_pago/mis-estudios/1/cupon")
+
+    assert [(e["entity"], e["entity_id"], e["action"], e["changed_by"]) for e in audit_entries] == [
+        ("estudio", "1", "modificacion", "u-sesion"),
+        ("estudio", "1", "modificacion", "u-sesion"),
+    ]
+    assert audit_entries[0]["details"] == {
+        "cambio": "cupon_aplicado",
+        "codigo": "CUP-0001",
+        "descuento": 20,
+    }
+    assert audit_entries[1]["details"] == {"cambio": "cupon_quitado", "codigo": "CUP-0001"}
+
+
+def test_removing_a_coupon_that_was_not_applied_is_not_audited(client, entorno, audit_entries):
+    client.delete("/presupuesto_pago/mis-estudios/1/cupon")
+
+    assert audit_entries == []
+
+
+def test_a_coupon_that_cannot_be_applied_is_not_audited(client, entorno, audit_entries):
+    assert aplicar(client, "CUP-0002").status_code == 409
+
+    assert audit_entries == []

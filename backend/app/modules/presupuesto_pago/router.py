@@ -193,7 +193,7 @@ def elegir_cobertura(
 ) -> EstudioDelPacienteSalida:
     """Deja el estudio a la espera de la autorización de la obra social."""
     return servicio.elegir_cobertura(
-        usuario["email"], estudio_id, datos.obra_social, datos.obra_social_id
+        usuario["email"], estudio_id, datos.obra_social, datos.obra_social_id, usuario["id"]
     )
 
 
@@ -277,7 +277,7 @@ def aplicar_cupon(
     servicio: ServicioPaciente,
 ) -> CuponAplicadoSalida:
     """Consulta al módulo de cupones si está Vigente y devuelve el nuevo importe."""
-    return servicio.aplicar_cupon(usuario["email"], estudio_id, datos.codigo)
+    return servicio.aplicar_cupon(usuario["email"], estudio_id, datos.codigo, usuario["id"])
 
 
 @router.post("/mis-estudios/{estudio_id}/cupon-pdf")
@@ -288,7 +288,9 @@ async def aplicar_cupon_con_pdf(
     servicio: ServicioPaciente,
 ) -> CuponAplicadoSalida:
     """Igual que el anterior, pero adjuntando el PDF del cupón (cuerpo `application/pdf`)."""
-    return servicio.aplicar_cupon_con_pdf(usuario["email"], estudio_id, await request.body())
+    return servicio.aplicar_cupon_con_pdf(
+        usuario["email"], estudio_id, await request.body(), usuario["id"]
+    )
 
 
 @router.delete("/mis-estudios/{estudio_id}/cupon")
@@ -296,7 +298,7 @@ def quitar_cupon(
     estudio_id: int, usuario: UsuarioPaciente, servicio: ServicioPaciente
 ) -> EstudioDelPacienteSalida:
     """Vuelve al importe original."""
-    return servicio.quitar_cupon(usuario["email"], estudio_id)
+    return servicio.quitar_cupon(usuario["email"], estudio_id, usuario["id"])
 
 
 @router.get("/autorizaciones-pendientes", dependencies=administrativo)
@@ -339,7 +341,7 @@ async def enviar_demanda(
 ) -> DemandaEnviadaSalida:
     """Adjunta el PDF de la demanda (cuerpo `application/pdf`) para pedir la reautorización."""
     return servicio.enviar_demanda(
-        usuario["email"], estudio_id, await request.body(), nombre_archivo
+        usuario["email"], estudio_id, await request.body(), nombre_archivo, usuario["id"]
     )
 
 
