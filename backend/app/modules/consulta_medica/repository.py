@@ -162,6 +162,52 @@ def find_study(study_id: int) -> dict | None:
     return rows[0] if rows else None
 
 
+def find_study_with_owners(study_id: int) -> dict | None:
+    """El estudio con quién lo pidió y la cuenta de su paciente, o None."""
+    rows = (
+        _table("studies")
+        .select("id, requested_by, patients!inner(account_user_id)")
+        .eq("id", study_id)
+        .execute()
+        .data
+    )
+    return rows[0] if rows else None
+
+
+def list_state_history(study_id: int) -> list[dict]:
+    """Los cambios de estado del estudio, del primero al último.
+
+    Trae el nombre de quien hizo cada cambio; queda vacío si lo hizo
+    una señal externa.
+    """
+    return (
+        _table("study_state_history")
+        .select("id, from_state, to_state, changed_at, users(first_name, last_name)")
+        .eq("study_id", study_id)
+        .order("changed_at")
+        .order("id")
+        .execute()
+        .data
+    )
+
+
+def list_all_state_changes() -> list[dict]:
+    """Todos los cambios de estado de todos los estudios.
+
+    Salen ordenados por estudio y por fecha, para comparar cada cambio
+    con el anterior del mismo estudio.
+    """
+    return (
+        _table("study_state_history")
+        .select("study_id, from_state, to_state, changed_at")
+        .order("study_id")
+        .order("changed_at")
+        .order("id")
+        .execute()
+        .data
+    )
+
+
 def change_study_state(
     study_id: int,
     from_state: str,

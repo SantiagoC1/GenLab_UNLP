@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { BrandLogo } from './components/BrandLogo'
 import { ConnectionBanner } from './components/ConnectionBanner'
+import { Footer } from './components/Footer'
 import { Layout } from './components/Layout'
 import { ThemeToggle } from './components/ThemeToggle'
 import { isSessionExpired } from './lib/session'
@@ -66,6 +67,7 @@ export default function App() {
                   </div>
                 </div>
                 <Screen />
+                <Footer />
               </main>
             }
           />

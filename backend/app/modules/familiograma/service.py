@@ -6,6 +6,7 @@ from app.integrations.familiograma import (
     FamiliogramaInvalido,
     obtener_familiograma,
 )
+from app.modules.auditoria.service import record_audit
 from app.modules.config_medica import repository as pathology_repository
 from app.modules.consulta_medica.service import months_old
 from app.modules.familiograma import repository
@@ -63,13 +64,13 @@ def get_relatives(patient_id: str) -> list[dict]:
     return [_to_relative_out(row, patient_ids) for row in rows]
 
 
-def save_relatives(patient_id: str, data: dict) -> list[dict]:
+def save_relatives(patient_id: str, data: dict, user: dict) -> list[dict]:
     """Reemplaza los familiares del paciente por la lista recibida.
 
     Cada diagnóstico se guarda con su id, código y nombre del catálogo,
     que es lo que el módulo pide después.
     """
-    _get_patient(patient_id)
+    patient = _get_patient(patient_id)
     catalog = {pathology["id"]: pathology for pathology in pathology_repository.list_all()}
     rows = []
     for relative in data["relatives"]:
@@ -98,8 +99,46 @@ def save_relatives(patient_id: str, data: dict) -> list[dict]:
                 "diagnoses": diagnoses,
             }
         )
+    old_rows = repository.list_by_patient(patient_id)
     repository.replace_all(patient_id, rows)
+    changes = _describe_changes(old_rows, rows)
+    if any(changes.values()):
+        patient_name = f"{patient['first_name']} {patient['last_name']}"
+        record_audit(
+            "familiares",
+            patient_id,
+            "modificacion",
+            user["id"],
+            {"paciente": patient_name, **changes},
+        )
     return get_relatives(patient_id)
+
+
+def _describe_changes(old_rows: list[dict], new_rows: list[dict]) -> dict:
+    """Dice qué familiares se agregaron, quitaron o modificaron.
+
+    Identifica a cada familiar por su nombre y apellido. Si se repite
+    el nombre, cuenta como el mismo. Compara los datos que se cargan
+    en la pantalla para detectar los modificados.
+    """
+    old = {_relative_label(row): _relative_content(row) for row in old_rows}
+    new = {_relative_label(row): _relative_content(row) for row in new_rows}
+    return {
+        "agregados": [label for label in new if label not in old],
+        "quitados": [label for label in old if label not in new],
+        "modificados": [label for label in new if label in old and new[label] != old[label]],
+    }
+
+
+def _relative_label(row: dict) -> str:
+    """El nombre completo del familiar, que lo identifica en la auditoría."""
+    return f"{row['name']} {row['last_name']}"
+
+
+def _relative_content(row: dict) -> dict:
+    """Los datos del familiar que se comparan para saber si cambió."""
+    fields = ("kinship_id", "dni", "sex", "age", "deceased", "symptoms", "diagnoses")
+    return {field: row[field] for field in fields}
 
 
 def _patient_person(patient: dict) -> dict:

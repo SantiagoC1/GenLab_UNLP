@@ -110,3 +110,23 @@ class StudyListItemOut(BaseModel):
     patient_dni: str
     pathologies: list[str]
     gene_count: int
+
+
+class StateChangeOut(BaseModel):
+    """Un cambio de estado del estudio, con su fecha y quién lo hizo."""
+
+    id: int
+    from_state: str | None
+    to_state: str
+    changed_at: str
+    changed_by_name: str | None
+    seconds_since_previous: int | None
+
+
+class AverageTimeOut(BaseModel):
+    """Cuánto tarda en promedio un estudio en pasar de un estado a otro."""
+
+    from_state: str
+    to_state: str
+    average_seconds: int
+    studies: int

@@ -75,4 +75,19 @@ describe('App', () => {
     expect(screen.getAllByRole('link', { name: 'Orden del día' }).length).toBeGreaterThan(0)
     expect(screen.queryByRole('link', { name: 'Sacar turno de extracción' })).toBeNull()
   })
+
+  it('shows "Grupo 5" in the footer, in the login and with a session', () => {
+    renderizar('/')
+    expect(screen.getByText('Grupo 5')).toBeInTheDocument()
+    startTestSession('paciente')
+    renderizar('/')
+    expect(screen.getAllByText('Grupo 5').length).toBeGreaterThan(0)
+  })
+
+  it('shows the role of the session in the mobile header, with the menu closed', () => {
+    startTestSession('transportista')
+    renderizar('/')
+    const header = screen.getAllByRole('banner')[0]
+    expect(within(header).getByText('Transportista')).toBeInTheDocument()
+  })
 })

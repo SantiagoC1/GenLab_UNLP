@@ -1,4 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { mockApi, renderWithQuery } from '../../test-utils'
@@ -62,6 +63,43 @@ describe('Doctor studies', () => {
     renderStudies()
 
     expect(await screen.findByText('Todavía no pediste ningún estudio.')).toBeInTheDocument()
+  })
+
+  it('muestra el historial de estados con su fecha y quién lo hizo', async () => {
+    mockApi({
+      'GET /consulta_medica/studies': { body: [STUDY] },
+      'GET /consulta_medica/studies/7/history': {
+        body: [
+          {
+            id: 1,
+            from_state: null,
+            to_state: 'Creado',
+            changed_at: '2026-11-20T10:00:00+00:00',
+            changed_by_name: 'Ana Gómez',
+            seconds_since_previous: null,
+          },
+          {
+            id: 2,
+            from_state: 'Creado',
+            to_state: 'Pagado',
+            changed_at: '2026-11-21T12:00:00+00:00',
+            changed_by_name: null,
+            seconds_since_previous: 97200,
+          },
+        ],
+      },
+    })
+    renderStudies()
+
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Ver historial' }))
+
+    const history = await screen.findByRole('list', { name: 'Historial del estudio 7' })
+    expect(history).toHaveTextContent('Creado')
+    expect(history).toHaveTextContent('Ana Gómez')
+    expect(history).toHaveTextContent('Pagado')
+    expect(history).toHaveTextContent('Duración del estado anterior: 1 d 3 h')
+    expect(history).toHaveTextContent('Estado actual')
+    expect(screen.getByRole('button', { name: 'Ocultar historial' })).toBeInTheDocument()
   })
 
   it('displays only the study selected from a notification', async () => {

@@ -116,3 +116,32 @@ export function usePatientStudies() {
     queryFn: () => api<StudyListItem[]>('/consulta_medica/my-studies'),
   })
 }
+
+/** Un cambio de estado del estudio, tal como lo devuelve el backend. */
+export interface StateChange {
+  id: number
+  from_state: string | null
+  to_state: string
+  changed_at: string
+  changed_by_name: string | null
+  seconds_since_previous: number | null
+}
+
+/** Pide el historial de estados del estudio solo cuando la pantalla lo abre. */
+export function useStudyHistory(studyId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['studies', 'history', studyId],
+    queryFn: () => api<StateChange[]>(`/consulta_medica/studies/${studyId}/history`),
+    enabled,
+  })
+}
+
+/** Escribe una duración en segundos como "2 d 3 h", "45 min" o "menos de 1 min". */
+export function formatDuration(seconds: number): string {
+  const days = Math.floor(seconds / 86400)
+  const hours = Math.floor((seconds % 86400) / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  if (days > 0) return hours > 0 ? `${days} d ${hours} h` : `${days} d`
+  if (hours > 0) return minutes > 0 ? `${hours} h ${minutes} min` : `${hours} h`
+  return minutes > 0 ? `${minutes} min` : 'menos de 1 min'
+}

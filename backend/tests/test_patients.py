@@ -575,3 +575,30 @@ def test_is_adult_on_the_18th_birthday():
     today = date(2026, 11, 14)
 
     assert service.is_minor(date(2008, 11, 14), today) is False
+
+
+def test_the_alta_of_a_patient_leaves_an_audit_entry_without_the_clinical_summary(
+    client, login_as, world, audit_entries
+):
+    login_as(Rol.MEDICO_TRATANTE)
+
+    client.post(URL, json=valid_payload())
+
+    assert len(audit_entries) == 1
+    entry = audit_entries[0]
+    assert (entry["entity"], entry["action"], entry["changed_by"]) == (
+        "paciente",
+        "alta",
+        "u-sesion",
+    )
+    assert entry["details"]["nombre"] == "Ana Pérez"
+    assert entry["details"]["dni"] == "30123456"
+    assert "Dolor en manos" not in str(entry["details"])
+
+
+def test_a_rejected_alta_leaves_no_audit_entry(client, login_as, world, audit_entries):
+    login_as(Rol.MEDICO_TRATANTE)
+
+    client.post(URL, json=valid_payload(dni="mal"))
+
+    assert audit_entries == []

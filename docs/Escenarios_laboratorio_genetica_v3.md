@@ -51,6 +51,8 @@ Mientras espera el presupuesto o la autorización de la **obra social**, el **es
 
 **Secuencia no definida:** los estados que recorre un reanálisis (P6).
 
+**Historial:** cada cambio de estado guarda el estado anterior, el nuevo, la fecha y hora y quién lo hizo (escenario 42).
+
 ### Otras dimensiones
 
 Son independientes del ciclo de vida.
@@ -67,7 +69,7 @@ Son independientes del ciclo de vida.
 
 | # | Escenario | Actor principal | Tipo |
 |---|---|---|---|
-| 1 | Registrarse por autoalta | Médico tratante, Administrativo del laboratorio, Bioinformático | Principal (D1) |
+| 1 | Registrarse por autoalta | Médico tratante, Administrativo del laboratorio, Bioinformático, Gerente médico | Principal (D1) |
 | 2 | Dar de alta a un usuario | Administrador general | Alternativa de diseño (D1) |
 | 3 | Activar la cuenta del paciente | Paciente | Principal |
 | 4 | Ingresar al sistema | Cualquier rol | Principal (verificación adicional [deseo]) |
@@ -108,6 +110,8 @@ Son independientes del ciclo de vida.
 | 39 | Solicitar el reanálisis de un estudio | Médico tratante | Principal |
 | 40 | Consultar al chatbot | Paciente | Principal |
 | 41 | Consultar avisos pendientes | Cualquier rol | Principal |
+| 42 | Consultar el historial de estados del estudio | Médico tratante, Paciente, Administrativo del laboratorio | Principal |
+| 43 | Consultar la auditoría | Administrador general | Principal [supuesto] |
 
 ---
 
@@ -115,29 +119,31 @@ Son independientes del ciclo de vida.
 
 ## 1. Registrarse por autoalta
 
-**Objetivo:** Que un médico tratante, un administrativo del laboratorio o un bioinformático cree su cuenta con los datos de su rol.
+**Objetivo:** Que un médico tratante, un administrativo del laboratorio, un bioinformático o un gerente médico pida su cuenta con los datos de su rol, y que el administrador general la apruebe.
 
 **Contexto:**
 - La persona no tiene cuenta y está en la pantalla de ingreso, desde una computadora o un celular.
 - Es el mecanismo de alta elegido por el equipo (D1).
 - Restricción: la matrícula no se valida contra ningún servicio y las especialidades se eligen de un catálogo estandarizado.
-- Restricción [supuesto]: el **transportista** y el **gerente médico** no se registran por autoalta, los da de alta el **administrador general** (escenario 2). Por eso ese rol debe existir aunque los demás roles usen la autoalta.
-- Pendiente (P11): si el alta de un **administrativo del laboratorio** o de un **bioinformático** (roles con acceso a datos genéticos) requiere una aprobación posterior.
+- Restricción: el **transportista** no se registra por autoalta, lo da de alta el **administrador general** (escenario 2). Por eso ese rol debe existir aunque los demás roles usen la autoalta.
+- Decisión de la entrevista (P11): la cuenta de autoalta queda pendiente y no puede ingresar hasta que el **administrador general** la aprueba.
 
-**Actores:** Médico tratante, Administrativo del laboratorio, Bioinformático (la persona que se registra, con el rol que indique).
+**Actores:** Médico tratante, Administrativo del laboratorio, Bioinformático, Gerente médico (la persona que se registra, con el rol que indique) y Administrador general (quien aprueba).
 
 **Recursos:** Formulario de registro, catálogo de especialidades, credenciales de acceso.
 
 **Episodios:**
-1. La persona solicita registrarse e indica su rol: **médico tratante**, **administrativo del laboratorio** o **bioinformático**.
+1. La persona solicita registrarse e indica su rol: **médico tratante**, **administrativo del laboratorio**, **bioinformático** o **gerente médico**.
 2. La persona completa su nombre, apellido, teléfono de contacto y mail.
 3. Si el rol es **médico tratante**, la persona completa además su matrícula e indica sus especialidades desde el catálogo.
 4. La persona define su contraseña y envía el registro.
-5. El sistema crea las **credenciales de acceso** y presenta la vista del rol elegido.
+5. El sistema crea las **credenciales de acceso** en estado pendiente de aprobación y le avisa a la persona que todavía no puede ingresar.
+6. El **administrador general** aprueba la cuenta desde el listado de usuarios, y desde ese momento la persona puede ingresar. Si la rechaza, el sistema la borra y el mail queda libre.
 
 **Excepciones:**
 - Si el mail ya está registrado, el sistema rechaza el registro.
 - Si falta un dato obligatorio, el sistema no permite enviar el registro.
+- Si la persona intenta ingresar antes de la aprobación, el sistema se lo informa y no abre la sesión.
 
 ---
 
@@ -146,7 +152,7 @@ Son independientes del ciclo de vida.
 **Objetivo:** Que el administrador general dé de alta a un usuario de cualquier rol, excepto el paciente.
 
 **Contexto:**
-- Es la alternativa de diseño al escenario 1 (D1). Si el equipo adopta la autoalta, este escenario sigue siendo el único camino de alta del **transportista** y del **gerente médico** [supuesto].
+- Es la alternativa de diseño al escenario 1 (D1). Si el equipo adopta la autoalta, este escenario sigue siendo el único camino de alta del **transportista** [supuesto]. Las cuentas que crea el administrador general nacen aprobadas.
 - El **administrador general** ingresó al sistema y está en el listado de usuarios.
 - Restricción: hay un **transportista** por provincia.
 - El **paciente** no se da de alta aquí: lo registra el **médico tratante** (escenario 9).
@@ -1143,6 +1149,53 @@ Son independientes del ciclo de vida.
 
 ---
 
+## 42. Consultar el historial de estados del estudio
+
+**Objetivo:** Que quien sigue un **estudio** vea por qué estados pasó, cuándo y quién lo hizo.
+
+**Contexto:**
+- El usuario ingresó al sistema y está en la lista de **estudios** que le corresponden: el **médico tratante** los que pidió, el **paciente** los de su cuenta y el **administrativo del laboratorio** todos [supuesto].
+- Restricción: cada cambio de estado guarda la fecha y hora y quién lo hizo. Si lo cambió una señal externa (el **laboratorio de extracción**, FedEx), no figura persona.
+
+**Actores:** Médico tratante, Paciente, Administrativo del laboratorio.
+
+**Recursos:** Lista de estudios, historial de estados.
+
+**Episodios:**
+1. El usuario elige un **estudio** y pide ver su historial.
+2. El sistema presenta los estados por los que pasó el **estudio**, con la fecha y hora y quién hizo cada cambio.
+3. El sistema indica cuánto duró el estado anterior en cada cambio.
+4. El sistema marca el estado actual del **estudio**.
+
+**Excepciones:**
+- Si el usuario no tiene permiso sobre el **estudio**, el sistema informa que no existe.
+
+---
+
+## 43. Consultar la auditoría
+
+**Objetivo:** Que el administrador general revise quién modificó pacientes y familiares, y cuándo.
+
+**Contexto:**
+- El **administrador general** ingresó al sistema [supuesto].
+- Restricción: se registran las altas y modificaciones de **pacientes** y de familiares, con la fecha y hora, el usuario y qué cambió. No se guarda el resumen clínico. Los **lotes** se suman cuando se guarden en la base [supuesto].
+- Pendiente (decisión 10): quién consulta la auditoría y si se audita el cambio de dirección del **paciente**.
+
+**Actores:** Administrador general.
+
+**Recursos:** Lista de modificaciones.
+
+**Episodios:**
+1. El **administrador general** abre la auditoría.
+2. El sistema presenta las últimas modificaciones, de la más reciente a la más antigua.
+3. El **administrador general** filtra por tipo (paciente o familiares).
+4. El sistema presenta de cada modificación la fecha y hora, el usuario, la acción y qué cambió.
+
+**Excepciones:**
+- Si no hay modificaciones, la lista se muestra vacía.
+
+---
+
 # Cambios respecto de la v2
 
 ## Criterios generales aplicados
@@ -1195,6 +1248,8 @@ Son independientes del ciclo de vida.
 | 39 | Texto de la v2, con el contexto del grupo (42). | v2 + grupo |
 | 40 | Texto del grupo (43). | Grupo |
 | 41 | Texto de la v2, con el contexto del grupo (44). | v2 + grupo |
+| 42 | Escenario nuevo: historial de estados del estudio con fecha, responsable y duración de cada estado. | Cátedra (requerimiento nuevo) |
+| 43 | Escenario nuevo: auditoría de modificaciones de pacientes y familiares. Quién la consulta es [supuesto]. | Cátedra (requerimiento nuevo) |
 
 ## Correspondencia con la numeración del grupo
 
@@ -1228,7 +1283,7 @@ El grupo trabajó los escenarios 23 a 44 con la numeración de la v1. En esta ve
 | P8 | Si tras un rechazo el paciente puede optar por el pago particular. | 18 |
 | P9 | Integración de geolocalización del transportista. | 33 |
 | P10 | Canal de acceso al chatbot (plataforma o WhatsApp). | 40 |
-| P11 | Si el alta por autoalta de un administrativo o de un bioinformático requiere aprobación. | 1 |
+| P11 | Resuelto en la entrevista: toda cuenta de autoalta (médico tratante, administrativo, bioinformático y gerente médico) requiere la aprobación del administrador general. | 1 |
 | P12 | Criterio para reconocer un dispositivo o una red nuevos, y cómo se restablece una cuenta bloqueada. | 4 |
 | P13 | Efecto de modificar los síntomas de una patología sobre los pacientes ya registrados. | 6 |
 | P14 | Liquidación de la diferencia cuando la obra social cubre solo un porcentaje. | 12, 18 |

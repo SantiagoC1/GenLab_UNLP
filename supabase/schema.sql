@@ -167,6 +167,16 @@ alter table public.patients drop constraint if exists patients_sex_check;
 alter table public.patients
     add constraint patients_sex_check check (sex in ('hombre', 'mujer', 'no_identificado'));
 
+-- Historia clínica con médicos autorizados: además de quien dio de alta al paciente, la cuenta del
+-- paciente puede autorizar a otros médicos tratantes a leer el resumen de historia clínica. Quién
+-- autorizó y cuándo queda en `audit_log`.
+create table if not exists public.clinical_record_access (
+    patient_id uuid        not null references public.patients (id) on delete cascade,
+    doctor_id  uuid        not null references public.users (id),
+    granted_at timestamptz not null default now(),
+    primary key (patient_id, doctor_id)
+);
+
 -- Diagnósticos presuntivos (M3-RF3)
 create table if not exists public.patient_pathologies (
     patient_id   uuid    not null references public.patients (id) on delete cascade,
@@ -317,6 +327,21 @@ create table if not exists public.study_state_history (
 
 create index if not exists study_state_history_study_idx
     on public.study_state_history (study_id, changed_at);
+
+-- Auditoría de modificaciones: quién cambió qué y cuándo. `entity` es el tipo ('paciente',
+-- 'familiares'; los lotes los suma quien los guarde), `entity_id` el id de la entidad y `details`
+-- lo que cambió, ya resumido (sin el resumen clínico). Solo se inserta; nunca se edita ni se borra.
+create table if not exists public.audit_log (
+    id         bigserial primary key,
+    entity     text        not null,
+    entity_id  text        not null,
+    action     text        not null,
+    changed_by uuid references public.users (id),
+    changed_at timestamptz not null default now(),
+    details    jsonb       not null default '{}'
+);
+
+create index if not exists audit_log_entity_idx on public.audit_log (entity, entity_id, changed_at);
 
 -- Avisos dentro de la plataforma (M9). Organización, lectura y baja: pendiente P16.
 create table if not exists public.notifications (
@@ -535,6 +560,7 @@ alter table public.pathology_symptoms   enable row level security;
 alter table public.app_settings         enable row level security;
 alter table public.patients             enable row level security;
 alter table public.patient_pathologies  enable row level security;
+alter table public.clinical_record_access enable row level security;
 alter table public.patient_symptoms     enable row level security;
 alter table public.relatives            enable row level security;
 alter table public.relative_symptoms    enable row level security;
@@ -543,6 +569,7 @@ alter table public.batches              enable row level security;
 alter table public.studies              enable row level security;
 alter table public.study_pathologies    enable row level security;
 alter table public.study_state_history  enable row level security;
+alter table public.audit_log           enable row level security;
 alter table public.notifications        enable row level security;
 alter table public.budgets              enable row level security;
 alter table public.authorizations       enable row level security;

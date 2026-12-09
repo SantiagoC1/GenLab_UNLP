@@ -2,6 +2,7 @@ import PublicoRegistroPantalla from './publico/RegistroPantalla'
 import PublicoIngresarPantalla from './publico/IngresarPantalla'
 import ChangePasswordScreen from './publico/ChangePasswordScreen'
 import AdministradorGeneralAltaUsuarioPantalla from './administrador_general/AltaUsuarioPantalla'
+import AdministradorGeneralAuditoriaPantalla from './administrador_general/AuditoriaPantalla'
 import GerenteMedicoPatologiasPantalla from './gerente_medico/PatologiasPantalla'
 import GerenteMedicoEstrategiaCdssPantalla from './gerente_medico/EstrategiaCdssPantalla'
 import GerenteMedicoGenerarCuponesPantalla from './gerente_medico/GenerarCuponesPantalla'
@@ -14,6 +15,7 @@ import MedicoTratanteFamiliogramaPantalla from './medico_tratante/FamiliogramaPa
 import MedicoTratanteAsignarCuponPantalla from './medico_tratante/AsignarCuponPantalla'
 import MedicoTratanteResultadoPantalla from './medico_tratante/ResultadoPantalla'
 import MedicoTratanteReanalisisPantalla from './medico_tratante/ReanalisisPantalla'
+import MedicoTratanteHistoriaClinicaPantalla from './medico_tratante/HistoriaClinicaPantalla'
 import PacienteEstudiosPantalla from './paciente/EstudiosPantalla'
 import PacienteCoberturaPantalla from './paciente/CoberturaPantalla'
 import PacientePagoPantalla from './paciente/PagoPantalla'
@@ -24,6 +26,7 @@ import PacienteTurnoPantalla from './paciente/TurnoPantalla'
 import PacienteDocumentosPantalla from './paciente/DocumentosPantalla'
 import PacienteTurnosPantalla from './paciente/TurnosPantalla'
 import PacienteResultadoPantalla from './paciente/ResultadoPantalla'
+import PacienteHistoriaClinicaPantalla from './paciente/HistoriaClinicaPantalla'
 import AdministrativoLaboratorioPresupuestosPantalla from './administrativo_laboratorio/PresupuestosPantalla'
 import AdministrativoLaboratorioAutorizacionesPantalla from './administrativo_laboratorio/AutorizacionesPantalla'
 import AdministrativoLaboratorioDatosCrudosPantalla from './administrativo_laboratorio/DatosCrudosPantalla'
@@ -78,6 +81,12 @@ export const PANTALLAS: Pantalla[] = [
     ruta: 'alta-usuario',
     titulo: 'Dar de alta a un usuario',
     componente: AdministradorGeneralAltaUsuarioPantalla,
+  },
+  {
+    rol: 'administrador_general',
+    ruta: 'auditoria',
+    titulo: 'Auditoría',
+    componente: AdministradorGeneralAuditoriaPantalla,
   },
   {
     rol: 'administrador_general',
@@ -158,10 +167,22 @@ export const PANTALLAS: Pantalla[] = [
     componente: MedicoTratanteReanalisisPantalla,
   },
   {
+    rol: 'medico_tratante',
+    ruta: 'historia-clinica',
+    titulo: 'Historia clínica',
+    componente: MedicoTratanteHistoriaClinicaPantalla,
+  },
+  {
     rol: 'paciente',
     ruta: 'estudios',
     titulo: 'Mis estudios',
     componente: PacienteEstudiosPantalla,
+  },
+  {
+    rol: 'paciente',
+    ruta: 'historia-clinica',
+    titulo: 'Historia clínica',
+    componente: PacienteHistoriaClinicaPantalla,
   },
   {
     rol: 'paciente',

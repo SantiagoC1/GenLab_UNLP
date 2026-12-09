@@ -35,7 +35,7 @@ Queda a nuestro cargo, aunque no esté en el PDF: la API simulada del Ministerio
 
 ## Actores/roles
 
-- **Administrador general**: da de alta usuarios de cualquier rol, excepto pacientes.
+- **Administrador general**: da de alta usuarios de cualquier rol, excepto pacientes, aprueba las autoaltas y consulta la auditoría **[supuesto]**.
 - **Gerente médico**: configura patologías y síntomas, genera y asigna cupones.
 - **Médico tratante**: registra pacientes, solicita estudios, consulta resultados, entrega cupones.
 - **Paciente** (o su padre o madre si es menor): paga, saca turno, descarga documentos y resultado, consulta al chatbot.
@@ -67,6 +67,7 @@ Propuesta (no es la decisión final):
 | 7 | Cómo autentica el chatbot a los grupos consumidores (clave de API, sin autenticación) | Equipo y consumidores | Chatbot |
 | 8 | Qué responde el chatbot ante consultas sobre síntomas o resultados personales | Cátedra | Chatbot, control de alcance |
 | 9 | Pendientes de negocio P1 a P17 y D1 de los escenarios | PO | Según cada escenario |
+| 10 | Auditoría: quién la consulta (hoy el administrador general), si el gerente médico también, y si alcanza con pacientes y familiares o hay que sumar el cambio de dirección del paciente (hoy el paciente no se edita) | Cátedra y PO | M12, auditoría |
 
 ## Requerimientos por módulo
 
@@ -82,12 +83,12 @@ Registro, alta, activación e ingreso de todos los roles. Los datos genéticos s
 
 #### Requerimientos funcionales
 
-- M1-RF1. El sistema deberá permitir la autoalta de un médico tratante, un administrativo del laboratorio o un bioinformático, con nombre, apellido, teléfono, mail y contraseña (escenario 1, decisión D1).
+- M1-RF1. El sistema deberá permitir la autoalta de un médico tratante, un administrativo del laboratorio, un bioinformático o un gerente médico, con nombre, apellido, teléfono, mail y contraseña (escenario 1, decisión D1). La cuenta queda pendiente de aprobación y no inicia sesión.
 - M1-RF2. Para el médico tratante, el alta deberá pedir además la matrícula y las especialidades elegidas de un catálogo estandarizado. La matrícula no se valida contra un servicio externo.
 - M1-RF3. El sistema deberá rechazar un registro con mail ya existente o con datos obligatorios faltantes.
 - M1-RF4. El administrador general deberá poder dar de alta usuarios de cualquier rol, excepto paciente, y el sistema deberá enviar las credenciales por mail (escenario 2).
 - M1-RF5. El sistema deberá permitir un solo transportista por provincia y rechazar el alta de un segundo **[supuesto]**.
-- M1-RF6. El gerente médico y el transportista solo podrán ser dados de alta por el administrador general **[supuesto]**.
+- M1-RF6. El administrador general deberá aprobar o rechazar cada cuenta de autoalta, y una cuenta pendiente no podrá ingresar (decisión de la entrevista, P11). El transportista solo podrá ser dado de alta por el administrador general **[supuesto]**.
 - M1-RF7. El paciente deberá cambiar la contraseña inicial en su primer ingreso, antes de ver cualquier otra pantalla. Si es menor de edad, lo hace su padre o madre (escenario 3).
 - M1-RF8. El ingreso deberá pedir un código de verificación enviado por mail cuando el dispositivo o la red sean nuevos **[deseo]** (escenario 4).
 - M1-RF9. El sistema deberá bloquear la cuenta tras 5 intentos fallidos consecutivos **[supuesto]**.
@@ -95,7 +96,7 @@ Registro, alta, activación e ingreso de todos los roles. Los datos genéticos s
 
 #### Notas
 
-- Pendientes: P11 (aprobación del alta de administrativos y bioinformáticos) y P12 (criterio de dispositivo nuevo y desbloqueo de cuentas).
+- Pendientes: P12 (criterio de dispositivo nuevo y desbloqueo de cuentas).
 - El pedido de la cátedra de proteger los datos genéticos aplica a todo el sistema: sesiones con vencimiento y contraseñas almacenadas con hash.
 
 #### Permisos
@@ -384,9 +385,40 @@ Servicio conversacional especializado en estudios genéticos, que el paciente co
 
 ---
 
+### M12. Historial de estados y auditoría
+
+#### Descripción
+
+El sistema deja registro de cuándo y quién cambió el estado de cada estudio, de cuánto tardó entre un estado y el siguiente, y de las modificaciones de los pacientes y sus familiares. Es transversal: lo usan todos los módulos que cambian un estudio.
+
+#### Requerimientos funcionales
+
+- M12-RF1. Cada cambio de estado de un estudio deberá guardar el estado anterior, el nuevo, la fecha y hora y quién lo hizo. Si lo cambió una señal externa (laboratorio de extracción, FedEx), no figura persona (escenario 42).
+- M12-RF2. El médico tratante, el paciente y el administrativo del laboratorio deberán poder ver el historial de estados de un estudio, con la fecha y hora y el responsable de cada cambio. El médico ve los estudios que pidió, el paciente los de su cuenta y el administrativo todos **[supuesto]**.
+- M12-RF3. El historial deberá indicar cuánto duró el estado anterior en cada cambio (escenario 42).
+- M12-RF4. El sistema deberá poder informar el tiempo promedio que tardan los estudios entre dos estados, para el tablero del laboratorio. Lo consultan el administrativo del laboratorio y el gerente médico **[supuesto]**. Todavía no tiene pantalla.
+- M12-RF5. El sistema deberá registrar las altas y modificaciones de pacientes y de familiares con la fecha y hora, el usuario y qué cambió. El alta de un familiar y la quita o modificación de uno ya cargado quedan registradas. No se guarda el resumen clínico (escenario 43).
+- M12-RF6. El administrador general deberá poder consultar la auditoría, de la más reciente a la más antigua, y filtrarla por tipo **[supuesto]** (escenario 43).
+- M12-RF7. Los lotes se suman a la auditoría cuando el módulo de logística los guarde en la base **[supuesto]**.
+- M12-RF8. La historia clínica (el resumen de texto) la ve la cuenta del paciente, el médico tratante que lo dio de alta y los médicos que el paciente autorice. El paciente (o su padre o madre) elige de la lista de médicos tratantes a cuántos quiere, con un cartel de confirmación, y la autorización no se puede quitar **[supuesto]**.
+- M12-RF9. Cada autorización y cada lectura de un médico queda en la auditoría, con quién, cuándo y de qué paciente **[supuesto]**.
+
+#### Notas
+
+- Todo cambio de estado pasa por una única función del backend (`change_study_state`), que valida la transición y escribe el historial. Un test impide actualizar el estado por otro camino.
+- Decisión pendiente 10 (quién consulta la auditoría y si se audita el cambio de dirección).
+- El tiempo promedio se calcula sobre las primeras 1000 filas del historial **[supuesto]**.
+
+#### Permisos
+
+- Historial de estados: médico tratante (sus estudios), paciente (los de su cuenta) y administrativo del laboratorio (todos). Tiempos promedio: administrativo del laboratorio y gerente médico. Auditoría: administrador general.
+
+---
+
 ## Requisitos técnicos y pautas de trabajo
 
 - Acceso desde computadora y celular, con diseño responsive.
+- Todas las pantallas llevan un pie de página con el nombre del grupo ("Grupo 5"), y el rol del usuario se ve en el menú.
 - Los datos genéticos son sensibles: sesiones con vencimiento, contraseñas con hash, acceso a cada dato solo para el rol que corresponde y registro de quién abrió cada estudio **[supuesto]**.
 - Cada estudio se identifica por un estado único del ciclo de vida: Creado, Pagado o Autorizado, Turno sacado, Listo para retirar, En camino al laboratorio central, En laboratorio central, En viaje a Corea, En el área de bioinformática, En análisis por un bioinformático y Resultado disponible. Pompe urgente es una marca de prioridad independiente y Rechazado es el resultado negativo de una autorización.
 - Vocabulario del LEL sin sinónimos en pantallas, mails y documentos.

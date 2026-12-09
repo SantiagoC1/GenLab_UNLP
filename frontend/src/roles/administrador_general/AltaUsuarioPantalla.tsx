@@ -170,7 +170,7 @@ export default function AltaUsuarioPantalla() {
             <div role="rowgroup" className="sr-only lg:not-sr-only">
               <div
                 role="row"
-                className="hidden bg-bg text-sm text-ink-soft lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)]"
+                className="hidden bg-bg text-sm text-ink-soft lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.7fr)]"
               >
                 {columns.map((c) => (
                   <div key={c} role="columnheader" className="px-3 py-2 font-medium">
@@ -192,7 +192,7 @@ export default function AltaUsuarioPantalla() {
                   <div
                     key={u.id}
                     role="row"
-                    className="mb-3 rounded-card border border-hair bg-panel p-3 text-sm shadow-card lg:mb-0 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)] lg:items-center lg:rounded-none lg:border-0 lg:border-t lg:p-0 lg:shadow-none"
+                    className="mb-3 rounded-card border border-hair bg-panel p-3 text-sm shadow-card lg:mb-0 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.7fr)] lg:items-center lg:rounded-none lg:border-0 lg:border-t lg:p-0 lg:shadow-none"
                   >
                     {cells.map((value, i) => (
                       <div
@@ -206,7 +206,7 @@ export default function AltaUsuarioPantalla() {
                     ))}
                     <div role="cell" className="pt-2 lg:px-3 lg:py-2">
                       {!u.approved && (
-                        <div className="flex flex-col gap-2 lg:flex-row">
+                        <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap">
                           <Button
                             className="w-full lg:w-auto"
                             loading={approve.isPending && approve.variables === u.id}

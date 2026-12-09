@@ -303,3 +303,50 @@ def test_the_family_tree_answers_503_and_keeps_the_relatives_if_the_module_fails
 
     assert response.status_code == 503
     assert len(client.get(RELATIVES_URL).json()) == 1
+
+
+def test_saving_the_relatives_audits_who_was_added(client, login_as, world, audit_entries):
+    login_as(Rol.MEDICO_TRATANTE)
+
+    client.put(RELATIVES_URL, json={"relatives": [valid_relative()]})
+
+    assert len(audit_entries) == 1
+    entry = audit_entries[0]
+    assert (entry["entity"], entry["entity_id"], entry["action"]) == (
+        "familiares",
+        PATIENT_ID,
+        "modificacion",
+    )
+    assert entry["changed_by"] == "u-sesion"
+    assert entry["details"] == {
+        "paciente": "Tomás Ruiz",
+        "agregados": ["Carolina Ruiz"],
+        "quitados": [],
+        "modificados": [],
+    }
+
+
+def test_saving_again_audits_the_removed_and_the_modified_relatives(
+    client, login_as, world, audit_entries
+):
+    login_as(Rol.MEDICO_TRATANTE)
+    first = [valid_relative(), valid_relative(first_name="Mario", last_name="Ruiz")]
+    client.put(RELATIVES_URL, json={"relatives": first})
+    audit_entries.clear()
+
+    client.put(RELATIVES_URL, json={"relatives": [valid_relative(age=37)]})
+
+    details = audit_entries[0]["details"]
+    assert details["quitados"] == ["Mario Ruiz"]
+    assert details["modificados"] == ["Carolina Ruiz"]
+    assert details["agregados"] == []
+
+
+def test_saving_the_same_relatives_leaves_no_audit_entry(client, login_as, world, audit_entries):
+    login_as(Rol.MEDICO_TRATANTE)
+    client.put(RELATIVES_URL, json={"relatives": [valid_relative()]})
+    audit_entries.clear()
+
+    client.put(RELATIVES_URL, json={"relatives": [valid_relative()]})
+
+    assert audit_entries == []
