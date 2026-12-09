@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockApi, renderApp, sentTo, startTestSession } from '../../test-utils'
 
@@ -47,8 +47,18 @@ beforeEach(() => {
 
 async function elegirLaboratorio(user: ReturnType<typeof userEvent.setup>) {
   await user.click(
-    await screen.findByRole('button', { name: /^Laboratorio de extracción Córdoba 1/ }),
+    await screen.findByRole('button', {
+      name: 'Elegir horario en Laboratorio de extracción Córdoba 1',
+    }),
   )
+}
+
+/** The three steps: the lab, the day and time (`hora`), and the confirmation. */
+async function hastaConfirmar(user: ReturnType<typeof userEvent.setup>, hora: string) {
+  await elegirLaboratorio(user)
+  await user.click(await screen.findByRole('button', { name: hora }))
+  await user.click(screen.getByRole('button', { name: 'Continuar' }))
+  await user.click(await screen.findByRole('button', { name: 'Confirmar el turno' }))
 }
 
 describe('Sacar turno de extracción', () => {
@@ -67,32 +77,25 @@ describe('Sacar turno de extracción', () => {
 
     await elegirLaboratorio(user)
     await user.click(await screen.findByRole('button', { name: '09:15' }))
-    await user.click(screen.getByRole('button', { name: 'Reservar el turno' }))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    // the summary comes before the confirmation, and nothing is booked yet
+    expect(await screen.findByRole('heading', { name: 'Confirmá tu turno' })).toBeInTheDocument()
+    expect(screen.getByText('Laboratorio de extracción Córdoba 1')).toBeInTheDocument()
+    expect(sentTo(mock, RESERVAR)).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Confirmar el turno' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Turno reservado en Laboratorio de extracción Córdoba 1',
     )
-    expect(screen.getByRole('link', { name: 'Documentos' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Descargar documentos' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ir a Mis turnos' })).toHaveAttribute(
+      'href',
+      '/paciente/turnos',
+    )
     expect(sentTo(mock, RESERVAR)).toEqual([
       { estudio_id: 1, laboratorio_id: 1, inicio: '2026-11-03T09:15:00-03:00' },
     ])
-  })
-
-  it('se puede elegir el laboratorio también desde el mapa', async () => {
-    mockApi({
-      [HABILITADOS]: { body: [HABILITADO] },
-      [LABORATORIOS]: { body: [LAB, OTRO] },
-      [LIBRES]: { body: DIA_CON_TURNOS },
-    })
-    renderApp(PATH)
-    const user = userEvent.setup()
-
-    await user.click(
-      await screen.findByRole('button', { name: 'Mapa: Laboratorio de extracción Córdoba 1' }),
-    )
-    expect(
-      await screen.findByText('Turnos de Laboratorio de extracción Córdoba 1'),
-    ).toBeInTheDocument()
   })
 
   it('filtra los laboratorios por provincia', async () => {
@@ -105,10 +108,12 @@ describe('Sacar turno de extracción', () => {
 
     await user.selectOptions(await screen.findByLabelText('Provincia'), 'Salta')
     expect(
-      screen.queryByRole('button', { name: /^Laboratorio de extracción Córdoba 1/ }),
+      screen.queryByRole('button', {
+        name: /Elegir horario en Laboratorio de extracción Córdoba 1/,
+      }),
     ).toBeNull()
     expect(
-      screen.getByRole('button', { name: /^Laboratorio de extracción Salta 1/ }),
+      screen.getByRole('button', { name: /Elegir horario en Laboratorio de extracción Salta 1/ }),
     ).toBeInTheDocument()
   })
 
@@ -129,14 +134,14 @@ describe('Sacar turno de extracción', () => {
     renderApp(PATH)
     const user = userEvent.setup()
 
-    await elegirLaboratorio(user)
-    await user.click(await screen.findByRole('button', { name: '09:00' }))
-    await user.click(screen.getByRole('button', { name: 'Reservar el turno' }))
+    await hastaConfirmar(user, '09:00')
 
+    // back to the step of the day and time, with the message and the fresh free slots
     expect(await screen.findByRole('alert')).toHaveTextContent('se ocupó antes de que lo reserves')
+    expect(screen.getByRole('heading', { name: /^Turnos de / })).toBeInTheDocument()
     await vi.waitFor(() => expect(screen.queryByRole('button', { name: '09:00' })).toBeNull())
     expect(screen.getByRole('button', { name: '09:15' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Reservar el turno' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled()
   })
 
   it('cuando el turno se ocupó deja el error junto al botón y explica por qué no se puede reservar', async () => {
@@ -153,13 +158,14 @@ describe('Sacar turno de extracción', () => {
     const user = userEvent.setup()
 
     await elegirLaboratorio(user)
-    expect(await screen.findByText('Elegí un horario para reservar el turno.')).toBeInTheDocument()
+    expect(await screen.findByText('Elegí un horario para continuar.')).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: '09:00' }))
-    expect(screen.queryByText('Elegí un horario para reservar el turno.')).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Reservar el turno' }))
+    expect(screen.queryByText('Elegí un horario para continuar.')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(await screen.findByRole('button', { name: 'Confirmar el turno' }))
 
     const alerta = await screen.findByRole('alert')
-    const boton = screen.getByRole('button', { name: 'Reservar el turno' })
+    const boton = screen.getByRole('button', { name: 'Continuar' })
     // the error is in the same block as the confirm button, not in the header of the screen
     expect(alerta.parentElement).toBe(boton.parentElement)
     expect(boton).toBeDisabled()
@@ -210,38 +216,142 @@ describe('Sacar turno de extracción', () => {
     expect(screen.getByRole('button', { name: '09:15' })).toBeEnabled()
   })
 
-  it('muestra el mapa solo desde el punto lg y dentro de una caja que se oculta', async () => {
-    mockApi({
-      [HABILITADOS]: { body: [HABILITADO] },
-      [LABORATORIOS]: { body: [LAB] },
-    })
-    renderApp(PATH)
-
-    const mapa = await screen.findByRole('group', { name: 'Mapa de laboratorios de extracción' })
-    expect(mapa.parentElement).toHaveClass('hidden', 'lg:block')
-  })
-
-  it('sin laboratorios o si falla el pedido no deja ninguna caja vacía del mapa', async () => {
-    mockApi({
+  it('si falla el pedido de laboratorios lo dice, deja reintentar y mantiene los filtros', async () => {
+    const mock = mockApi({
       [HABILITADOS]: { body: [HABILITADO] },
       [LABORATORIOS]: { status: 500, body: { detalle: 'Error interno.' } },
     })
     renderApp(PATH)
+    const user = userEvent.setup()
 
     expect(await screen.findByText('Error interno.')).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: /Mapa de laboratorios/ })).toBeNull()
     expect(screen.getByLabelText('Provincia')).toBeInTheDocument()
+    const antes = mock.mock.calls.length
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await vi.waitFor(() => expect(mock.mock.calls.length).toBeGreaterThan(antes))
   })
 
-  it('con la lista de laboratorios vacía tampoco muestra el mapa', async () => {
+  it('con la lista de laboratorios vacía lo dice y no ofrece limpiar filtros', async () => {
     mockApi({
       [HABILITADOS]: { body: [HABILITADO] },
       [LABORATORIOS]: { body: [] },
     })
     renderApp(PATH)
 
-    expect(await screen.findByLabelText('Provincia')).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: /Mapa de laboratorios/ })).toBeNull()
+    expect(await screen.findByText('Todavía no hay laboratorios de extracción')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Limpiar filtros' })).toBeNull()
+  })
+
+  it('busca por nombre sin importar tildes ni mayúsculas', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [HABILITADO] },
+      [LABORATORIOS]: { body: [LAB, OTRO] },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.type(await screen.findByLabelText('Buscar por nombre'), 'CORDOBA')
+
+    expect(
+      screen.getByRole('button', { name: /Elegir horario en Laboratorio de extracción Córdoba 1/ }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Salta 1/ })).toBeNull()
+  })
+
+  it('sin coincidencias ofrece limpiar los filtros y vuelve a mostrar todo', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [HABILITADO] },
+      [LABORATORIOS]: { body: [LAB, OTRO] },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.type(await screen.findByLabelText('Buscar por nombre'), 'zzz')
+    expect(screen.getByText('No hay laboratorios con ese nombre')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Limpiar filtros' }))
+
+    expect(screen.getByLabelText('Buscar por nombre')).toHaveValue('')
+    expect(screen.getAllByRole('button', { name: /^Elegir horario en / })).toHaveLength(2)
+  })
+
+  it('en una provincia sin laboratorios dice que no hay y ofrece limpiar el filtro', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [HABILITADO] },
+      [LABORATORIOS]: { body: [LAB, OTRO] },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.selectOptions(await screen.findByLabelText('Provincia'), 'Salta')
+    await user.type(screen.getByLabelText('Buscar por nombre'), 'Córdoba')
+
+    expect(screen.getByText('No hay laboratorios en esta provincia')).toBeInTheDocument()
+  })
+
+  it('muestra los laboratorios de a 12 y "Ver más" trae el resto', async () => {
+    const muchos = Array.from({ length: 30 }, (_, i) => ({
+      ...LAB,
+      id: i + 1,
+      nombre: `Laboratorio ${i + 1}`,
+    }))
+    mockApi({ [HABILITADOS]: { body: [HABILITADO] }, [LABORATORIOS]: { body: muchos } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await screen.findByRole('button', { name: /Elegir horario en Laboratorio 1$/ })
+    expect(screen.getAllByRole('button', { name: /^Elegir horario en / })).toHaveLength(12)
+    await user.click(screen.getByRole('button', { name: 'Ver más laboratorios (18 restantes)' }))
+    expect(screen.getAllByRole('button', { name: /^Elegir horario en / })).toHaveLength(24)
+    await user.click(screen.getByRole('button', { name: 'Ver más laboratorios (6 restantes)' }))
+    expect(screen.getAllByRole('button', { name: /^Elegir horario en / })).toHaveLength(30)
+    expect(screen.queryByRole('button', { name: /Ver más/ })).toBeNull()
+  })
+
+  it('cada laboratorio muestra dirección, provincia y próximo turno, y sin turnos no se puede elegir', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [HABILITADO] },
+      [LABORATORIOS]: { body: [LAB, { ...OTRO, proximo_turno: null }] },
+    })
+    renderApp(PATH)
+
+    const tarjeta = (await screen.findByRole('heading', { name: LAB.nombre })).closest('li')!
+    expect(within(tarjeta).getByText(LAB.direccion)).toBeInTheDocument()
+    expect(within(tarjeta).getByText(/Próximo turno:/)).toBeInTheDocument()
+
+    const sin = screen.getByRole('heading', { name: OTRO.nombre }).closest('li')!
+    expect(within(sin).getByText('Sin turnos libres')).toBeInTheDocument()
+    const boton = within(sin).getByRole('button', { name: /Elegir horario en/ })
+    expect(boton).toBeDisabled()
+    expect(boton).toHaveAccessibleDescription(/Por ahora no tiene turnos libres/)
+  })
+
+  it('el selector de estudio aparece solo si hay más de uno', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [HABILITADO, { ...HABILITADO, estudio_id: 2 }] },
+      [LABORATORIOS]: { body: [LAB] },
+    })
+    renderApp(PATH)
+
+    expect(await screen.findByLabelText('Estudio')).toBeInTheDocument()
+  })
+
+  it('se puede volver atrás desde la confirmación y desde el día y hora', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [HABILITADO] },
+      [LABORATORIOS]: { body: [LAB] },
+      [LIBRES]: { body: DIA_CON_TURNOS },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await elegirLaboratorio(user)
+    await user.click(await screen.findByRole('button', { name: '09:00' }))
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(await screen.findByRole('button', { name: 'Volver' }))
+    expect(screen.getByRole('button', { name: '09:00' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByRole('button', { name: 'Cambiar de laboratorio' }))
+    expect(screen.getByLabelText('Provincia')).toBeInTheDocument()
   })
 
   it('informa cuando no hay turnos ese día', async () => {

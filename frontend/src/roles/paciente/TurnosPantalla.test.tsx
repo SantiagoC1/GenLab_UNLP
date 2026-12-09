@@ -78,7 +78,7 @@ describe('Mis turnos: cancelar', () => {
     expect(mock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
   })
 
-  it('un turno que ya pasó lleva la marca «Pasó» y la lista separa bien las tarjetas', async () => {
+  it('un turno que ya pasó lleva la marca «Pasó» y cada turno tiene su fila con el estado', async () => {
     mockApi({
       [HABILITADOS]: { body: [] },
       [MIS_TURNOS]: {
@@ -90,12 +90,41 @@ describe('Mis turnos: cancelar', () => {
     })
     renderApp(PATH)
 
-    const lista = (await screen.findAllByRole('listitem'))[0].parentElement
-    expect(lista).toHaveClass('space-y-3')
+    await screen.findAllByText('Programado')
+    const filas = screen.getAllByRole('row').slice(1)
+    expect(filas).toHaveLength(2)
     expect(screen.getAllByText('Pasó')).toHaveLength(1)
-    const pasado = screen.getAllByRole('listitem')[0]
-    expect(pasado).toHaveTextContent('Pasó')
-    expect(screen.getAllByRole('listitem')[1]).not.toHaveTextContent('Pasó')
+    expect(filas[0]).toHaveTextContent('Pasó')
+    expect(filas[1]).not.toHaveTextContent('Pasó')
+    expect(filas[1]).toHaveTextContent('Programado')
+  })
+
+  it('el estado de cada turno es un distintivo con texto: Programado, Cancelado y Ausente', async () => {
+    mockApi({
+      [HABILITADOS]: { body: [] },
+      [MIS_TURNOS]: {
+        body: [
+          { ...TURNO, id: 1 },
+          { ...TURNO, id: 2, estado: 'Cancelado', puede_cancelar: false },
+          { ...TURNO, id: 3, estado: 'Ausente', puede_cancelar: false },
+        ],
+      },
+    })
+    renderApp(PATH)
+
+    for (const estado of ['Programado', 'Cancelado', 'Ausente']) {
+      expect(await screen.findByText(estado)).toBeInTheDocument()
+    }
+  })
+
+  it('el diálogo para cancelar empieza con el foco en «No, conservarlo»', async () => {
+    mockApi({ [HABILITADOS]: { body: [] }, [MIS_TURNOS]: { body: [TURNO] } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Cancelar el turno' }))
+
+    expect(screen.getByRole('button', { name: 'No, conservarlo' })).toHaveFocus()
   })
 
   it('un turno cuya hora ya pasó no se puede cancelar', async () => {

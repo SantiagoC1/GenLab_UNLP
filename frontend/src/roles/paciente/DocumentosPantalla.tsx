@@ -7,8 +7,8 @@ import { Button } from '../../components/Button'
 import { api, errorMessage } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
 import { MIS_TURNOS_KEY, formatearFechaHora, type Turno } from '../../lib/turnos'
-import { LoadingRows } from '../../components/Skeleton'
-import { PageHeader } from '../../components/PageHeader'
+import { PageContainer } from '../../components/PageContainer'
+import { EmptyState, PageHeader, SkeletonRows } from '../../components/ui'
 
 export default function DocumentosPantalla() {
   const [error, setError] = useState<string | null>(null)
@@ -26,14 +26,14 @@ export default function DocumentosPantalla() {
   }
 
   return (
-    <section>
+    <PageContainer>
       <PageHeader
         title="Orden de extracción y consentimiento informado"
-        reference="Escenario 21 · M6-RF6"
+        description="Descargá los documentos de tu turno vigente."
       />
 
-      <div className="mt-4 space-y-3">
-        {turnos.isPending && <LoadingRows rows={3} label="Cargando…" />}
+      <div className="space-y-3">
+        {turnos.isPending && <SkeletonRows rows={3} />}
         {turnos.isError && (
           <ErrorState onRetry={() => void turnos.refetch()} retrying={turnos.isFetching}>
             {errorMessage(turnos.error)}
@@ -43,19 +43,26 @@ export default function DocumentosPantalla() {
       </div>
 
       {turnos.data && vigentes.length === 0 && (
-        <p className="mt-4 text-sm text-muted">
-          No tenés un turno de extracción vigente.{' '}
-          <Link to="../turno" className="font-medium text-brand underline">
-            Sacar un turno
-          </Link>
-        </p>
+        <EmptyState
+          icon="file"
+          title="No tenés un turno de extracción vigente"
+          description="La orden y el consentimiento aparecen cuando sacás un turno."
+          action={
+            <Link
+              to="/paciente/turno"
+              className="press inline-flex min-h-11 items-center justify-center rounded-control border border-line bg-panel px-4 py-2 text-sm font-medium text-ink hover:bg-panel-2"
+            >
+              Sacar un turno
+            </Link>
+          }
+        />
       )}
 
-      <ul className="mt-6 space-y-4">
+      <ul className="grid gap-4 md:grid-cols-2">
         {vigentes.map((turno) => (
           <li
             key={turno.id}
-            className="max-w-xl rounded-card border border-hair bg-panel shadow-card p-4 text-sm"
+            className="rounded-card border border-hair bg-panel p-4 text-sm shadow-card"
           >
             <p className="font-medium text-ink">Estudio {turno.estudio_id}</p>
             <p>{formatearFechaHora(turno.inicio)}</p>
@@ -86,6 +93,6 @@ export default function DocumentosPantalla() {
           </li>
         ))}
       </ul>
-    </section>
+    </PageContainer>
   )
 }

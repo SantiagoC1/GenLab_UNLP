@@ -3,10 +3,11 @@ import type { IconName } from './Icon'
 /**
  * The one place that says how each state looks: icon + label + tone. Nothing else in the app
  * should map a state to a color. The three families are the ones of the platform: the study
- * (the 12 states of its life cycle), the answer of the obra social and the result of a payment.
+ * (the 12 states of its life cycle), the answer of the obra social, the result of a payment and
+ * the state of an extraction appointment.
  */
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
-export type StatusKind = 'estudio' | 'autorizacion' | 'pago'
+export type StatusKind = 'estudio' | 'autorizacion' | 'pago' | 'turno'
 
 export interface StatusInfo {
   label: string
@@ -59,10 +60,18 @@ export const PAYMENT_STATUS = {
   sin_pago: { label: 'Sin pago', tone: 'neutral', icon: 'circle' },
 } as const satisfies Record<string, StatusInfo>
 
+/** The state of an extraction appointment, by the value the backend sends. */
+export const TURN_STATUS = {
+  Programado: { label: 'Programado', tone: 'info', icon: 'calendar' },
+  Cancelado: { label: 'Cancelado', tone: 'neutral', icon: 'x' },
+  Ausente: { label: 'Ausente', tone: 'warning', icon: 'warning' },
+} as const satisfies Record<string, StatusInfo>
+
 const FAMILIES: Record<StatusKind, Record<string, StatusInfo>> = {
   estudio: STUDY_STATUS,
   autorizacion: AUTHORIZATION_STATUS,
   pago: PAYMENT_STATUS,
+  turno: TURN_STATUS,
 }
 
 /**

@@ -2,11 +2,13 @@ interface Props {
   steps: string[]
   /** Zero-based index of the current step. */
   current: number
+  /** Names the list of steps for screen readers. */
+  label?: string
 }
 
-export function Stepper({ steps, current }: Props) {
+export function Stepper({ steps, current, label = 'Pasos del estudio' }: Props) {
   return (
-    <nav aria-label="Pasos del estudio" className="mb-6">
+    <nav aria-label={label} className="mb-6">
       <ol className="flex items-start gap-1 sm:gap-2">
         {steps.map((step, index) => {
           const state = index < current ? 'done' : index === current ? 'current' : 'todo'

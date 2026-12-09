@@ -100,4 +100,18 @@ describe('StatusBadge', () => {
     expect(screen.getByText('Sin presupuesto')).toBeInTheDocument()
     expect(container.firstElementChild).toHaveClass('bg-warn-soft')
   })
+
+  it('los turnos de extracción tienen su propia familia', () => {
+    render(
+      <>
+        <StatusBadge kind="turno" status="Programado" />
+        <StatusBadge kind="turno" status="Cancelado" />
+        <StatusBadge kind="turno" status="Ausente" />
+      </>,
+    )
+
+    for (const label of ['Programado', 'Cancelado', 'Ausente']) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
+  })
 })
