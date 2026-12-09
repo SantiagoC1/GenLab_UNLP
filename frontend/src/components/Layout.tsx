@@ -25,12 +25,51 @@ const linkClass =
         : 'text-ink-soft hover:bg-panel-2 hover:text-ink',
     ].join(' ')
 
-/** What a collapsed menu shows on hover and on keyboard focus, since the text is not visible. */
+/**
+ * What a collapsed menu shows on hover and on keyboard focus, since the text is not visible.
+ * It is `position: fixed` and placed from the rect of its item, so the scrolling list of links
+ * cannot clip it. Hover counts only with a real pointer; a scroll hides it (the item moved).
+ */
 function Tip({ children }: { children: string }) {
+  const tip = useRef<HTMLSpanElement>(null)
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null)
+
+  useEffect(() => {
+    const host = tip.current?.parentElement
+    if (!host) return
+    const show = () => {
+      const rect = host.getBoundingClientRect()
+      setAt({ top: rect.top + rect.height / 2, left: rect.right + 12 })
+    }
+    const hide = () => setAt(null)
+    const onEnter = () => {
+      if (window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) show()
+    }
+    const onFocus = () => {
+      if (host.matches(':focus-visible')) show()
+    }
+    host.addEventListener('mouseenter', onEnter)
+    host.addEventListener('mouseleave', hide)
+    host.addEventListener('focusin', onFocus)
+    host.addEventListener('focusout', hide)
+    window.addEventListener('scroll', hide, true)
+    return () => {
+      host.removeEventListener('mouseenter', onEnter)
+      host.removeEventListener('mouseleave', hide)
+      host.removeEventListener('focusin', onFocus)
+      host.removeEventListener('focusout', hide)
+      window.removeEventListener('scroll', hide, true)
+    }
+  }, [])
+
   return (
     <span
+      ref={tip}
       aria-hidden="true"
-      className="pointer-events-none absolute top-1/2 left-full z-50 ml-3 hidden -translate-y-1/2 rounded-control bg-ink px-2.5 py-1.5 text-caption font-medium whitespace-nowrap text-panel opacity-0 shadow-float transition-opacity duration-150 ease-out group-hover-fine:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none lg:block"
+      style={at ? { top: at.top, left: at.left } : undefined}
+      className={`pointer-events-none fixed z-50 hidden -translate-y-1/2 rounded-control bg-ink px-2.5 py-1.5 text-caption font-medium whitespace-nowrap text-panel shadow-float transition-opacity duration-150 ease-out motion-reduce:transition-none lg:block ${
+        at ? 'opacity-100' : 'opacity-0'
+      }`}
     >
       {children}
     </span>
@@ -204,14 +243,14 @@ export function Layout() {
         id="main-navigation"
         ref={panel}
         data-collapsed={collapsed}
-        className={`${open ? 'animate-slide-in' : 'invisible'} fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto border-r border-hair bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:visible lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:max-w-none lg:shrink-0 lg:animate-none ${
+        className={`${open ? 'animate-slide-in' : 'invisible'} fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-hair bg-panel px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:visible lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:max-w-none lg:shrink-0 lg:animate-none ${
           collapsed
-            ? 'lg:w-[var(--layout-sidebar-collapsed)] lg:overflow-visible lg:p-3'
+            ? 'lg:w-[var(--layout-sidebar-collapsed)] lg:px-3 lg:pt-3 lg:pb-3'
             : 'lg:w-[var(--layout-sidebar)]'
         }`}
       >
         <div
-          className={`mb-4 flex items-center justify-between gap-2 ${collapsed ? 'lg:justify-center' : ''}`}
+          className={`mb-4 flex shrink-0 items-center justify-between gap-2 ${collapsed ? 'lg:justify-center' : ''}`}
         >
           <p className="flex items-center gap-2 text-lg font-semibold text-ink">
             <BrandLogo variant="icon" alt="" width="28" height="28" />
@@ -227,7 +266,11 @@ export function Layout() {
           </button>
         </div>
 
-        <nav aria-label="Principal" className="space-y-4" onClick={() => close(false)}>
+        <nav
+          aria-label="Principal"
+          className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1"
+          onClick={() => close(false)}
+        >
           {groups.map((group, index) => (
             <div
               key={group.title ?? 'menu'}
@@ -263,7 +306,7 @@ export function Layout() {
           </div>
         </nav>
 
-        <div className="mt-auto space-y-3 pt-6">
+        <div className="shrink-0 space-y-3 border-t border-hair pt-3">
           {collapsed && (
             <div className="hidden justify-center lg:flex">
               <ThemeToggle placement="side" />
