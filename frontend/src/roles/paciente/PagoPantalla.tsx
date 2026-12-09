@@ -131,7 +131,7 @@ export default function PagoPantalla() {
               ` (${formatearArs(pagar.data.total_pagado_ars)} en total)`}
             .{pagar.data.cupon && ` Se informó el uso del cupón ${pagar.data.cupon}.`} Tu estudio
             está Pagado y ya podés{' '}
-            <Link to="../turno" className="font-medium underline">
+            <Link to="/paciente/turno" className="font-medium underline">
               sacar tu turno de extracción
             </Link>
             .

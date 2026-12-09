@@ -161,7 +161,7 @@ export default function CoberturaPantalla() {
             {obraSocial === NO_FIGURA && (
               <Alert kind="info">
                 Si tu obra social no figura en la lista, solo podés pagar de forma particular.{' '}
-                <Link to="../pago" className="font-medium underline">
+                <Link to="/paciente/pago" className="font-medium underline">
                   Ir al pago particular
                 </Link>
               </Alert>

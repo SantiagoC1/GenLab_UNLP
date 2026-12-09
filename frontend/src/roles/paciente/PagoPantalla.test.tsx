@@ -172,6 +172,23 @@ describe('Pagar el estudio', () => {
     expect(sentTo(mock, PAGAR)).toEqual([{ metodo: 'transferencia' }])
   })
 
+  it('después de pagar, el enlace para sacar el turno es absoluto y no vuelve al inicio', async () => {
+    mockApi({
+      [ESTUDIOS]: { body: [CREADO] },
+      [MODO]: SIMULADOR,
+      [CUPONES]: { body: [] },
+      [PAGAR]: { status: 201, body: { estudio_id: 1, estado: 'Pagado', importe_usd: 590 } },
+    })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Pagar USD 590' }))
+
+    expect(
+      await screen.findByRole('link', { name: 'sacar tu turno de extracción' }),
+    ).toHaveAttribute('href', '/paciente/turno')
+  })
+
   it('no ofrece pagar un estudio con la cobertura de una obra social en curso', async () => {
     mockApi({
       [MODO]: SIMULADOR,
