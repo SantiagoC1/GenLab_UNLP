@@ -75,6 +75,17 @@ export function formatearFechaHora(iso: string): string {
   return `${formatearFecha(iso)}, ${formatearHora(iso)}`
 }
 
+/** Short form for a chip: "lun, 3 nov, 09:00". */
+export function formatearFechaCorta(iso: string): string {
+  const dia = new Date(iso).toLocaleDateString('es-AR', {
+    timeZone: ZONA,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  })
+  return `${dia.replace(/\./g, '')}, ${formatearHora(iso)}`
+}
+
 /** Whether the date and time already passed (`ahora` is only for tests). */
 export function yaPaso(iso: string, ahora: number = Date.now()): boolean {
   return new Date(iso).getTime() < ahora
