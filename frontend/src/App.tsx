@@ -62,9 +62,7 @@ export default function App() {
                     width="200"
                     className="h-auto w-48"
                   />
-                  <div className="w-36 shrink-0">
-                    <ThemeToggle compact />
-                  </div>
+                  <ThemeToggle />
                 </div>
                 <Screen />
                 <Footer />

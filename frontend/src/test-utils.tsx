@@ -72,8 +72,8 @@ export function sessionResponse(rol: Rol, mustChangePassword = false): SessionRe
 }
 
 /** Deja abierta una sesión con ese rol, como si la persona ya hubiera ingresado. */
-export function startTestSession(rol: Rol): void {
-  saveSession({ token: 'test-token', rol, mustChangePassword: false })
+export function startTestSession(rol: Rol, extra: { email?: string } = {}): void {
+  saveSession({ token: 'test-token', rol, mustChangePassword: false, ...extra })
 }
 
 /** Dibuja un componente suelto, con el proveedor de consultas. */

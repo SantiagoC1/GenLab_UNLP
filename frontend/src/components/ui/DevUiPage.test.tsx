@@ -45,7 +45,7 @@ describe('La página /dev/ui', () => {
   it('tiene el selector de tema para revisar los dos', () => {
     renderPage()
 
-    expect(screen.getByRole('group', { name: 'Tema' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tema' })).toBeInTheDocument()
   })
 
   it('el filtro y la búsqueda de la demostración funcionan', async () => {

@@ -88,6 +88,7 @@ for (const [theme, tokens] of Object.entries(themes)) {
     check(`ink on ${soft}`, 'ink', soft, 4.5)
   }
   check('muted on brand-soft', 'muted', 'brand-soft', 4.5)
+  check('panel on ink (tooltip of the menu)', 'panel', 'ink', 4.5)
   check('signal on panel', 'signal', 'panel', 4.5)
   check('signal on bg', 'signal', 'bg', 4.5)
   // Status colors as text: on the surfaces, on their soft background and on the tinted overlays.
