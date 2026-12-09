@@ -8,7 +8,7 @@ def insert(row: dict) -> None:
     supabase_admin.table("audit_log").insert(row).execute()
 
 
-def list_entries(entity: str | None) -> list[dict]:
+def list_entries(entity: str | None, entity_id: str | None = None) -> list[dict]:
     """Las últimas entradas, de la más nueva a la más vieja.
 
     Con `entity` trae solo las de ese tipo. Incluye el nombre de quien
@@ -23,4 +23,6 @@ def list_entries(entity: str | None) -> list[dict]:
     )
     if entity:
         query = query.eq("entity", entity)
+    if entity_id:
+        query = query.eq("entity_id", entity_id)
     return query.execute().data

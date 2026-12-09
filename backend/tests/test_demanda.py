@@ -501,3 +501,27 @@ def test_new_court_decision_after_rejection_creates_new_notifications(
         assert notifications[0].id != notifications[1].id
 
         assert all(notification.estudio_id == 1 for notification in notifications)
+
+
+def test_sending_the_court_decision_is_audited_without_the_file(client, entorno, audit_entries):
+    audit_entries.clear()
+
+    assert enviar(client).status_code == 201
+
+    assert audit_entries == [
+        {
+            "entity": "estudio",
+            "entity_id": "1",
+            "action": "modificacion",
+            "changed_by": "u-sesion",
+            "details": {"cambio": "demanda"},
+        }
+    ]
+
+
+def test_a_refused_court_decision_is_not_audited(client, entorno, audit_entries):
+    audit_entries.clear()
+
+    assert enviar(client, b"esto es un texto").status_code == 422
+
+    assert audit_entries == []

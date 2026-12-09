@@ -506,3 +506,22 @@ def test_resampling_rejects_negative_analysis_id(client, en_analisis):
     assert response.status_code == 422
 
     assert en_analisis[0].obtener(1).estado == EstadoEstudio.EN_ANALISIS_POR_UN_BIOINFORMATICO
+
+
+def test_a_resampling_is_audited_with_the_reason_and_no_clinical_detail(
+    client, entorno, audit_entries
+):
+    estudios, _, _ = entorno
+    notificar(client, 3)
+    llevar_a(estudios, HACIA_COREA[1:])
+    audit_entries.clear()
+
+    r = pedir(client, "Sospecha de hemólisis en el paciente.")
+
+    assert r.status_code == 200, r.text
+    (entrada,) = audit_entries
+    assert (entrada["entity"], entrada["entity_id"], entrada["action"]) == ("estudio", "1", "alta")
+    assert entrada["changed_by"] == "u-sesion"
+    assert entrada["details"]["cambio"] == "remuestreo"
+    assert entrada["details"]["motivo"] == MOTIVO_CALIDAD
+    assert "hemólisis" not in str(entrada["details"])

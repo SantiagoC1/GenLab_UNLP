@@ -143,3 +143,25 @@ def test_cambiar_el_estado_deja_el_historial():
     ]
     with pytest.raises(BusinessRuleError):
         repositorio.cambiar_estado(1, EstadoEstudio.CREADO, ahora)
+
+
+def test_choosing_the_coverage_is_audited_with_the_obra_social_and_nothing_about_the_patient(
+    client, entorno, audit_entries
+):
+    client.post("/presupuesto_pago/mis-estudios/1/cobertura", json={"obra_social": "OSDE"})
+
+    assert audit_entries == [
+        {
+            "entity": "estudio",
+            "entity_id": "1",
+            "action": "modificacion",
+            "changed_by": "u-sesion",
+            "details": {"cambio": "cobertura", "obra_social": "OSDE"},
+        }
+    ]
+
+
+def test_a_refused_coverage_is_not_audited(client, entorno, audit_entries):
+    client.post("/presupuesto_pago/mis-estudios/1/cobertura", json={"obra_social": "No existe"})
+
+    assert audit_entries == []

@@ -512,3 +512,35 @@ def test_successive_coverage_resolutions_create_distinct_notifications(
     assert any("autorizó" in message for message in messages)
 
     assert integration.crear_aviso.call_count == 3
+
+
+def test_the_answer_of_the_obra_social_is_audited_without_the_reason(
+    client, entorno, audit_entries
+):
+    audit_entries.clear()
+
+    responder(client, "Rechazado", "No cubre estudios genéticos.")
+
+    assert audit_entries == [
+        {
+            "entity": "estudio",
+            "entity_id": "1",
+            "action": "autorizacion",
+            "changed_by": "u-sesion",
+            "details": {"cambio": "autorizacion", "resultado": "Rechazado"},
+        }
+    ]
+
+
+def test_an_authorization_is_audited_with_its_percentage(client, entorno, audit_entries):
+    audit_entries.clear()
+
+    responder(client, "Autorizado")
+
+    (entrada,) = audit_entries
+    assert entrada["action"] == "autorizacion"
+    assert entrada["details"] == {
+        "cambio": "autorizacion",
+        "resultado": "Autorizado",
+        "porcentaje": 80,
+    }

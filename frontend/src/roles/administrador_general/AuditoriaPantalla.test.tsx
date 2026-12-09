@@ -60,4 +60,81 @@ describe('Auditoría', () => {
 
     expect(await screen.findByText('Todavía no hay modificaciones.')).toBeInTheDocument()
   })
+
+  it('describe las modificaciones de un estudio sin datos del paciente', async () => {
+    mockApi({
+      'GET /auditoria': {
+        body: [
+          {
+            id: 5,
+            entity: 'estudio',
+            entity_id: '7',
+            action: 'alta',
+            changed_at: '2026-12-03T10:00:00+00:00',
+            changed_by_name: 'Lucía Fernández',
+            details: { cambio: 'pago', payment_id: '1001', importe: '1000.00', moneda: 'ARS' },
+          },
+          {
+            id: 4,
+            entity: 'estudio',
+            entity_id: '7',
+            action: 'autorizacion',
+            changed_at: '2026-12-03T09:00:00+00:00',
+            changed_by_name: 'Mario López',
+            details: { cambio: 'autorizacion', resultado: 'Autorizado', porcentaje: 80 },
+          },
+        ],
+      },
+    })
+    renderWithQuery(<AuditoriaPantalla />)
+
+    expect(
+      await screen.findByText('Estudio #7 · Pago confirmado · Pago 1001 · 1000.00 ARS'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Estudio #7 · Respuesta de la obra social · Resultado Autorizado · Cobertura 80%',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText('Estudio')).toHaveLength(3) // the option and two rows
+    expect(screen.getByText('Autorización')).toBeInTheDocument()
+  })
+
+  it('muestra una entidad desconocida con sus valores simples', async () => {
+    mockApi({
+      'GET /auditoria': {
+        body: [
+          {
+            id: 6,
+            entity: 'lote',
+            entity_id: '3',
+            action: 'modificacion',
+            changed_at: '2026-12-03T10:00:00+00:00',
+            changed_by_name: null,
+            details: { operation: 'study_detached_for_resampling', study_id: 7, nested: { a: 1 } },
+          },
+        ],
+      },
+    })
+    renderWithQuery(<AuditoriaPantalla />)
+
+    expect(
+      await screen.findByText('operation: study_detached_for_resampling · study id: 7'),
+    ).toBeInTheDocument()
+  })
+
+  it('filtra por el número de la entidad', async () => {
+    const mock = mockApi({ 'GET /auditoria': { body: ENTRIES } })
+    renderWithQuery(<AuditoriaPantalla />)
+    await screen.findByText('Ana Pérez · DNI 30123456')
+    const user = userEvent.setup()
+
+    await user.selectOptions(screen.getByLabelText('Tipo'), 'estudio')
+    await user.type(screen.getByLabelText('Número'), '7')
+
+    await screen.findByText('Ana Pérez · DNI 30123456')
+    const last = queriesTo(mock, 'GET /auditoria').at(-1)
+    expect(last?.get('entity')).toBe('estudio')
+    expect(last?.get('entity_id')).toBe('7')
+  })
 })

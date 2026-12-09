@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.enums import EstadoEstudio
 from app.core.errors import BusinessRuleError, InvalidIntegration
 from app.integrations.mercadopago import MercadoPagoIntegracion, PagoNoEncontrado
+from app.modules.auditoria.service import record_audit_safely
 from app.modules.presupuesto_pago.importes import convertir_a_ars, total_pagado_ars
 from app.modules.presupuesto_pago.paciente import (
     PacienteServicio,
@@ -204,6 +205,19 @@ class MercadoPagoServicio:
 
         estudio = self.repositorio.cambiar_estado(
             estudio.id, EstadoEstudio.PAGADO, ahora, usuario_id
+        )
+        # Only the payment id, the amount and the currency: nothing about the card.
+        record_audit_safely(
+            "estudio",
+            str(estudio.id),
+            "alta",
+            usuario_id,
+            {
+                "cambio": "pago",
+                "payment_id": str(pago["id"]),
+                "importe": str(pago["amount"]),
+                "moneda": pago["currency_id"],
+            },
         )
         avisado = notify_study_safely(
             integration=self.paciente.avisos,
