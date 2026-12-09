@@ -34,6 +34,8 @@ export function PageHeader({
   children,
 }: {
   title: string
+  /** Internal scenario reference. Accepted for compatibility with the old header, never rendered. */
+  reference?: string
   description?: ReactNode
   breadcrumbs?: Breadcrumb[]
   primaryAction?: ReactNode
@@ -71,13 +73,13 @@ export function PageHeader({
           </ol>
         </nav>
       )}
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-x-4">
         <div className="min-w-0">
           <h1 className="text-title font-semibold text-ink">{title}</h1>
           {description && <p className="mt-1 max-w-prose text-sm text-muted">{description}</p>}
         </div>
         {(secondaryActions || primaryAction) && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
             {secondaryActions}
             {primaryAction}
           </div>

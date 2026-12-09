@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { THEME_STORAGE_KEY, syncThemeFromStorage } from '../lib/theme'
 import { mockApi, renderApp, startTestSession } from '../test-utils'
@@ -22,33 +22,60 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+/** Opens the menu and returns the option with that name. */
+async function openMenu(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Tema' }))
+  return screen.getByRole('menu', { name: 'Tema' })
+}
+
+async function choose(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await openMenu(user)
+  await user.click(screen.getByRole('menuitemradio', { name }))
+}
+
 describe('El selector de tema', () => {
-  it('ofrece claro, oscuro y sistema, y por defecto está en sistema', () => {
+  it('es un botón chico con el título del tema activo, y por defecto está en sistema', () => {
     render(<ThemeToggle />)
 
-    const grupo = screen.getByRole('group', { name: 'Tema' })
-    expect(grupo).toBeInTheDocument()
-    expect(screen.getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual([
-      'light',
-      'dark',
-      'system',
-    ])
-    expect(screen.getByRole('radio', { name: 'Sistema' })).toBeChecked()
+    const boton = screen.getByRole('button', { name: 'Tema' })
+    expect(boton).toHaveAttribute('title', 'Tema: Sistema')
+    expect(boton).toHaveAttribute('aria-haspopup', 'menu')
+    expect(boton).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
-  it('al elegir oscuro cambia la página, lo guarda y marca la opción', async () => {
+  it('el menú ofrece claro, oscuro y sistema, y marca el activo', async () => {
     const user = userEvent.setup()
     render(<ThemeToggle />)
 
-    await user.click(screen.getByRole('radio', { name: 'Oscuro' }))
+    const menu = await openMenu(user)
+
+    expect(
+      within(menu)
+        .getAllByRole('menuitemradio')
+        .map((o) => o.textContent),
+    ).toEqual(['Claro', 'Oscuro', 'Sistema'])
+    expect(screen.getByRole('menuitemradio', { name: 'Sistema' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Tema' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('al elegir oscuro cambia la página, lo guarda, cierra el menú y marca la opción', async () => {
+    const user = userEvent.setup()
+    render(<ThemeToggle />)
+
+    await choose(user, 'Oscuro')
 
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(document.documentElement.style.colorScheme).toBe('dark')
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')
-    expect(screen.getByRole('radio', { name: 'Oscuro' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: 'Sistema' })).not.toBeChecked()
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tema' })).toHaveAttribute('title', 'Tema: Oscuro')
 
-    await user.click(screen.getByRole('radio', { name: 'Claro' }))
+    await openMenu(user)
+    expect(screen.getByRole('menuitemradio', { name: 'Oscuro' })).toBeChecked()
+    expect(screen.getByRole('menuitemradio', { name: 'Sistema' })).not.toBeChecked()
+
+    await user.click(screen.getByRole('menuitemradio', { name: 'Claro' }))
     expect(document.documentElement.dataset.theme).toBe('light')
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light')
   })
@@ -56,7 +83,7 @@ describe('El selector de tema', () => {
   it('la elección se mantiene al volver a abrir la aplicación', async () => {
     const user = userEvent.setup()
     const primera = render(<ThemeToggle />)
-    await user.click(screen.getByRole('radio', { name: 'Oscuro' }))
+    await choose(user, 'Oscuro')
     primera.unmount()
 
     // a new visit: the state of the app is read again from the storage
@@ -65,7 +92,7 @@ describe('El selector de tema', () => {
     render(<ThemeToggle />)
 
     expect(document.documentElement.dataset.theme).toBe('dark')
-    expect(screen.getByRole('radio', { name: 'Oscuro' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Tema' })).toHaveAttribute('title', 'Tema: Oscuro')
   })
 
   it('con "sistema" toma el modo del sistema', async () => {
@@ -73,31 +100,60 @@ describe('El selector de tema', () => {
     const user = userEvent.setup()
     render(<ThemeToggle />)
 
-    await user.click(screen.getByRole('radio', { name: 'Claro' }))
+    await choose(user, 'Claro')
     expect(document.documentElement.dataset.theme).toBe('light')
-    await user.click(screen.getByRole('radio', { name: 'Sistema' }))
+    await choose(user, 'Sistema')
 
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('system')
   })
 
-  it('se maneja con el teclado: las flechas pasan de una opción a otra', async () => {
+  it('se maneja con el teclado: Enter abre, las flechas navegan, Enter elige', async () => {
     const user = userEvent.setup()
     render(<ThemeToggle />)
 
-    screen.getByRole('radio', { name: 'Sistema' }).focus()
-    await user.keyboard('{ArrowLeft}')
+    screen.getByRole('button', { name: 'Tema' }).focus()
+    await user.keyboard('{Enter}')
+    // opens with the focus on the chosen option (Sistema)
+    expect(screen.getByRole('menuitemradio', { name: 'Sistema' })).toHaveFocus()
 
-    expect(screen.getByRole('radio', { name: 'Oscuro' })).toBeChecked()
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('menuitemradio', { name: 'Oscuro' })).toHaveFocus()
+    await user.keyboard('{ArrowDown}{ArrowDown}')
+    // wraps around to the first one
+    expect(screen.getByRole('menuitemradio', { name: 'Claro' })).toHaveFocus()
+
+    await user.keyboard('{ArrowDown}{Enter}')
     expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tema' })).toHaveFocus()
   })
 
-  it('la versión compacta conserva los nombres para el lector de pantalla', () => {
-    render(<ThemeToggle compact />)
+  it('Esc cierra el menú y devuelve el foco al botón sin cambiar el tema', async () => {
+    const user = userEvent.setup()
+    render(<ThemeToggle />)
 
-    for (const nombre of ['Claro', 'Oscuro', 'Sistema']) {
-      expect(screen.getByRole('radio', { name: nombre })).toBeInTheDocument()
-    }
+    await openMenu(user)
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tema' })).toHaveFocus()
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull()
+  })
+
+  it('un clic afuera cierra el menú', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <ThemeToggle />
+        <p>Afuera</p>
+      </>,
+    )
+
+    await openMenu(user)
+    await user.click(screen.getByText('Afuera'))
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
   it('no guarda nada si el almacenamiento está bloqueado, pero igual cambia el tema', async () => {
@@ -107,7 +163,7 @@ describe('El selector de tema', () => {
     const user = userEvent.setup()
     render(<ThemeToggle />)
 
-    await user.click(screen.getByRole('radio', { name: 'Oscuro' }))
+    await choose(user, 'Oscuro')
 
     expect(document.documentElement.dataset.theme).toBe('dark')
     vi.restoreAllMocks()
@@ -129,7 +185,7 @@ describe('El logo sigue al tema', () => {
       '/brand/01_horizontal_light_transparente.svg',
     )
 
-    await user.click(screen.getByRole('radio', { name: 'Oscuro' }))
+    await choose(user, 'Oscuro')
 
     expect(screen.getByAltText('GenLab')).toHaveAttribute(
       'src',
@@ -147,7 +203,7 @@ describe('Dónde está el selector', () => {
     mockApi({})
     renderApp('/ingresar')
 
-    expect(await screen.findByRole('group', { name: 'Tema' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Tema' })).toBeInTheDocument()
     expect(screen.getByAltText('GenLab, genética y biotecnología')).toBeInTheDocument()
   })
 
@@ -156,6 +212,6 @@ describe('Dónde está el selector', () => {
     mockApi({ 'GET /presupuesto_pago/mis-estudios': { body: [] } })
     renderApp('/paciente/estudios')
 
-    expect(await screen.findByRole('group', { name: 'Tema' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Tema' })).toBeInTheDocument()
   })
 })

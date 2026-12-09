@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 interface Props {
   title: string
-  /** Internal scenario reference. Only shown in development, never to the user. */
+  /** Internal scenario reference. Accepted so screens keep compiling, but never rendered. */
   reference?: string
   /** One line under the title that says what the screen is for. */
   description?: string
@@ -12,18 +12,17 @@ interface Props {
 }
 
 /** The title block every screen starts with: h1, optional description and primary action. */
-export function PageHeader({ title, reference, description, actions, children }: Props) {
+export function PageHeader({ title, description, actions, children }: Props) {
   return (
     <header className="mb-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-x-4">
         <div className="min-w-0">
           <h1 className="text-title font-semibold text-ink">{title}</h1>
-          {description && <p className="mt-1 text-sm text-muted">{description}</p>}
-          {import.meta.env.DEV && reference && (
-            <p className="mt-1 text-sm text-muted">{reference}</p>
-          )}
+          {description && <p className="mt-1 max-w-prose text-sm text-muted">{description}</p>}
         </div>
-        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        {actions && (
+          <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">{actions}</div>
+        )}
       </div>
       {children}
     </header>

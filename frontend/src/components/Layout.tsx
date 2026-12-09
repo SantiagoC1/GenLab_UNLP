@@ -264,9 +264,11 @@ export function Layout() {
         </nav>
 
         <div className="mt-auto space-y-3 pt-6">
-          <div className={collapsed ? 'lg:[&_div]:flex-col' : ''}>
-            <ThemeToggle compact={collapsed} />
-          </div>
+          {collapsed && (
+            <div className="hidden justify-center lg:flex">
+              <ThemeToggle placement="side" />
+            </div>
+          )}
 
           <div
             className={`group relative flex items-center gap-3 rounded-control bg-panel-2 p-2 ${
@@ -279,7 +281,7 @@ export function Layout() {
             >
               {initial}
             </span>
-            <span className={`min-w-0 ${collapsed ? 'lg:sr-only' : ''}`}>
+            <span className={`min-w-0 flex-1 ${collapsed ? 'lg:sr-only' : ''}`}>
               <span
                 title={session?.email}
                 className="block truncate text-caption font-medium text-ink"
@@ -287,9 +289,18 @@ export function Layout() {
                 {identity}
               </span>
               {session?.email && (
-                <span className="block truncate text-micro text-muted">{ETIQUETA_ROL[rol]}</span>
+                <span
+                  title={ETIQUETA_ROL[rol]}
+                  className="line-clamp-2 text-micro leading-snug text-muted"
+                >
+                  {ETIQUETA_ROL[rol]}
+                </span>
               )}
             </span>
+            {/* Below 1024px the menu is a drawer and never collapsed, so the button always goes here */}
+            <div className={collapsed ? 'lg:hidden' : ''}>
+              <ThemeToggle placement="up" />
+            </div>
             {collapsed && <Tip>{`${identity} · ${ETIQUETA_ROL[rol]}`}</Tip>}
           </div>
 

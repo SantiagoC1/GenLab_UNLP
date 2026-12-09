@@ -168,7 +168,7 @@ function Demo() {
           ]}
         />
       </PageHeader>
-      <div className="max-w-xs">
+      <div className="flex justify-end">
         <ThemeToggle />
       </div>
 

@@ -1,93 +1,147 @@
-import { useId, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTheme, type ThemePreference } from '../lib/theme'
+import { Icon, type IconName } from './ui'
 
 interface Option {
   value: ThemePreference
   label: string
-  icon: ReactNode
+  icon: IconName
 }
 
-const ICON = {
-  width: 18,
-  height: 18,
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 2,
-  strokeLinecap: 'round',
-  strokeLinejoin: 'round',
-  'aria-hidden': true,
-  className: 'shrink-0',
-} as const
-
 const OPTIONS: Option[] = [
-  {
-    value: 'light',
-    label: 'Claro',
-    icon: (
-      <svg {...ICON}>
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-      </svg>
-    ),
-  },
-  {
-    value: 'dark',
-    label: 'Oscuro',
-    icon: (
-      <svg {...ICON}>
-        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-      </svg>
-    ),
-  },
-  {
-    value: 'system',
-    label: 'Sistema',
-    icon: (
-      <svg {...ICON}>
-        <rect x="3" y="4" width="18" height="12" rx="2" />
-        <path d="M8 20h8M12 16v4" />
-      </svg>
-    ),
-  },
+  { value: 'light', label: 'Claro', icon: 'sun' },
+  { value: 'dark', label: 'Oscuro', icon: 'moon' },
+  { value: 'system', label: 'Sistema', icon: 'monitor' },
 ]
 
+/** Where the menu opens, so it never leaves the screen: up from the menu footer, to the side of a collapsed menu, or down. */
+export type ThemeMenuPlacement = 'down' | 'up' | 'side'
+
+const PLACEMENT: Record<ThemeMenuPlacement, string> = {
+  down: 'top-full right-0 mt-2',
+  up: 'bottom-full right-0 mb-2',
+  side: 'bottom-0 left-full ml-3',
+}
+
 /**
- * Chooses the theme of the interface: light, dark, or the one of the system. A group of radio
- * buttons, so the arrow keys move between the options and a screen reader reads which one is
- * chosen. The chosen one is also told by its filled background and its stronger text, not by
- * color alone. `compact` shows only the icons (the names stay as the accessible names).
+ * Chooses the theme of the interface: light, dark, or the one of the system. A small icon-only
+ * button (the icon is the active theme) that opens a menu with the three options, each with its
+ * icon and name; the active one is marked with a check, not by color alone.
+ *
+ * Keyboard: Enter/Space/ArrowDown open it, the arrows move (Home/End too), Enter/Space choose,
+ * Esc closes and gives the focus back to the button.
  */
-export function ThemeToggle({ compact = false }: { compact?: boolean }) {
+export function ThemeToggle({ placement = 'down' }: { placement?: ThemeMenuPlacement }) {
   const { preference, setPreference } = useTheme()
-  const name = useId()
+  const menuId = useId()
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const items = useRef<(HTMLButtonElement | null)[]>([])
+
+  const active = OPTIONS.find((o) => o.value === preference) ?? OPTIONS[2]
+
+  const close = (restoreFocus: boolean) => {
+    setOpen(false)
+    if (restoreFocus) button.current?.focus()
+  }
+
+  // When it opens, the focus goes to the chosen option.
+  useEffect(() => {
+    if (!open) return
+    const index = Math.max(
+      0,
+      OPTIONS.findIndex((o) => o.value === preference),
+    )
+    items.current[index]?.focus()
+    // Only when it opens: choosing an option closes it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  // A click outside closes it.
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [open])
+
+  const onMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const current = items.current.findIndex((el) => el === document.activeElement)
+    const move = (to: number) => {
+      e.preventDefault()
+      items.current[(to + OPTIONS.length) % OPTIONS.length]?.focus()
+    }
+    if (e.key === 'ArrowDown') move(current + 1)
+    else if (e.key === 'ArrowUp') move(current - 1)
+    else if (e.key === 'Home') move(0)
+    else if (e.key === 'End') move(OPTIONS.length - 1)
+    else if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      close(true)
+    } else if (e.key === 'Tab') setOpen(false)
+  }
 
   return (
-    <fieldset className="min-w-0">
-      <legend className={compact ? 'sr-only' : 'mb-1 text-sm font-medium text-ink-soft'}>
-        Tema
-      </legend>
-      <div className="flex rounded-control border border-line bg-panel p-0.5">
-        {OPTIONS.map((option) => (
-          <label key={option.value} className="min-w-0 flex-1">
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={preference === option.value}
-              onChange={() => setPreference(option.value)}
-              className="peer sr-only"
-            />
-            <span
-              title={compact ? option.label : undefined}
-              className={`press flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-sm text-ink-soft hover:bg-panel-2 peer-checked:bg-brand-solid peer-checked:font-semibold peer-checked:text-on-brand peer-checked:hover:bg-brand-hover peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand`}
-            >
-              {option.icon}
-              <span className={compact ? 'sr-only' : ''}>{option.label}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <div ref={root} className="relative">
+      <button
+        ref={button}
+        type="button"
+        aria-label="Tema"
+        title={`Tema: ${active.label}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' && !open) {
+            e.preventDefault()
+            setOpen(true)
+          }
+        }}
+        className="press flex size-9 items-center justify-center rounded-control text-ink-soft transition-colors duration-150 ease-out hover:bg-panel-2 hover:text-ink motion-reduce:transition-none"
+      >
+        <Icon name={active.icon} size={18} />
+      </button>
+
+      {open && (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label="Tema"
+          onKeyDown={onMenuKeyDown}
+          className={`absolute z-50 w-40 animate-fade-in rounded-control border border-line bg-panel p-1 shadow-float ${PLACEMENT[placement]}`}
+        >
+          {OPTIONS.map((option, index) => {
+            const chosen = option.value === preference
+            return (
+              <button
+                key={option.value}
+                ref={(el) => {
+                  items.current[index] = el
+                }}
+                type="button"
+                role="menuitemradio"
+                aria-checked={chosen}
+                onClick={() => {
+                  setPreference(option.value)
+                  close(true)
+                }}
+                className={`flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors duration-150 ease-out hover:bg-panel-2 focus-visible:bg-panel-2 motion-reduce:transition-none ${
+                  chosen ? 'font-semibold text-ink' : 'text-ink-soft'
+                }`}
+              >
+                <Icon name={option.icon} size={18} />
+                <span className="flex-1">{option.label}</span>
+                {chosen && <Icon name="check" size={16} />}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
   )
 }
