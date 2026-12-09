@@ -62,6 +62,22 @@ describe('Elegir la cobertura por obra social', () => {
     ).toBeDisabled()
   })
 
+  it('el enlace al pago particular es absoluto y no vuelve al inicio', async () => {
+    mockApi({ [ESTUDIOS]: { body: [ESTUDIO] }, [OBRAS]: { body: LISTA } })
+    renderApp(PATH)
+    const user = userEvent.setup()
+
+    await user.selectOptions(
+      await screen.findByLabelText('Obra social'),
+      'Mi obra social no figura en la lista',
+    )
+
+    expect(screen.getByRole('link', { name: 'Ir al pago particular' })).toHaveAttribute(
+      'href',
+      '/paciente/pago',
+    )
+  })
+
   it('muestra el error que devuelve el servidor', async () => {
     mockApi({
       [ESTUDIOS]: { body: [ESTUDIO] },
