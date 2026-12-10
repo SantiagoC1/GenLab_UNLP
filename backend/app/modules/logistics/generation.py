@@ -10,11 +10,11 @@ from app.integrations.optimizacion_recorrido import (
     OptimizacionRecorridoIntegracion,
 )
 from app.modules.logistics import repository
-from app.modules.turnos.reglas import FERIADOS
+from app.modules.turnos.reglas import es_feriado
 
 
 def is_business_day(route_date: date) -> bool:
-    return route_date.weekday() < 5 and route_date not in FERIADOS
+    return route_date.weekday() < 5 and not es_feriado(route_date)
 
 
 def coordinate_key(
