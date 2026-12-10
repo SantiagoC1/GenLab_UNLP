@@ -277,9 +277,7 @@ export default function RetiroDeMuestrasPantalla() {
           ) : stops.length === 0 ? (
             <Alert kind="info">No hay muestras pendientes de retiro para hoy.</Alert>
           ) : allPickupsCompleted ? (
-            <p className="rounded-lg bg-ok-soft p-3 text-ok">
-              Se completaron todos los retiros del recorrido.
-            </p>
+            <Alert kind="success">Se completaron todos los retiros del recorrido.</Alert>
           ) : null}
 
           {requiresRefresh && (

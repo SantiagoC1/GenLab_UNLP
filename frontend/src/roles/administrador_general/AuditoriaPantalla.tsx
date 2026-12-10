@@ -1,13 +1,10 @@
 import { useState } from 'react'
 import { EmptyState } from '../../components/EmptyState'
-import { ErrorState } from '../../components/ErrorState'
 import { PageContainer } from '../../components/PageContainer'
 import { PageHeader } from '../../components/PageHeader'
 import { SelectField } from '../../components/SelectField'
-import { LoadingBlock } from '../../components/Skeleton'
-import { TD_CLASS, TH_CLASS, Table } from '../../components/Table'
 import { TextField } from '../../components/TextField'
-import { formatDateTime } from '../../components/ui'
+import { DataTable, formatDateTime, type Column } from '../../components/ui'
 import {
   ACTION_LABELS,
   ENTITY_LABELS,
@@ -53,46 +50,48 @@ export default function AuditoriaPantalla() {
   )
 }
 
-/** La tabla de modificaciones, o el estado de carga, de error o vacío. */
-function AuditTable({ query }: { query: ReturnType<typeof useAuditEntries> }) {
-  if (query.isPending) return <LoadingBlock />
-  if (query.isError) {
-    return <ErrorState onRetry={() => void query.refetch()}>{query.error.message}</ErrorState>
-  }
-  if (query.data.length === 0) return <EmptyState>Todavía no hay modificaciones.</EmptyState>
+const COLUMNS: Column<AuditEntry>[] = [
+  {
+    id: 'fecha',
+    header: 'Fecha',
+    cell: (e) => formatDateTime(e.changed_at),
+    sortValue: (e) => e.changed_at,
+    primary: true,
+  },
+  {
+    id: 'usuario',
+    header: 'Usuario',
+    cell: (e) => e.changed_by_name ?? '—',
+    sortValue: (e) => e.changed_by_name ?? '',
+  },
+  {
+    id: 'tipo',
+    header: 'Tipo',
+    cell: (e) => ENTITY_LABELS[e.entity] ?? e.entity,
+    sortValue: (e) => ENTITY_LABELS[e.entity] ?? e.entity,
+  },
+  {
+    id: 'accion',
+    header: 'Acción',
+    cell: (e) => ACTION_LABELS[e.action] ?? e.action,
+  },
+  { id: 'cambio', header: 'Qué cambió', cell: (e) => describeEntry(e) },
+]
 
+/** La tabla de modificaciones, con su estado de carga, de error o vacío. */
+function AuditTable({ query }: { query: ReturnType<typeof useAuditEntries> }) {
   return (
-    <Table caption="Modificaciones registradas">
-      <thead>
-        <tr>
-          <th scope="col" className={TH_CLASS}>
-            Fecha
-          </th>
-          <th scope="col" className={TH_CLASS}>
-            Usuario
-          </th>
-          <th scope="col" className={TH_CLASS}>
-            Tipo
-          </th>
-          <th scope="col" className={TH_CLASS}>
-            Acción
-          </th>
-          <th scope="col" className={TH_CLASS}>
-            Qué cambió
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {query.data.map((entry: AuditEntry) => (
-          <tr key={entry.id}>
-            <td className={TD_CLASS}>{formatDateTime(entry.changed_at)}</td>
-            <td className={TD_CLASS}>{entry.changed_by_name ?? '—'}</td>
-            <td className={TD_CLASS}>{ENTITY_LABELS[entry.entity] ?? entry.entity}</td>
-            <td className={TD_CLASS}>{ACTION_LABELS[entry.action] ?? entry.action}</td>
-            <td className={TD_CLASS}>{describeEntry(entry)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+    <DataTable
+      caption="Modificaciones registradas"
+      columns={COLUMNS}
+      rows={query.data ?? []}
+      getRowId={(e) => e.id}
+      defaultDensity="compact"
+      maxHeightClass="max-h-[70vh]"
+      loading={query.isPending}
+      error={query.isError ? query.error.message : null}
+      onRetry={() => void query.refetch()}
+      empty={<EmptyState>Todavía no hay modificaciones.</EmptyState>}
+    />
   )
 }

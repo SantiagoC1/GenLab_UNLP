@@ -9,7 +9,7 @@ import { ErrorState } from '../../components/ErrorState'
 import { PageContainer } from '../../components/PageContainer'
 import { PageHeader } from '../../components/PageHeader'
 import { LoadingBlock } from '../../components/Skeleton'
-import { Table, TD_CLASS, TH_CLASS } from '../../components/Table'
+import { DataTable, type Column } from '../../components/ui'
 import { TextField } from '../../components/TextField'
 import { Button } from '../../components/Button'
 import { ApiError } from '../../lib/api'
@@ -491,76 +491,28 @@ function DelaysSection({
             {d.overdue.length === 0 ? (
               <EmptyState>Ningún estudio lleva ese tiempo sin pagar.</EmptyState>
             ) : (
-              <Table caption="Estudios con presupuesto sin pagar">
-                <thead>
-                  <tr>
-                    <th scope="col" className={TH_CLASS}>
-                      Estudio
-                    </th>
-                    <th scope="col" className={TH_CLASS}>
-                      Paciente
-                    </th>
-                    <th scope="col" className={TH_CLASS}>
-                      Saldo
-                    </th>
-                    <th scope="col" className={TH_CLASS}>
-                      Días sin pagar
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {d.overdue.map((row) => (
-                    <tr key={row.study_id}>
-                      <th scope="row" className={`${TD_CLASS} font-medium`}>
-                        #{row.study_id}
-                      </th>
-                      <td className={TD_CLASS}>{row.patient}</td>
-                      <td className={TD_CLASS}>{formatUsd(row.balance_usd)}</td>
-                      <td className={TD_CLASS}>{formatInteger(row.days_waiting)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
+              <DataTable
+                caption="Estudios con presupuesto sin pagar"
+                columns={OVERDUE_COLUMNS}
+                rows={d.overdue}
+                getRowId={(row) => row.study_id}
+                defaultDensity="compact"
+                maxHeightClass="max-h-96"
+              />
             )}
             {d.pending_authorizations.length > 0 && (
               <>
                 <h3 className="text-sm font-semibold text-ink">
                   ¿Qué obras sociales demoran la respuesta? Autorizaciones pendientes
                 </h3>
-                <Table caption="Autorizaciones de obra social pendientes">
-                  <thead>
-                    <tr>
-                      <th scope="col" className={TH_CLASS}>
-                        Estudio
-                      </th>
-                      <th scope="col" className={TH_CLASS}>
-                        Paciente
-                      </th>
-                      <th scope="col" className={TH_CLASS}>
-                        Obra social
-                      </th>
-                      <th scope="col" className={TH_CLASS}>
-                        Días esperando
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.pending_authorizations.map((row) => (
-                      <tr key={row.study_id}>
-                        <th scope="row" className={`${TD_CLASS} font-medium`}>
-                          #{row.study_id}
-                        </th>
-                        <td className={TD_CLASS}>{row.patient}</td>
-                        <td className={TD_CLASS}>{row.insurer}</td>
-                        <td className={TD_CLASS}>
-                          {row.days_waiting === null
-                            ? 'Sin fecha'
-                            : formatInteger(row.days_waiting)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
+                <DataTable
+                  caption="Autorizaciones de obra social pendientes"
+                  columns={PENDING_AUTH_COLUMNS}
+                  rows={d.pending_authorizations}
+                  getRowId={(row) => row.study_id}
+                  defaultDensity="compact"
+                  maxHeightClass="max-h-96"
+                />
               </>
             )}
           </>
@@ -569,6 +521,50 @@ function DelaysSection({
     </Section>
   )
 }
+
+type OverdueRow = PaymentDelaysData['overdue'][number]
+type PendingAuthRow = PaymentDelaysData['pending_authorizations'][number]
+
+const OVERDUE_COLUMNS: Column<OverdueRow>[] = [
+  {
+    id: 'estudio',
+    header: 'Estudio',
+    cell: (row) => `#${row.study_id}`,
+    sortValue: (row) => row.study_id,
+    primary: true,
+  },
+  { id: 'paciente', header: 'Paciente', cell: (row) => row.patient },
+  {
+    id: 'saldo',
+    header: 'Saldo',
+    cell: (row) => formatUsd(row.balance_usd),
+    sortValue: (row) => row.balance_usd,
+  },
+  {
+    id: 'dias',
+    header: 'Días sin pagar',
+    cell: (row) => formatInteger(row.days_waiting),
+    sortValue: (row) => row.days_waiting,
+  },
+]
+
+const PENDING_AUTH_COLUMNS: Column<PendingAuthRow>[] = [
+  {
+    id: 'estudio',
+    header: 'Estudio',
+    cell: (row) => `#${row.study_id}`,
+    sortValue: (row) => row.study_id,
+    primary: true,
+  },
+  { id: 'paciente', header: 'Paciente', cell: (row) => row.patient },
+  { id: 'obra', header: 'Obra social', cell: (row) => row.insurer },
+  {
+    id: 'dias',
+    header: 'Días esperando',
+    cell: (row) => (row.days_waiting === null ? 'Sin fecha' : formatInteger(row.days_waiting)),
+    sortValue: (row) => row.days_waiting,
+  },
+]
 
 // --- debts -----------------------------------------------------------------------------------
 

@@ -333,9 +333,7 @@ export default function RetiroFedexPantalla() {
                 </p>
 
                 {selectedBatch.is_urgent && (
-                  <p className="rounded-lg bg-error-soft p-3 text-sm text-error">
-                    Este lote tiene prioridad Pompe urgente.
-                  </p>
+                  <Alert kind="warning">Este lote tiene prioridad Pompe urgente.</Alert>
                 )}
 
                 {requiresVerification || isFedexRequestPending(selectedBatch) ? (

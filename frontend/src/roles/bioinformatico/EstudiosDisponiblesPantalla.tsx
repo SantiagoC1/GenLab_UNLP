@@ -6,6 +6,7 @@ import {
   assignStudy,
   listAvailableStudies,
   listAssignedAnalyses,
+  type Analysis,
   type AvailableStudy,
 } from '../../lib/bioinformatics'
 import { Button } from '../../components/Button'
@@ -16,7 +17,7 @@ import { Alert } from '../../components/Alert'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
-import { TD_CLASS, TH_CLASS } from '../../components/Table'
+import { DataTable, StatusBadge, type Column } from '../../components/ui'
 
 const AVAILABLE_STUDIES_KEY = ['bioinformatics', 'available-studies']
 
@@ -25,6 +26,28 @@ const ASSIGNED_ANALYSES_KEY = ['bioinformatics', 'assigned-analyses']
 function formatDate(value: string): string {
   return new Date(value).toLocaleString('es-AR')
 }
+
+const ASSIGNED_COLUMNS: Column<Analysis>[] = [
+  {
+    id: 'estudio',
+    header: 'Estudio',
+    cell: (a) => `#${a.study_id}`,
+    sortValue: (a) => a.study_id,
+    primary: true,
+  },
+  { id: 'analisis', header: 'Análisis', cell: (a) => `#${a.id}` },
+  {
+    id: 'asignado',
+    header: 'Asignado el',
+    cell: (a) => formatDate(a.started_at),
+    sortValue: (a) => a.started_at,
+  },
+  {
+    id: 'estado',
+    header: 'Estado',
+    cell: () => <StatusBadge kind="estudio" status="EnAnalisisPorUnBioinformatico" />,
+  },
+]
 
 export default function EstudiosDisponiblesPantalla() {
   const queryClient = useQueryClient()
@@ -64,6 +87,51 @@ export default function EstudiosDisponiblesPantalla() {
     (analysis) =>
       !hasRequestedStudy || (isValidRequestedStudy && analysis.study_id === requestedStudyId),
   )
+
+  const availableColumns: Column<AvailableStudy>[] = [
+    {
+      id: 'estudio',
+      header: 'Estudio',
+      cell: (study) => `#${study.id}`,
+      sortValue: (study) => study.id,
+      primary: true,
+    },
+    {
+      id: 'prioridad',
+      header: 'Prioridad',
+      cell: (study) =>
+        study.pompe_urgent ? (
+          <span className="font-semibold text-error">Pompe urgente</span>
+        ) : (
+          'Normal'
+        ),
+      sortValue: (study) => (study.pompe_urgent ? 0 : 1),
+    },
+    {
+      id: 'genes',
+      header: 'Genes',
+      cell: (study) => study.genes.map((item) => item.gene).join(', ') || 'No registrados',
+    },
+    {
+      id: 'desde',
+      header: 'Disponible desde',
+      cell: (study) => formatDate(study.state_changed_at),
+      sortValue: (study) => study.state_changed_at,
+    },
+    {
+      id: 'acciones',
+      header: 'Acciones',
+      cell: (study) => (
+        <Button
+          variant="secondary"
+          disabled={assignment.isPending}
+          onClick={() => selectStudy(study)}
+        >
+          Tomar estudio
+        </Button>
+      ),
+    },
+  ]
 
   const requestedStudyNotFound =
     isValidRequestedStudy &&
@@ -203,51 +271,13 @@ export default function EstudiosDisponiblesPantalla() {
               : 'No hay estudios disponibles para analizar.'}
           </EmptyState>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr>
-                  <th className={TH_CLASS}>Estudio</th>
-                  <th className={TH_CLASS}>Prioridad</th>
-                  <th className={TH_CLASS}>Genes</th>
-                  <th className={TH_CLASS}>Disponible desde</th>
-                  <th className={TH_CLASS}>Acciones</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {visibleAvailableStudies.map((study) => (
-                  <tr key={study.id}>
-                    <td className={TD_CLASS}>#{study.id}</td>
-
-                    <td className={TD_CLASS}>
-                      {study.pompe_urgent ? (
-                        <span className="font-semibold text-error">Pompe urgente</span>
-                      ) : (
-                        'Normal'
-                      )}
-                    </td>
-
-                    <td className={TD_CLASS}>
-                      {study.genes.map((item) => item.gene).join(', ') || 'No registrados'}
-                    </td>
-
-                    <td className={TD_CLASS}>{formatDate(study.state_changed_at)}</td>
-
-                    <td className={TD_CLASS}>
-                      <Button
-                        variant="secondary"
-                        disabled={assignment.isPending}
-                        onClick={() => selectStudy(study)}
-                      >
-                        Tomar estudio
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            caption="Estudios pendientes de asignación"
+            columns={availableColumns}
+            rows={visibleAvailableStudies}
+            getRowId={(study) => study.id}
+            defaultDensity="compact"
+          />
         )}
       </Card>
 
@@ -271,32 +301,13 @@ export default function EstudiosDisponiblesPantalla() {
           </EmptyState>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr>
-                    <th className={TH_CLASS}>Estudio</th>
-                    <th className={TH_CLASS}>Análisis</th>
-                    <th className={TH_CLASS}>Asignado el</th>
-                    <th className={TH_CLASS}>Estado</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {visibleAssignedAnalyses.map((analysis) => (
-                    <tr key={analysis.id}>
-                      <td className={TD_CLASS}>#{analysis.study_id}</td>
-
-                      <td className={TD_CLASS}>#{analysis.id}</td>
-
-                      <td className={TD_CLASS}>{formatDate(analysis.started_at)}</td>
-
-                      <td className={TD_CLASS}>En análisis</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              caption="Mis estudios asignados"
+              columns={ASSIGNED_COLUMNS}
+              rows={visibleAssignedAnalyses}
+              getRowId={(analysis) => analysis.id}
+              defaultDensity="compact"
+            />
 
             <p className="text-sm text-muted">
               Ingresá a la sección de análisis para continuar trabajando sobre tus estudios

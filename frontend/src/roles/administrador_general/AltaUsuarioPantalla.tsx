@@ -4,10 +4,9 @@ import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
-import { ErrorState } from '../../components/ErrorState'
 import { PageContainer } from '../../components/PageContainer'
 import { PageHeader } from '../../components/PageHeader'
-import { LoadingBlock } from '../../components/Skeleton'
+import { DataTable, StatusBadge, type Column } from '../../components/ui'
 import { PersonFields } from '../../components/PersonFields'
 import {
   approveUser,
@@ -16,6 +15,7 @@ import {
   listUsers,
   rejectUser,
   unblockUser,
+  type User,
 } from '../../lib/access'
 import {
   EMPTY_PERSON,
@@ -25,6 +25,13 @@ import {
   type PersonData,
 } from '../../lib/validation'
 import { ETIQUETA_ROL, type Rol } from '../roles'
+
+type UserRow = User
+
+/** The state of an account for the badge: blocked wins, then waiting for approval, then active. */
+function userStatus(u: UserRow): 'Activo' | 'Bloqueado' | 'Pendiente' {
+  return u.blocked ? 'Bloqueado' : u.approved ? 'Activo' : 'Pendiente'
+}
 
 /** Roles que puede dar de alta el administrador: todos menos el paciente, que lo da de alta el médico. */
 const CREATABLE_ROLES: readonly Rol[] = [
@@ -94,7 +101,71 @@ export default function AltaUsuarioPantalla() {
       setTimeout(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
   }
 
-  const columns = ['Nombre', 'Mail', 'Rol', 'Provincia', 'Estado', 'Acciones']
+  const columns: Column<UserRow>[] = [
+    {
+      id: 'nombre',
+      header: 'Nombre',
+      primary: true,
+      cell: (u) => `${u.last_name}, ${u.first_name}`,
+      sortValue: (u) => `${u.last_name}, ${u.first_name}`,
+    },
+    { id: 'mail', header: 'Mail', cell: (u) => u.email, sortValue: (u) => u.email },
+    {
+      id: 'rol',
+      header: 'Rol',
+      cell: (u) => ETIQUETA_ROL[u.role],
+      sortValue: (u) => ETIQUETA_ROL[u.role],
+    },
+    { id: 'provincia', header: 'Provincia', cell: (u) => u.province ?? '—' },
+    {
+      id: 'estado',
+      header: 'Estado',
+      cell: (u) => <StatusBadge kind="usuario" status={userStatus(u)} />,
+    },
+    {
+      id: 'acciones',
+      header: 'Acciones',
+      cell: (u) => (
+        <div className="flex flex-wrap gap-2">
+          {!u.approved && (
+            <>
+              <Button
+                loading={approve.isPending && approve.variables === u.id}
+                onClick={() => {
+                  setNotice('')
+                  approve.mutate(u.id)
+                }}
+              >
+                Aprobar
+              </Button>
+              <Button
+                variant="secondary"
+                loading={reject.isPending && reject.variables === u.id}
+                onClick={() => {
+                  setNotice('')
+                  reject.mutate(u.id)
+                }}
+              >
+                Rechazar
+              </Button>
+            </>
+          )}
+          {u.blocked && (
+            <Button
+              variant="secondary"
+              loading={unblock.isPending && unblock.variables === u.id}
+              onClick={() => {
+                setNotice('')
+                unblock.mutate(u.id)
+              }}
+            >
+              Desbloquear
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ]
 
   return (
     <PageContainer wide>
@@ -147,109 +218,23 @@ export default function AltaUsuarioPantalla() {
         )}
 
         <h2 className="pt-2 text-subtitle font-semibold text-ink">Usuarios</h2>
-        {users.isPending && <LoadingBlock />}
-        {users.isError && (
-          <ErrorState onRetry={() => void users.refetch()} retrying={users.isFetching}>
-            {users.error.message}
-          </ErrorState>
-        )}
-        {users.data?.length === 0 && (
-          <EmptyState>
-            <p>Todavía no hay usuarios.</p>
-            <p className="mt-1">Creá el primero con «Nuevo usuario».</p>
-          </EmptyState>
-        )}
-        {users.data && users.data.length > 0 && (
-          // Below 768px each row becomes a stacked card (label and value); the roles keep the
-          // table semantics for screen readers.
-          <div
-            role="table"
-            aria-label="Usuarios"
-            className="lg:overflow-hidden lg:rounded-card lg:border lg:border-hair lg:bg-panel"
-          >
-            <div role="rowgroup" className="sr-only lg:not-sr-only">
-              <div
-                role="row"
-                className="hidden bg-bg text-sm text-ink-soft lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.7fr)]"
-              >
-                {columns.map((c) => (
-                  <div key={c} role="columnheader" className="px-3 py-2 font-medium">
-                    {c}
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div role="rowgroup">
-              {users.data.map((u) => {
-                const cells = [
-                  `${u.last_name}, ${u.first_name}`,
-                  u.email,
-                  ETIQUETA_ROL[u.role],
-                  u.province ?? '—',
-                  u.blocked ? 'Bloqueado' : u.approved ? 'Activo' : 'Pendiente de aprobación',
-                ]
-                return (
-                  <div
-                    key={u.id}
-                    role="row"
-                    className="mb-3 rounded-card border border-hair bg-panel p-3 text-sm shadow-card lg:mb-0 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.7fr)] lg:items-center lg:rounded-none lg:border-0 lg:border-t lg:p-0 lg:shadow-none"
-                  >
-                    {cells.map((value, i) => (
-                      <div
-                        key={columns[i]}
-                        role="cell"
-                        data-label={columns[i]}
-                        className="flex justify-between gap-4 py-1 break-words before:font-medium before:text-muted before:content-[attr(data-label)] lg:block lg:px-3 lg:py-2 lg:before:hidden"
-                      >
-                        <span className="min-w-0 text-right lg:text-left">{value}</span>
-                      </div>
-                    ))}
-                    <div role="cell" className="pt-2 lg:px-3 lg:py-2">
-                      {!u.approved && (
-                        <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap">
-                          <Button
-                            className="w-full lg:w-auto"
-                            loading={approve.isPending && approve.variables === u.id}
-                            onClick={() => {
-                              setNotice('')
-                              approve.mutate(u.id)
-                            }}
-                          >
-                            Aprobar
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            className="w-full lg:w-auto"
-                            loading={reject.isPending && reject.variables === u.id}
-                            onClick={() => {
-                              setNotice('')
-                              reject.mutate(u.id)
-                            }}
-                          >
-                            Rechazar
-                          </Button>
-                        </div>
-                      )}
-                      {u.blocked && (
-                        <Button
-                          variant="secondary"
-                          className="w-full lg:w-auto"
-                          loading={unblock.isPending && unblock.variables === u.id}
-                          onClick={() => {
-                            setNotice('')
-                            unblock.mutate(u.id)
-                          }}
-                        >
-                          Desbloquear
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )}
+        <DataTable
+          caption="Usuarios"
+          columns={columns}
+          rows={users.data ?? []}
+          getRowId={(u) => u.id}
+          defaultDensity="compact"
+          maxHeightClass="max-h-[70vh]"
+          loading={users.isPending}
+          error={users.isError ? users.error.message : null}
+          onRetry={() => void users.refetch()}
+          empty={
+            <EmptyState>
+              <p>Todavía no hay usuarios.</p>
+              <p className="mt-1">Creá el primero con «Nuevo usuario».</p>
+            </EmptyState>
+          }
+        />
       </div>
     </PageContainer>
   )

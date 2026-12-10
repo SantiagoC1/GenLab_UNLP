@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { api, errorMessage } from '../../lib/api'
 import { Alert } from '../../components/Alert'
 import { useToast } from '../../components/toast-context'
+import { EmptyState } from '../../components/EmptyState'
+import { DataTable } from '../../components/ui'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
 import { Button } from '../../components/Button'
@@ -62,35 +64,55 @@ export default function PresupuestosPantalla() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div>
           <h2 className="font-medium text-ink">Estudios sin presupuesto</h2>
-          {bandeja.isPending && <LoadingRows rows={3} label="Cargando…" />}
-          {bandeja.isError && (
-            <Alert kind="error" className="mt-2">
-              No se pudo cargar la bandeja: {errorMessage(bandeja.error)}
-            </Alert>
-          )}
-          {bandeja.data?.length === 0 && (
-            <p className="mt-2 text-sm text-muted">No hay estudios sin presupuesto.</p>
-          )}
-          <ul className="mt-2 divide-y divide-hair rounded-lg border border-hair">
-            {bandeja.data?.map((estudio) => (
-              <li key={estudio.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    emitir.reset()
-                    setSeleccionado(estudio.id)
-                  }}
-                  aria-pressed={seleccionado === estudio.id}
-                  className="flex w-full justify-between gap-4 p-3 text-left text-sm hover:bg-panel-2 aria-pressed:bg-panel-2"
-                >
-                  <span>
-                    Estudio {estudio.id} · {estudio.paciente}
-                  </span>
-                  <span className="text-muted">{estudio.cantidad_genes} genes</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-2">
+            <DataTable
+              caption="Estudios sin presupuesto"
+              columns={[
+                {
+                  id: 'estudio',
+                  header: 'Estudio',
+                  primary: true,
+                  cell: (estudio) => (
+                    <button
+                      type="button"
+                      aria-pressed={seleccionado === estudio.id}
+                      onClick={() => {
+                        emitir.reset()
+                        setSeleccionado(estudio.id)
+                      }}
+                      className="rounded-control text-left font-medium text-ink underline-offset-2 hover:underline"
+                    >
+                      Estudio {estudio.id} · {estudio.paciente}
+                    </button>
+                  ),
+                  sortValue: (estudio) => estudio.id,
+                },
+                {
+                  id: 'genes',
+                  header: 'Genes',
+                  align: 'end',
+                  cell: (estudio) => `${estudio.cantidad_genes} genes`,
+                  sortValue: (estudio) => estudio.cantidad_genes,
+                },
+              ]}
+              rows={bandeja.data ?? []}
+              getRowId={(estudio) => estudio.id}
+              activeRowId={seleccionado}
+              onRowClick={(estudio) => {
+                emitir.reset()
+                setSeleccionado(estudio.id)
+              }}
+              defaultDensity="compact"
+              loading={bandeja.isPending}
+              error={
+                bandeja.isError
+                  ? `No se pudo cargar la bandeja: ${errorMessage(bandeja.error)}`
+                  : null
+              }
+              onRetry={() => void bandeja.refetch()}
+              empty={<EmptyState>No hay estudios sin presupuesto.</EmptyState>}
+            />
+          </div>
         </div>
 
         {seleccionado !== null && (

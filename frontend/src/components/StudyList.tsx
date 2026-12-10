@@ -28,43 +28,38 @@ function StudyItem({ study }: { study: StudyListItem }) {
   const historyId = `historial-estudio-${study.id}`
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
+    <Card className="p-3 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
           <h2 className="font-medium text-ink">
             Estudio {study.id} · {study.patient_name}
           </h2>
-          <p className="text-sm text-muted">DNI {study.patient_dni}</p>
+          <p className="text-sm text-muted">
+            DNI {study.patient_dni} · Pedido el {formatDate(study.created_at)}
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {study.pompe_urgent && <Badge tone="error">Pompe urgente</Badge>}
           <StatusBadge kind="estudio" status={study.state} />
+          <Button
+            variant="ghost"
+            aria-expanded={showHistory}
+            aria-controls={historyId}
+            onClick={() => setShowHistory(!showHistory)}
+          >
+            {showHistory ? 'Ocultar historial' : 'Ver historial'}
+          </Button>
         </div>
       </div>
-      <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-        <div>
-          <dt className="text-muted">Patologías</dt>
-          <dd>{study.pathologies.join(', ')}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Genes a analizar</dt>
-          <dd>{study.gene_count}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Pedido el</dt>
-          <dd>{formatDate(study.created_at)}</dd>
-        </div>
-      </dl>
-      <div className="mt-3">
-        <Button
-          variant="ghost"
-          aria-expanded={showHistory}
-          aria-controls={historyId}
-          onClick={() => setShowHistory(!showHistory)}
-        >
-          {showHistory ? 'Ocultar historial' : 'Ver historial'}
-        </Button>
-      </div>
+      <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-ink-soft">
+        <span className="text-muted">Patologías:</span>
+        <span>{study.pathologies.join(', ')}</span>
+        <span aria-hidden="true" className="text-muted">
+          ·
+        </span>
+        <span className="text-muted">Genes a analizar:</span>
+        <span>{study.gene_count}</span>
+      </p>
       {showHistory && (
         <div id={historyId} className="mt-3">
           <StudyHistory studyId={study.id} />

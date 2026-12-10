@@ -2,15 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
-import { statusInfo } from '../../components/ui'
-import { ErrorState } from '../../components/ErrorState'
+import { DataTable, statusInfo } from '../../components/ui'
+import { EmptyState } from '../../components/EmptyState'
 import { Button } from '../../components/Button'
 import { FIELD_CLASS, TextField } from '../../components/TextField'
 import { useToast } from '../../components/toast-context'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { api, errorMessage, json } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
-import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
 
 interface Pendiente {
@@ -220,6 +219,15 @@ export default function AutorizacionesPantalla() {
           ? 'Corregí el porcentaje de cobertura.'
           : undefined
 
+  function elegirPendiente(estudioId: number) {
+    registrar.reset()
+    actualizar.reset()
+    setEstado(null)
+    limpiarFormulario()
+    setErrorDescarga(null)
+    setSeleccionado(estudioId)
+  }
+
   return (
     <section>
       <PageHeader
@@ -263,42 +271,49 @@ export default function AutorizacionesPantalla() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div>
           <h2 className="font-medium text-ink">Autorizaciones pendientes</h2>
-          {bandeja.isPending && <LoadingRows rows={3} label="Cargando…" />}
-          {bandeja.isError && (
-            <ErrorState onRetry={() => void bandeja.refetch()} retrying={bandeja.isFetching}>
-              {errorMessage(bandeja.error)}
-            </ErrorState>
-          )}
-          {bandeja.data?.length === 0 && (
-            <p className="mt-2 text-sm text-muted">No hay autorizaciones pendientes.</p>
-          )}
-          <ul className="mt-2 divide-y divide-hair rounded-lg border border-hair empty:hidden">
-            {bandeja.data?.map((p) => (
-              <li key={p.estudio_id}>
-                <button
-                  type="button"
-                  aria-pressed={seleccionado === p.estudio_id}
-                  onClick={() => {
-                    registrar.reset()
-                    actualizar.reset()
-                    setEstado(null)
-                    limpiarFormulario()
-                    setErrorDescarga(null)
-                    setSeleccionado(p.estudio_id)
-                  }}
-                  className="flex w-full justify-between gap-4 p-3 text-left text-sm hover:bg-panel-2 aria-pressed:bg-panel-2"
-                >
-                  <span>
-                    Estudio {p.estudio_id} · {p.paciente}
-                  </span>
-                  <span className="text-muted">
-                    {p.obra_social}
-                    {p.con_demanda && ' · con demanda'}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-2">
+            <DataTable
+              caption="Autorizaciones pendientes"
+              columns={[
+                {
+                  id: 'estudio',
+                  header: 'Estudio',
+                  primary: true,
+                  cell: (p) => (
+                    <button
+                      type="button"
+                      aria-pressed={seleccionado === p.estudio_id}
+                      onClick={() => elegirPendiente(p.estudio_id)}
+                      className="rounded-control text-left font-medium text-ink underline-offset-2 hover:underline"
+                    >
+                      Estudio {p.estudio_id} · {p.paciente}
+                    </button>
+                  ),
+                  sortValue: (p) => p.estudio_id,
+                },
+                {
+                  id: 'obra',
+                  header: 'Obra social',
+                  cell: (p) => (
+                    <>
+                      {p.obra_social}
+                      {p.con_demanda && ' · con demanda'}
+                    </>
+                  ),
+                  sortValue: (p) => p.obra_social,
+                },
+              ]}
+              rows={bandeja.data ?? []}
+              getRowId={(p) => p.estudio_id}
+              activeRowId={seleccionado}
+              onRowClick={(p) => elegirPendiente(p.estudio_id)}
+              defaultDensity="compact"
+              loading={bandeja.isPending}
+              error={bandeja.isError ? errorMessage(bandeja.error) : null}
+              onRetry={() => void bandeja.refetch()}
+              empty={<EmptyState>No hay autorizaciones pendientes.</EmptyState>}
+            />
+          </div>
         </div>
 
         {estudio && (

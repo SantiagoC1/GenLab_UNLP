@@ -553,7 +553,9 @@ describe('Registrar la respuesta con el módulo de obras sociales caído', () =>
     const error = await screen.findByRole('alert')
     expect(error).toHaveTextContent('El módulo de obras sociales no está disponible')
     expect(
-      within(screen.getByRole('list')).getByRole('button', { name: /Lucía Fernández/ }),
+      within(screen.getByRole('table', { name: 'Autorizaciones pendientes' })).getByRole('button', {
+        name: /Lucía Fernández/,
+      }),
     ).toBeInTheDocument()
   })
 })
