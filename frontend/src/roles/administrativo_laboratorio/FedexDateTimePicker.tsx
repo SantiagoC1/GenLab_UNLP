@@ -11,7 +11,7 @@ type Props = {
 
 const WEEKDAYS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi']
 
-const TIME_OPTIONS = Array.from({ length: 19 }, (_, index) => {
+const TIME_OPTIONS = Array.from({ length: 18 }, (_, index) => {
   const totalMinutes = 9 * 60 + index * 30
   const hours = Math.floor(totalMinutes / 60)
   const minutes = totalMinutes % 60
@@ -291,7 +291,7 @@ export default function FedexDateTimePicker({
         </select>
 
         <p className="mt-2 text-xs text-muted">
-          Horarios disponibles: de 9:00 a 18:00, cada 30 minutos, en horario argentino.
+          Horarios disponibles: de 9:00 a 17:30, cada 30 minutos, en horario argentino.
         </p>
       </div>
     </div>

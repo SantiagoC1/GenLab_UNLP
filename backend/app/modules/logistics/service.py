@@ -520,9 +520,10 @@ def validate_fedex_pickup_date(
             code="invalid_pickup_business_day",
         )
 
-    if not (time(9, 0) <= local_pickup.time() <= time(18, 0)):
+    # The last valid minute is 17:59: 18:00 is the closing time and is left out.
+    if not (time(9, 0) <= local_pickup.time() < time(18, 0)):
         raise BusinessRuleError(
-            "El horario debe estar entre las 9:00 y las 18:00.",
+            "El horario debe estar entre las 9:00 y las 17:59.",
             status_code=422,
             code="invalid_pickup_time",
         )

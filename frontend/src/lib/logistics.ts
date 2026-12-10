@@ -374,7 +374,7 @@ export function fedexErrorMessage(error: unknown): string {
     }
 
     if (error.status === 422) {
-      return 'Verificá que la fecha sea futura, hábil ' + 'y entre las 9:00 y las 18:00.'
+      return 'Verificá que la fecha sea futura, hábil ' + 'y entre las 9:00 y las 17:59.'
     }
 
     if (error.status === 409) {

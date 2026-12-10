@@ -284,7 +284,7 @@ _FEDEX_ERRORS: dict[str, tuple[int, str, str]] = {
     "Pickup time is outside the allowed range": (
         422,
         "invalid_pickup_time",
-        "El horario del retiro debe estar entre las 9:00 y las 18:00.",
+        "El horario del retiro debe estar entre las 9:00 y las 17:59.",
     ),
     "Batch is not authorized": (
         409,
