@@ -13,20 +13,24 @@ interface SectionDefinition {
 
 const SECTIONS: Partial<Record<RolId, SectionDefinition[]>> = {
   administrador_general: [
+    { title: 'Inicio', rutas: ['inicio'] },
     { title: 'Cuentas', rutas: ['alta-usuario'] },
     { title: 'Seguimiento', rutas: ['auditoria', 'tablero'] },
   ],
   gerente_medico: [
+    { title: 'Inicio', rutas: ['inicio'] },
     { title: 'Configuración clínica', rutas: ['patologias', 'estrategia-cdss'] },
     { title: 'Cupones', rutas: ['generar-cupones', 'asignar-cupones-medicos'] },
     { title: 'Seguimiento', rutas: ['tablero'] },
   ],
   medico_tratante: [
+    { title: 'Inicio', rutas: ['inicio'] },
     { title: 'Estudios', rutas: ['estudios', 'alta-estudio', 'resultado', 'reanalisis'] },
     { title: 'Pacientes', rutas: ['alta-paciente', 'familiograma', 'historia-clinica'] },
     { title: 'Cupones', rutas: ['asignar-cupon'] },
   ],
   paciente: [
+    { title: 'Inicio', rutas: ['inicio'] },
     { title: 'Mis estudios', rutas: ['estudios', 'resultado', 'historia-clinica'] },
     {
       title: 'Pagos y cobertura',
@@ -35,6 +39,7 @@ const SECTIONS: Partial<Record<RolId, SectionDefinition[]>> = {
     { title: 'Turnos', rutas: ['turno', 'turnos', 'documentos'] },
   ],
   administrativo_laboratorio: [
+    { title: 'Inicio', rutas: ['inicio'] },
     { title: 'Presupuestos y pagos', rutas: ['presupuestos', 'autorizaciones'] },
     {
       title: 'Muestras y lotes',
@@ -48,6 +53,13 @@ const OTHER_SECTION = 'Otras pantallas'
 
 /** The icon of each entry of the menu, shown alone when the menu is collapsed. */
 const ICONS: Record<string, IconName> = {
+  'administrador_general/inicio': 'home',
+  'gerente_medico/inicio': 'home',
+  'medico_tratante/inicio': 'home',
+  'paciente/inicio': 'home',
+  'administrativo_laboratorio/inicio': 'home',
+  'transportista/inicio': 'home',
+  'bioinformatico/inicio': 'home',
   'administrador_general/alta-usuario': 'userPlus',
   'administrador_general/auditoria': 'shield',
   'administrador_general/tablero': 'chart',
