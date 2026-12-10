@@ -4,6 +4,7 @@ import { errorMessage } from '../../lib/api'
 import { usePatientStudies, type StudyListItem } from '../../lib/studies'
 import { getPatientResultAvailability, downloadPatientResult } from '../../lib/bioinformatics'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
@@ -131,7 +132,11 @@ export default function ResultadoPantalla() {
         description="Consultá y descargá tus informes desde la plataforma."
       />
 
-      {studiesQuery.isError && <Alert kind="error">{errorMessage(studiesQuery.error)}</Alert>}
+      {studiesQuery.isError && (
+        <ErrorState onRetry={() => void studiesQuery.refetch()} retrying={studiesQuery.isFetching}>
+          {errorMessage(studiesQuery.error)}
+        </ErrorState>
+      )}
 
       {loadError && <Alert kind="error">{loadError}</Alert>}
 

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { EmptyState } from '../../components/EmptyState'
+import { ErrorState } from '../../components/ErrorState'
 import { Modal } from '../../components/Modal'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
@@ -185,9 +187,9 @@ export default function EntregaDeMuestrasPantalla() {
       {isLoading ? (
         <LoadingRows rows={3} label="Cargando información de la entrega..." />
       ) : !deliveryStatus ? (
-        !error && <Alert kind="info">No hay información disponible sobre la entrega.</Alert>
+        !error && <EmptyState>No hay información disponible sobre la entrega.</EmptyState>
       ) : deliveryStatus.route_id === null ? (
-        <Alert kind="info">No tenés un recorrido asignado para hoy.</Alert>
+        <EmptyState>No tenés un recorrido asignado para hoy.</EmptyState>
       ) : (
         <div className="max-w-2xl space-y-4">
           {deliveryStatus.date !== getOperationalDate() && (
@@ -263,7 +265,7 @@ export default function EntregaDeMuestrasPantalla() {
           </div>
 
           {!deliveryStatus.delivered_at && deliveryStatus.total_stops === 0 && (
-            <Alert kind="info">No hay muestras pendientes de entrega para hoy.</Alert>
+            <EmptyState>No hay muestras pendientes de entrega para hoy.</EmptyState>
           )}
 
           {!deliveryStatus.delivered_at &&
@@ -276,7 +278,11 @@ export default function EntregaDeMuestrasPantalla() {
         </div>
       )}
 
-      {error && <Alert kind="error">{error}</Alert>}
+      {error && (
+        <ErrorState onRetry={refreshStatus} retrying={isLoading}>
+          {error}
+        </ErrorState>
+      )}
 
       {success && <Alert kind="success">{success}</Alert>}
 

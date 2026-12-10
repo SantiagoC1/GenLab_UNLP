@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { SymptomSearch } from '../../components/SymptomSearch'
 import { FIELD_CLASS, TextField } from '../../components/TextField'
@@ -276,7 +277,12 @@ export default function AltaPacientePantalla() {
             </legend>
             {pathologies.isPending && <LoadingRows rows={3} label="Cargando…" />}
             {pathologies.isError && (
-              <p className="text-sm text-error">{errorMessage(pathologies.error)}</p>
+              <ErrorState
+                onRetry={() => void pathologies.refetch()}
+                retrying={pathologies.isFetching}
+              >
+                {errorMessage(pathologies.error)}
+              </ErrorState>
             )}
             <div className="mt-1 flex flex-wrap gap-4">
               {pathologies.data?.map((pathology) => (

@@ -1,7 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
-import { mockApi, renderWithQuery } from '../../test-utils'
+import { mockApi, renderApp, renderWithQuery, startTestSession } from '../../test-utils'
 import EstudiosPantalla from './EstudiosPantalla'
 
 const STUDY = {
@@ -119,5 +119,43 @@ describe('Patient studies', () => {
     renderStudies('/paciente/estudios?study_id=4')
 
     expect(await screen.findByText('El estudio solicitado no está disponible.')).toBeInTheDocument()
+  })
+})
+
+describe('The link back to all the studies', () => {
+  it('inside the app it goes to the studies screen and not out of it', async () => {
+    startTestSession('paciente')
+    mockApi({
+      'GET /consulta_medica/my-studies': { body: [STUDY] },
+      'GET /avisos/pendientes': { body: { count: 0 } },
+    })
+    renderApp('/paciente/estudios?study_id=4')
+
+    expect(await screen.findByRole('link', { name: 'Ver todos mis estudios' })).toHaveAttribute(
+      'href',
+      '/paciente/estudios',
+    )
+  })
+})
+
+describe('The states of the list', () => {
+  it('shows the state of each study as a badge with its text', async () => {
+    mockApi({ 'GET /consulta_medica/my-studies': { body: [STUDY, SECOND_STUDY] } })
+    renderStudies()
+
+    expect(await screen.findByText('Creado')).toBeInTheDocument()
+    expect(screen.getByText('Resultado disponible')).toBeInTheDocument()
+  })
+
+  it('says it could not load and offers to try again', async () => {
+    const mock = mockApi({
+      'GET /consulta_medica/my-studies': { status: 500, body: { detail: 'No se pudo cargar.' } },
+    })
+    renderStudies()
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    const before = mock.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await vi.waitFor(() => expect(mock.mock.calls.length).toBeGreaterThan(before))
   })
 })

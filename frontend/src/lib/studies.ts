@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { STUDY_STATUS } from '../components/ui/status'
 import { api, json } from './api'
 import { useDebouncedValue } from './useDebouncedValue'
 
@@ -86,20 +87,10 @@ export interface StudyListItem {
   gene_count: number
 }
 
-export const STATE_LABELS: Record<string, string> = {
-  Creado: 'Creado',
-  Pagado: 'Pagado',
-  Autorizado: 'Autorizado',
-  Rechazado: 'Rechazado',
-  TurnoSacado: 'Turno sacado',
-  ListoParaRetirar: 'Listo para retirar',
-  EnCaminoAlLaboratorioCentral: 'En camino al laboratorio central',
-  EnLaboratorioCentral: 'En el laboratorio central',
-  EnViajeACorea: 'En viaje a Corea',
-  EnElAreaDeBioinformatica: 'En el área de bioinformática',
-  EnAnalisisPorUnBioinformatico: 'En análisis',
-  ResultadoDisponible: 'Resultado disponible',
-}
+/** The label of each study state. Derived from the central map in `ui/status.ts`: do not edit here. */
+export const STATE_LABELS: Record<string, string> = Object.fromEntries(
+  Object.entries(STUDY_STATUS).map(([state, info]) => [state, info.label]),
+)
 
 /** Los estudios que pidió el médico tratante que inició sesión. */
 export function useDoctorStudies() {

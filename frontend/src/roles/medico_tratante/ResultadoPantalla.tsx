@@ -9,6 +9,7 @@ import {
 } from '../../lib/bioinformatics'
 import { TD_CLASS, TH_CLASS } from '../../components/Table'
 import { Alert } from '../../components/Alert'
+import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
@@ -148,7 +149,11 @@ export default function ResultadoPantalla() {
         description="Consultá los resultados de los estudios que solicitaste."
       />
 
-      {studiesQuery.isError && <Alert kind="error">{errorMessage(studiesQuery.error)}</Alert>}
+      {studiesQuery.isError && (
+        <ErrorState onRetry={() => void studiesQuery.refetch()} retrying={studiesQuery.isFetching}>
+          {errorMessage(studiesQuery.error)}
+        </ErrorState>
+      )}
 
       {loadError && <Alert kind="error">{loadError}</Alert>}
 

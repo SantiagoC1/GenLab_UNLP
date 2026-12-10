@@ -14,7 +14,7 @@ export function EmptyState({
   action,
   compact = false,
 }: {
-  title: string
+  title: ReactNode
   description?: ReactNode
   icon?: IconName
   /** The next step (a Button or a link). */

@@ -4,10 +4,12 @@ import type { IconName } from './Icon'
  * The one place that says how each state looks: icon + label + tone. Nothing else in the app
  * should map a state to a color. The three families are the ones of the platform: the study
  * (the 12 states of its life cycle), the answer of the obra social, the result of a payment and
- * the state of an extraction appointment.
+ * the state of an extraction appointment, of a batch, of a FedEx pickup, of the carrier's route
+ * and of a coupon.
  */
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
-export type StatusKind = 'estudio' | 'autorizacion' | 'pago' | 'turno'
+export type StatusKind =
+  'estudio' | 'autorizacion' | 'pago' | 'turno' | 'lote' | 'envio' | 'recorrido' | 'cupon'
 
 export interface StatusInfo {
   label: string
@@ -67,11 +69,44 @@ export const TURN_STATUS = {
   Ausente: { label: 'Ausente', tone: 'warning', icon: 'warning' },
 } as const satisfies Record<string, StatusInfo>
 
+/** The state of a batch of samples (the lab's own), plus "En evaluación" while the ministry answers. */
+export const BATCH_STATUS = {
+  Abierto: { label: 'Abierto', tone: 'neutral', icon: 'circle' },
+  Cerrado: { label: 'Cerrado', tone: 'warning', icon: 'clock' },
+  Autorizado: { label: 'Autorizado', tone: 'success', icon: 'check' },
+  RetiroProgramado: { label: 'Retiro programado', tone: 'success', icon: 'calendar' },
+  EnViajeACorea: { label: 'En viaje a Corea', tone: 'success', icon: 'send' },
+  EnEvaluacion: { label: 'En evaluación', tone: 'warning', icon: 'clock' },
+} as const satisfies Record<string, StatusInfo>
+
+/** The FedEx pickup of a batch. */
+export const SHIPMENT_STATUS = {
+  Programado: { label: 'Programado', tone: 'info', icon: 'calendar' },
+  Retirado: { label: 'Retirado', tone: 'success', icon: 'check' },
+} as const satisfies Record<string, StatusInfo>
+
+/** The stops of the carrier's route and the delivery of the whole route. */
+export const ROUTE_STATUS = {
+  Completado: { label: 'Completado', tone: 'success', icon: 'check' },
+  SinRecolectar: { label: 'Sin recolectar', tone: 'warning', icon: 'clock' },
+  Entregado: { label: 'Entregado', tone: 'success', icon: 'truck' },
+} as const satisfies Record<string, StatusInfo>
+
+/** The state of a discount coupon, as the coupons module reports it. */
+export const COUPON_STATUS = {
+  Vigente: { label: 'Vigente', tone: 'success', icon: 'check' },
+  Usado: { label: 'Usado', tone: 'neutral', icon: 'check' },
+} as const satisfies Record<string, StatusInfo>
+
 const FAMILIES: Record<StatusKind, Record<string, StatusInfo>> = {
   estudio: STUDY_STATUS,
   autorizacion: AUTHORIZATION_STATUS,
   pago: PAYMENT_STATUS,
   turno: TURN_STATUS,
+  lote: BATCH_STATUS,
+  envio: SHIPMENT_STATUS,
+  recorrido: ROUTE_STATUS,
+  cupon: COUPON_STATUS,
 }
 
 /**

@@ -3,6 +3,7 @@ import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
+import { StatusBadge } from '../../components/ui'
 import {
   formatLogisticsDateTime,
   getDailyRoute,
@@ -142,12 +143,11 @@ export default function DailyRoutePage() {
                       {stop.address}, {stop.province}
                     </p>
 
-                    <p
-                      className={`mt-2 text-sm font-medium ${
-                        stop.picked_up_at ? 'text-ok' : 'text-warn'
-                      }`}
-                    >
-                      {stop.picked_up_at ? 'Completado' : 'Sin recolectar'}
+                    <p className="mt-2">
+                      <StatusBadge
+                        kind="recorrido"
+                        status={stop.picked_up_at ? 'Completado' : 'SinRecolectar'}
+                      />
                     </p>
 
                     {stop.picked_up_at !== null && (

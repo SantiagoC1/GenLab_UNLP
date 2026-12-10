@@ -2,9 +2,15 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { render, screen } from '@testing-library/react'
 import { STATE_LABELS } from '../../lib/studies'
+import { formatBatchState } from '../../lib/logistics'
 import { StatusBadge } from './StatusBadge'
 import {
   AUTHORIZATION_STATUS,
+  BATCH_STATUS,
+  COUPON_STATUS,
+  ROUTE_STATUS,
+  SHIPMENT_STATUS,
+  TURN_STATUS,
   PAYMENT_STATUS,
   STUDY_STATUS,
   TONE_CLASS,
@@ -33,7 +39,16 @@ describe('El mapa central de estados del estudio', () => {
 
   it('cada estado tiene un ícono, un texto y un tono válido', () => {
     const tones = new Set<StatusTone>(['neutral', 'info', 'success', 'warning', 'danger'])
-    for (const family of [STUDY_STATUS, AUTHORIZATION_STATUS, PAYMENT_STATUS]) {
+    for (const family of [
+      STUDY_STATUS,
+      AUTHORIZATION_STATUS,
+      PAYMENT_STATUS,
+      TURN_STATUS,
+      BATCH_STATUS,
+      SHIPMENT_STATUS,
+      ROUTE_STATUS,
+      COUPON_STATUS,
+    ]) {
       for (const info of Object.values(family)) {
         expect(info.label.length).toBeGreaterThan(0)
         expect(info.icon).toBeTruthy()
@@ -112,6 +127,40 @@ describe('StatusBadge', () => {
 
     for (const label of ['Programado', 'Cancelado', 'Ausente']) {
       expect(screen.getByText(label)).toBeInTheDocument()
+    }
+  })
+
+  it('los lotes, los envíos, los recorridos y los cupones salen del mismo mapa', () => {
+    render(
+      <>
+        <StatusBadge kind="lote" status="RetiroProgramado" />
+        <StatusBadge kind="lote" status="EnEvaluacion" />
+        <StatusBadge kind="envio" status="Retirado" />
+        <StatusBadge kind="recorrido" status="SinRecolectar" />
+        <StatusBadge kind="cupon" status="Vigente" />
+      </>,
+    )
+
+    for (const label of [
+      'Retiro programado',
+      'En evaluación',
+      'Retirado',
+      'Sin recolectar',
+      'Vigente',
+    ]) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
+  })
+
+  it('el texto de los estados de los lotes que usa la lógica sale del mismo mapa', () => {
+    for (const state of [
+      'Abierto',
+      'Cerrado',
+      'Autorizado',
+      'RetiroProgramado',
+      'EnViajeACorea',
+    ] as const) {
+      expect(formatBatchState(state)).toBe(BATCH_STATUS[state].label)
     }
   })
 })

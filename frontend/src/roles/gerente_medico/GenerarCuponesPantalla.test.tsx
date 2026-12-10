@@ -46,7 +46,8 @@ describe('Generar cupones de descuento', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent('Se generaron 1 cupones Vigentes')
     expect(await screen.findByText('CUP-0001')).toBeInTheDocument()
-    expect(screen.getByText('20% · Vigente')).toBeInTheDocument()
+    expect(screen.getByText(/^20% ·/)).toBeInTheDocument()
+    expect(screen.getByText('Vigente')).toBeInTheDocument()
     expect(screen.getByAltText('QR del cupón CUP-0001')).toBeInTheDocument()
     expect(sentTo(mock, GENERAR)).toEqual([{ descuento: 20, cantidad: 3 }])
   })

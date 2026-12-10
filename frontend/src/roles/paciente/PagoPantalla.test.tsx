@@ -241,7 +241,8 @@ describe('Pagar el estudio', () => {
     renderApp(PATH)
 
     expect(await screen.findByText('CUP-0007')).toBeInTheDocument()
-    expect(screen.getByText('20% de descuento · Vigente')).toBeInTheDocument()
+    expect(screen.getByText(/^20% de descuento ·/)).toBeInTheDocument()
+    expect(screen.getByText('Vigente')).toBeInTheDocument()
     expect(screen.getByAltText('QR del cupón CUP-0007')).toBeInTheDocument()
   })
 

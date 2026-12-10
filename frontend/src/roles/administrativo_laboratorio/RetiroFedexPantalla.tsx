@@ -9,6 +9,7 @@ import { ErrorState } from '../../components/ErrorState'
 import { EmptyState } from '../../components/EmptyState'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
+import { StatusBadge } from '../../components/ui'
 
 import {
   applyFedexShipment,
@@ -327,7 +328,9 @@ export default function RetiroFedexPantalla() {
               <div className="mt-5 space-y-3">
                 <p className="text-sm">Estudios: {selectedBatch.study_count}</p>
 
-                <p className="text-sm">Estado: {formatBatchState(selectedBatch.state)}</p>
+                <p className="flex items-center gap-2 text-sm">
+                  Estado: <StatusBadge kind="lote" status={selectedBatch.state} />
+                </p>
 
                 {selectedBatch.is_urgent && (
                   <p className="rounded-lg bg-error-soft p-3 text-sm text-error">
