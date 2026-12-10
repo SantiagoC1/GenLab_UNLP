@@ -413,6 +413,31 @@ create table if not exists public.payments (
 
 create index if not exists payments_study_idx on public.payments (study_id);
 
+-- Factura electrónica simulada (ARCA, issue #93): un pago, una factura. Si ARCA falla el pago
+-- queda firme y la factura queda Pendiente (sin número ni CAE) hasta que se pueda emitir.
+create table if not exists public.invoices (
+    id            serial primary key,
+    study_id      integer        not null references public.studies (id),
+    payment_id    integer        not null unique references public.payments (id),
+    status        text           not null default 'Emitida' check (status in ('Emitida', 'Pendiente')),
+    invoice_type  text           not null default 'Factura C',
+    point_of_sale integer        not null default 1,
+    number        integer,
+    cae           text           check (cae ~ '^[0-9]{14}$'),
+    cae_due_date  date,
+    amount        numeric(14, 2) not null check (amount >= 0),
+    currency      text           not null default 'ARS',
+    issuer_cuit   text,
+    error         text,
+    simulated     boolean        not null default true,
+    created_at    timestamptz    not null default now(),
+    check (status = 'Pendiente' or (number is not null and cae is not null and cae_due_date is not null))
+);
+
+create index if not exists invoices_study_idx on public.invoices (study_id);
+create unique index if not exists invoices_number_idx
+    on public.invoices (point_of_sale, number) where number is not null;
+
 
 -- ============================================================================
 -- 6. Turnos, extracción y orden del día (M6 y M7)
@@ -575,6 +600,7 @@ alter table public.budgets              enable row level security;
 alter table public.authorizations       enable row level security;
 alter table public.coupons              enable row level security;
 alter table public.payments             enable row level security;
+alter table public.invoices             enable row level security;
 alter table public.appointments         enable row level security;
 alter table public.samples              enable row level security;
 alter table public.resamplings          enable row level security;

@@ -158,4 +158,16 @@ describe('The states of the list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     await vi.waitFor(() => expect(mock.mock.calls.length).toBeGreaterThan(before))
   })
+
+  it('offers the voucher download only on the study that has one', async () => {
+    mockApi({
+      'GET /consulta_medica/my-studies': { body: [STUDY, SECOND_STUDY] },
+      'GET /facturacion/mis-comprobantes': {
+        body: [{ estudio_id: 5, estado: 'Emitida', numero: '0001-00000001' }],
+      },
+    })
+    renderStudies()
+
+    expect(await screen.findAllByRole('button', { name: 'Descargar comprobante' })).toHaveLength(1)
+  })
 })

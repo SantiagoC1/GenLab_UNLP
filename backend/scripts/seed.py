@@ -104,7 +104,7 @@ OBRA_SOCIAL_RNOS = "4-0080-0"
 # Every table with a foreign key to `studies`, in the order the reset deletes their rows (before the
 # studies themselves). Some would go with the study anyway (`on delete cascade` or `set null`), but
 # the ones without it block the delete: payments, appointments, samples, resamplings, raw_data
-# and analyses. `study_genes` goes before `analyses` because it points to them. A test reads
+# and analyses. `study_genes` goes before `analyses` because it points to them, and `invoices` before `payments`. A test reads
 # `supabase/schema.sql` and fails if a table references `studies` and is not in this list: add it
 # here, in the right place, when a new table does.
 STUDY_DEPENDENTS = (
@@ -115,6 +115,7 @@ STUDY_DEPENDENTS = (
     "resamplings",
     "samples",
     "appointments",
+    "invoices",
     "payments",
     "authorizations",
     "budgets",
