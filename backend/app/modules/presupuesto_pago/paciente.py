@@ -4,6 +4,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as PlazoVencido
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
 from app.core.config import get_settings
@@ -33,6 +34,9 @@ from app.modules.presupuesto_pago.schemas import (
     PagoRealizadoSalida,
     PagoSalida,
 )
+
+if TYPE_CHECKING:
+    from app.modules.facturacion.servicio import FacturacionServicio
 
 INTEGRACION_OBRAS_SOCIALES = "obras_sociales"
 INTEGRACION_CUPONES = "cupones"
@@ -148,7 +152,10 @@ class PacienteServicio:
         avisos: AvisosIntegracion,
         cupones: CuponesIntegracion,
         repositorio_cupones: RepositorioCupones,
+        facturacion: "FacturacionServicio | None" = None,
     ):
+        # Sin facturación (por ejemplo en pruebas viejas) el pago funciona igual, sin factura.
+        self.facturacion = facturacion
         self.repositorio = repositorio
         self.obras_sociales = obras_sociales
         self.avisos = avisos
@@ -274,6 +281,7 @@ class PacienteServicio:
         )
 
         asiento = self.repositorio.registrar_asiento(estudio, importe, metodo, ahora, codigo)
+        self.facturar(estudio.id, asiento, ahora, usuario_id)
 
         avisado = notify_study_safely(
             integration=self.avisos,
@@ -300,6 +308,19 @@ class PacienteServicio:
             pagado_en=asiento.fecha,
             paciente_avisado=avisado,
         )
+
+    def facturar(
+        self,
+        estudio_id: int,
+        asiento: AsientoFinanciero,
+        fecha: datetime,
+        usuario_id: str | None,
+    ) -> None:
+        """Pide la factura del pago. Nunca falla: el pago ya está asentado."""
+        if self.facturacion is not None:
+            self.facturacion.facturar_pago(
+                estudio_id, asiento.id, asiento.importe_usd, fecha, usuario_id
+            )
 
     def preparar_cobro(self, estudio: EstudioParaPresupuesto) -> tuple[int, int, str | None]:
         """What the study costs: the budget, what is charged and the coupon that gives the discount.

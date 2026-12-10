@@ -5,6 +5,7 @@ from fastapi.responses import Response
 
 from app.core.enums import Rol
 from app.core.security import require_role
+from app.integrations.arca import ArcaIntegracion, obtener_arca
 from app.integrations.avisos import AvisosIntegracion, obtener_avisos
 from app.integrations.cupones import CuponesIntegracion, obtener_cupones
 from app.integrations.mercadopago import MercadoPagoIntegracion, obtener_mercadopago
@@ -12,6 +13,12 @@ from app.integrations.obras_sociales import ObrasSocialesIntegracion, obtener_ob
 from app.modules.avisos.servicio import build_study_notifications
 from app.modules.cupones.repositorio import RepositorioCupones
 from app.modules.cupones.repositorio import obtener_repositorio as obtener_repositorio_cupones
+from app.modules.facturacion.repositorio import (
+    RepositorioFacturas,
+    facturas_de_desarrollo,
+    obtener_repositorio_facturas,
+)
+from app.modules.facturacion.servicio import FacturacionServicio
 from app.modules.presupuesto_pago.autorizacion import AutorizacionServicio
 from app.modules.presupuesto_pago.importes import importe_ars, total_pagado_ars
 from app.modules.presupuesto_pago.mercadopago import MercadoPagoConfig, MercadoPagoServicio
@@ -79,9 +86,14 @@ def obtener_servicio_paciente(
         RepositorioCupones,
         Depends(obtener_repositorio_cupones),
     ],
+    facturas: Annotated[RepositorioFacturas, Depends(obtener_repositorio_facturas)],
+    arca: Annotated[ArcaIntegracion, Depends(obtener_arca)],
 ) -> PacienteServicio:
     if isinstance(repositorio, RepositorioEstudiosSupabase):
         avisos = build_study_notifications(avisos)
+    else:
+        # Sin base (DEV_AUTH o pruebas) las facturas tampoco van a la base.
+        facturas = facturas_de_desarrollo(facturas)
 
     return PacienteServicio(
         repositorio,
@@ -89,6 +101,7 @@ def obtener_servicio_paciente(
         avisos,
         cupones,
         repositorio_cupones,
+        FacturacionServicio(facturas, arca, avisos),
     )
 
 

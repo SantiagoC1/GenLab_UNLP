@@ -206,6 +206,7 @@ class MercadoPagoServicio:
         estudio = self.repositorio.cambiar_estado(
             estudio.id, EstadoEstudio.PAGADO, ahora, usuario_id
         )
+        self.paciente.facturar(estudio.id, asiento, ahora, usuario_id)
         # Only the payment id, the amount and the currency: nothing about the card.
         record_audit_safely(
             "estudio",
@@ -275,6 +276,8 @@ class MercadoPagoServicio:
             actual = self.repositorio.cambiar_estado(
                 actual.id, EstadoEstudio.PAGADO, asiento.fecha, usuario_id
             )
+        # Idempotente: si la factura quedó pendiente, esta confirmación vuelve a intentarla.
+        self.paciente.facturar(actual.id, asiento, asiento.fecha, usuario_id)
         return self._aprobado(actual, asiento, actual.presupuesto_importe_usd, avisado=False)
 
     def _aprobado(
