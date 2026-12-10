@@ -1,7 +1,23 @@
 """Demo data for development and for the walkthrough of the oral defense (task T3).
 
 Usage (from the repo root): `make seed`, or `make seed ARGS="--reset --retime"`.
-Without Docker, from `backend/`: `python -m scripts.seed [--reset] [--retime] [--without-filler]`.
+Without Docker, from `backend/`:
+`python -m scripts.seed [--owner NAME] [--reset] [--dry-run] [--retime] [--without-filler]`.
+
+Namespaces (`--owner`): the demo data is shared by the whole team, so each member can load and
+remove their own copy without touching the others'. With `--owner santi` the accounts are
+`seed.santi.<name>@example.com` (doctor: `seed.santi.medico@`), every study is requested by that
+doctor, every patient is registered by that doctor, the patients get DNIs of their own and the
+coupons their own codes (`CUP-S<slot><n>`). `--reset --owner santi` removes only those rows.
+Without `--owner` the owner is `shared` and nothing changes: the accounts `seed.<name>@`, the
+coupons CUP-0901 and CUP-0902. The reset never deletes by the generic prefix `seed.`: it deletes
+the studies of the doctor(s) of the owner, their patients, their coupons and the exact list of
+their accounts. `--dry-run` prints what would be created or removed and writes nothing.
+
+Batches (lotes) are shared by the whole project and the seed never touches them: it moves the
+studies through `change_study_state` (which does not read or write `studies.batch_id`) and never
+calls the delivery of the central laboratory, the only thing that assigns a study to the open
+batch. So a seed study is never added to a batch, nor closes one, whoever the owner is.
 
 Besides the walkthrough studies it loads 30 "filler" studies (see `seed_timeline.py`) so the
 management dashboard has months of history to show. They belong to their own doctor and patients
@@ -16,9 +32,10 @@ implementations (even if `DEV_AUTH=true`). Every state change goes through `chan
 the state is never written directly, so each one leaves its row in `study_state_history`.
 
 It is idempotent: a seed study that already exists is skipped. If a run stops halfway, run it
-again with `--reset`. `--reset` only removes the rows the seed created (the studies requested by
-the seed doctor and by the filler doctor, their patients, the seed coupons and the seed accounts, whose e-mail starts
-with `seed.`). It never truncates a table and never touches the reused patient or anything else.
+again with `--reset`. `--reset` only removes the rows the seed created for that owner (the
+studies requested by its doctor(s), their patients, their coupons, the audit entries, notices and
+invoices that hang from them and their accounts). It never truncates a table and never touches the
+reused patient or anything else.
 
 The coupons (Exoma Care) are always used through their SIMULATOR here, never through the real
 client. If `INTEGRACION_CUPONES` is `real` the seed refuses to run (also with `--reset`): the real
@@ -42,9 +59,11 @@ Environment:
 
 import argparse
 import os
+import re
 import secrets
 import sys
 import unicodedata
+import zlib
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -89,6 +108,7 @@ from scripts import seed_timeline as timeline
 
 SEED_PREFIX = "seed."
 DOMAIN = "example.com"
+SHARED = "shared"
 JOEL_DNI = "40123456"
 GENES = ["GLA", "GBA", "GAA", "IDUA", "IDS", "NPC1", "NPC2", "ARSA"]
 # Coupons of the seed: the 1st is Vigente and goes to Joel, the 2nd was used by the study paid
@@ -96,6 +116,8 @@ GENES = ["GLA", "GBA", "GAA", "IDUA", "IDS", "NPC1", "NPC2", "ARSA"]
 COUPON_FOR_JOEL = ("CUP-0901", 20)
 COUPON_USED = ("CUP-0902", 10)
 SEED_COUPONS = (COUPON_FOR_JOEL[0], COUPON_USED[0])
+# Audit entities whose `entity_id` is a patient id (the `estudio` ones hold a study id).
+PATIENT_AUDIT_ENTITIES = ("paciente", "familiares", "historia_clinica")
 # The obra social of the coverages: OSDE, by name in the simulator and by its RNOS code in the
 # real module.
 OBRA_SOCIAL = "OSDE"
@@ -134,12 +156,96 @@ LOGISTICS_CHAIN = [
 ]
 
 
+@dataclass(frozen=True)
+class Namespace:
+    """Who owns a copy of the demo data. `shared` is the original one; any other owner gets its
+    own accounts, DNIs and coupon codes, so two owners never share a row."""
+
+    owner: str = SHARED
+
+    @property
+    def shared(self) -> bool:
+        return self.owner == SHARED
+
+    @property
+    def slot(self) -> int:
+        """A number from 0 to 999 that depends only on the owner: it makes the DNIs and the
+        coupon codes of each owner different."""
+        return zlib.crc32(self.owner.encode()) % 1000
+
+    def email(self, name: str) -> str:
+        return email_of(name, self.owner)
+
+    @property
+    def doctor_email(self) -> str:
+        return self.email("medico")
+
+    @property
+    def admin_email(self) -> str:
+        return self.email("administrativo")
+
+    @property
+    def coupon_for_joel(self) -> tuple[str, int]:
+        if self.shared:
+            return COUPON_FOR_JOEL
+        return (f"CUP-S{self.slot:03d}1", COUPON_FOR_JOEL[1])
+
+    @property
+    def coupon_used(self) -> tuple[str, int]:
+        if self.shared:
+            return COUPON_USED
+        return (f"CUP-S{self.slot:03d}2", COUPON_USED[1])
+
+    @property
+    def coupons(self) -> tuple[str, str]:
+        return (self.coupon_for_joel[0], self.coupon_used[0])
+
+    def dni(self, base: str) -> str:
+        """The DNI of a seed patient for this owner. Joel's one is a real patient that every
+        owner reuses; the others are `10_000_000 + slot * 1000 + n`."""
+        if self.shared or base == JOEL_DNI:
+            return base
+        number = int(base)
+        local = number % 1000 + (100 if number >= timeline.FILLER_DNI_BASE else 0)
+        return str(10_000_000 + self.slot * 1000 + local)
+
+    def doctor_emails(self) -> list[str]:
+        """The doctors whose studies and patients belong to this owner."""
+        emails = [self.doctor_email]
+        if self.shared:
+            emails.append(self.email("relleno.medico"))
+        return emails
+
+    def account_emails(self) -> list[str]:
+        """The exact list of accounts of this owner (the reset deletes these and no others).
+        Joel's account is never one of them and neither is `SEED_ADMIN_EMAIL`."""
+        names = ["administrativo", "relleno.pacientes"]
+        names += [f"{first} {last}" for key, first, last, _, _ in PLAN if key != "joel"]
+        return [*self.doctor_emails(), *(self.email(name) for name in names)]
+
+
+# Names an owner cannot take: they would collide with an account of `shared`.
+RESERVED_OWNERS = {SHARED, "medico", "administrativo", "relleno"}
+
+
+def parse_owner(name: str) -> str:
+    """The owner as the e-mails and the codes use it: lower case, letters and digits."""
+    owner = name.strip().lower()
+    if not re.fullmatch(r"[a-z][a-z0-9]{1,19}", owner):
+        raise ValueError("the owner must be 2 to 20 lower case letters or digits, like 'santi'")
+    taken = RESERVED_OWNERS | {_plain(first) for _, first, *_ in PLAN}
+    if owner in taken and owner != SHARED:
+        raise ValueError(f"the owner '{owner}' is reserved, choose another name")
+    return owner
+
+
 @dataclass
 class Context:
     now: datetime
     password: str
     doctor: dict
     admin: dict
+    ns: Namespace
     pathology_id: int
     studies: RepositorioEstudios
     turnos: RepositorioTurnosSupabase
@@ -156,10 +262,16 @@ class Context:
 # --- accounts, patients and studies ---------------------------------------------------------
 
 
-def email_of(name: str) -> str:
-    """The e-mail of a seed account: `seed.` and the name without accents or spaces."""
+def _plain(name: str) -> str:
     plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
-    return f"{SEED_PREFIX}{plain.lower().replace(' ', '.')}@{DOMAIN}"
+    return plain.lower().replace(" ", ".")
+
+
+def email_of(name: str, owner: str = SHARED) -> str:
+    """The e-mail of a seed account: `seed.` (and `<owner>.` unless it is `shared`) and the name
+    without accents or spaces."""
+    middle = "" if owner == SHARED else f"{owner}."
+    return f"{SEED_PREFIX}{middle}{_plain(name)}@{DOMAIN}"
 
 
 def ensure_account(email: str, role: Rol, first: str, last: str, password: str) -> dict:
@@ -201,6 +313,7 @@ def ensure_pathology() -> int:
 
 def ensure_patient(ctx: Context, key: str, first: str, last: str, dni: str, email: str) -> dict:
     """The patient with that DNI, or the one of that account, or a new one (with its account)."""
+    dni = ctx.ns.dni(dni)
     patient = _patient_by_dni(dni)
     account = users_repository.find_by_email(email)
     if patient is None and account is not None:
@@ -240,7 +353,7 @@ def ensure_patient(ctx: Context, key: str, first: str, last: str, dni: str, emai
 def _patient_by_dni(dni: str) -> dict | None:
     rows = (
         table("patients")
-        .select("id, dni, first_name, last_name, account_user_id")
+        .select("id, dni, first_name, last_name, account_user_id, registered_by")
         .eq("dni", dni)
         .limit(1)
         .execute()
@@ -327,7 +440,7 @@ def pay_with_mercadopago(ctx: Context, study_id: int, patient: dict) -> None:
     The installments are managed by Mercado Pago: the platform keeps the plan (installments,
     installment_amount) and the payment id, with no state per installment.
     """
-    code, discount = COUPON_USED
+    code, discount = ctx.ns.coupon_used
     original = ctx.studies.obtener(study_id).presupuesto_importe_usd
     amount_usd = importe_con_descuento(original, discount)
     ctx.studies.guardar_cupon_aplicado(study_id, CuponAplicado(code, discount))
@@ -480,7 +593,7 @@ PLAN = [
 
 def ensure_filler_patient(ctx: Context, filler_doctor: dict, account: dict, index: int) -> dict:
     first, last = timeline.FILLER_PATIENTS[index]
-    dni = str(timeline.FILLER_DNI_BASE + index + 1)
+    dni = ctx.ns.dni(str(timeline.FILLER_DNI_BASE + index + 1))
     patient = _patient_by_dni(dni)
     if patient is None:
         patient = patient_repository.create(
@@ -593,11 +706,16 @@ def build_filler_study(
 
 def seed_filler(ctx: Context) -> tuple[dict, list[tuple[int, timeline.FillerStudy]]]:
     """Loads the filler studies that are missing. Returns their doctor and `(study id, plan)`."""
-    filler_doctor = ensure_account(
-        email_of("relleno.medico"), Rol.MEDICO_TRATANTE, "Relleno", "Médico", ctx.password
+    # An owner has one doctor only: all its studies and patients hang from it.
+    filler_doctor = (
+        ctx.doctor
+        if not ctx.ns.shared
+        else ensure_account(
+            ctx.ns.email("relleno.medico"), Rol.MEDICO_TRATANTE, "Relleno", "Médico", ctx.password
+        )
     )
     account = ensure_account(
-        email_of("relleno.pacientes"), Rol.PACIENTE, "Relleno", "Pacientes", ctx.password
+        ctx.ns.email("relleno.pacientes"), Rol.PACIENTE, "Relleno", "Pacientes", ctx.password
     )
     patients: dict[int, dict] = {}
     seen: dict[int, int] = {}
@@ -691,69 +809,137 @@ def retime(ctx: Context, placed: list[tuple[int, timeline.FillerStudy]] | None) 
 def create_coupons(ctx: Context) -> None:
     """Coupons held by the seed doctor: one Vigente for Joel and one for the study paid with
     Mercado Pago (marked as used when that study is paid). They exist before the studies."""
-    existing = {c.codigo for c in ctx.coupons.listar() if c.codigo in SEED_COUPONS}
+    mine = ctx.ns.coupons
+    existing = {c.codigo for c in ctx.coupons.listar() if c.codigo in mine}
     new = [
         Cupon(code, discount, "Vigente", ctx.now)
-        for code, discount in (COUPON_FOR_JOEL, COUPON_USED)
+        for code, discount in (ctx.ns.coupon_for_joel, ctx.ns.coupon_used)
         if code not in existing
     ]
     ctx.coupons.guardar_nuevos(new)
     doctor_email = ctx.doctor["email"]
-    ctx.coupons.asignar_a_medico(list(SEED_COUPONS), doctor_email)
+    ctx.coupons.asignar_a_medico(list(mine), doctor_email)
 
 
 def give_coupons(ctx: Context) -> None:
-    ctx.coupons.asignar_a_paciente(COUPON_FOR_JOEL[0], _contact(ctx.patients["joel"]))
-    ctx.coupons.asignar_a_paciente(COUPON_USED[0], _contact(ctx.patients["martin"]))
+    ctx.coupons.asignar_a_paciente(ctx.ns.coupon_for_joel[0], _contact(ctx.patients["joel"]))
+    ctx.coupons.asignar_a_paciente(ctx.ns.coupon_used[0], _contact(ctx.patients["martin"]))
 
 
 def _contact(patient: dict) -> str:
     return users_repository.find_by_id(patient["account_user_id"])["email"]
 
 
-# --- reset: only the rows of the seed -----------------------------------------------------
+# --- reset: only the rows of one owner ---------------------------------------------------
 
 
-def reset() -> None:
-    exigir_simuladores()
-    for doctor_email in (email_of("medico"), email_of("relleno.medico")):
-        _remove_studies_of(doctor_email)
+@dataclass
+class Step:
+    """One deletion of the reset: the rows of `table` whose `column` is one of `values` (and that
+    match `eq`). `action` is `delete`, `detach` (set `column` to null) or `account` (delete the
+    Supabase Auth account, `values` are user ids)."""
+
+    action: str
+    table: str
+    column: str
+    values: list
+    eq: dict = field(default_factory=dict)
+
+    def query(self):
+        query = table(self.table).select(self.column)
+        for column, value in self.eq.items():
+            query = query.eq(column, value)
+        return query.in_(self.column, self.values)
+
+    def count(self) -> int:
+        if self.action == "account" or not self.values:
+            return len(self.values)
+        return len(self.query().execute().data)
+
+    def run(self) -> None:
+        if not self.values:
+            return
+        if self.action == "account":
+            for user_id in self.values:
+                supabase_admin.auth.admin.delete_user(user_id)
+            return
+        query = table(self.table)
+        query = query.delete() if self.action == "delete" else query.update({self.column: None})
+        for column, value in self.eq.items():
+            query = query.eq(column, value)
+        query.in_(self.column, self.values).execute()
+
+
+def plan_reset(ns: Namespace) -> list[Step]:
+    """What `--reset` removes for this owner, in the order it removes it. It only reads.
+
+    The rows are found by what they hang from (the doctor(s) of the owner, the coupon codes of the
+    owner, the exact list of its accounts), never by a generic prefix: another owner's rows are
+    never in the list."""
+    doctors = [d for d in map(users_repository.find_by_email, ns.doctor_emails()) if d]
+    doctor_ids = [d["id"] for d in doctors]
+    study_ids = _ids_of("studies", "requested_by", doctor_ids)
+    patient_ids = _ids_of("patients", "registered_by", doctor_ids)
+    accounts = [a for a in map(users_repository.find_by_email, ns.account_emails()) if a]
+    user_ids = [a["id"] for a in accounts]
+    codes = list(ns.coupons)
+    coupon_ids = [c["id"] for c in table("coupons").select("id").in_("code", codes).execute().data]
+    steps = [Step("delete", name, "study_id", study_ids) for name in STUDY_DEPENDENTS]
+    # The audit log has no foreign key to the studies: it is found by entity, and by who wrote it
+    # (an entry of an owner's account would block the delete of the account).
+    steps.append(
+        Step("delete", "audit_log", "entity_id", [str(i) for i in study_ids], {"entity": "estudio"})
+    )
+    for entity in PATIENT_AUDIT_ENTITIES:
+        steps.append(
+            Step(
+                "delete",
+                "audit_log",
+                "entity_id",
+                [str(i) for i in patient_ids],
+                {"entity": entity},
+            )
+        )
+    steps.append(Step("delete", "audit_log", "changed_by", user_ids))
+    steps.append(Step("delete", "studies", "id", study_ids))
     # A payment that is not part of the seed (a manual test) may reference a seed coupon: it is
     # kept, with its `coupon_code`, and only the link to the coupon is removed.
-    coupon_ids = [
-        c["id"]
-        for c in table("coupons").select("id").in_("code", list(SEED_COUPONS)).execute().data
-    ]
-    if coupon_ids:
-        table("payments").update({"coupon_id": None}).in_("coupon_id", coupon_ids).execute()
-    table("coupons").delete().in_("code", list(SEED_COUPONS)).execute()
-    for user in users_repository.list_users():
-        if user["email"].startswith(SEED_PREFIX) and user["email"].endswith(f"@{DOMAIN}"):
-            supabase_admin.auth.admin.delete_user(user["id"])
-    print("seed: the rows of the seed were removed.")
+    steps.append(Step("detach", "payments", "coupon_id", coupon_ids))
+    steps.append(Step("detach", "coupons", "patient_id", patient_ids))
+    steps.append(Step("delete", "coupons", "code", codes))
+    steps.append(Step("delete", "patients", "id", patient_ids))
+    steps.append(Step("delete", "notifications", "user_id", user_ids))
+    steps.append(Step("account", "users", "id", user_ids))
+    return steps
 
 
-def _remove_studies_of(doctor_email: str) -> None:
-    """The studies a seed doctor requested, with what hangs from them, and their patients."""
-    doctor = users_repository.find_by_email(doctor_email)
-    if doctor is not None:
-        studies = table("studies").select("id").eq("requested_by", doctor["id"]).execute().data
-        ids = [s["id"] for s in studies]
-        if ids:
-            for name in STUDY_DEPENDENTS:
-                table(name).delete().in_("study_id", ids).execute()
-            table("studies").delete().in_("id", ids).execute()
-        patients = table("patients").select("id").eq("registered_by", doctor["id"]).execute().data
-        if patients:
-            patient_ids = [p["id"] for p in patients]
-            table("coupons").update({"patient_id": None}).in_("patient_id", patient_ids).execute()
-            table("patients").delete().in_("id", patient_ids).execute()
+def _ids_of(name: str, column: str, doctor_ids: list[str]) -> list:
+    if not doctor_ids:
+        return []
+    rows = table(name).select("id").in_(column, doctor_ids).execute().data
+    return [row["id"] for row in rows]
+
+
+def reset(owner: str = SHARED, dry_run: bool = False) -> None:
+    exigir_simuladores()
+    ns = Namespace(owner)
+    steps = plan_reset(ns)
+    if dry_run:
+        print(f"seed (dry-run): --reset of the owner '{owner}' would remove:")
+        for step in steps:
+            if step.count():
+                print(f"  {step.action:<7} {step.count():>4}  {step.table}.{step.column}")
+        print("seed (dry-run): nothing was written.")
+        return
+    for step in steps:
+        step.run()
+    print(f"seed: the rows of the owner '{owner}' were removed.")
 
 
 # --- main ---------------------------------------------------------------------------------
 
 
-def build_context(password: str) -> Context:
+def build_context(password: str, ns: Namespace) -> Context:
     estudios = RepositorioEstudiosSupabase()
     turnos = RepositorioTurnosSupabase()
     avisos = AvisosSimulador()
@@ -765,9 +951,9 @@ def build_context(password: str) -> Context:
     )
     cupones = RepositorioCuponesSupabase()
     now = datetime.now(UTC)
-    doctor = ensure_account(email_of("medico"), Rol.MEDICO_TRATANTE, "Ana", "Pérez", password)
+    doctor = ensure_account(ns.doctor_email, Rol.MEDICO_TRATANTE, "Ana", "Pérez", password)
     admin = ensure_account(
-        os.environ.get("SEED_ADMIN_EMAIL") or email_of("administrativo"),
+        os.environ.get("SEED_ADMIN_EMAIL") or ns.admin_email,
         Rol.ADMINISTRATIVO_LABORATORIO,
         "Marta",
         "Díaz",
@@ -778,6 +964,7 @@ def build_context(password: str) -> Context:
         password=password,
         doctor=doctor,
         admin=admin,
+        ns=ns,
         pathology_id=ensure_pathology(),
         studies=estudios,
         turnos=turnos,
@@ -856,6 +1043,25 @@ def resolver_obra_social(obras_sociales: ObrasSocialesIntegracion) -> ObraSocial
     )
 
 
+def exigir_dnis_libres(ns: Namespace) -> None:
+    """Stops, before writing anything, if a DNI of this owner already belongs to a patient that
+    another doctor registered: two owners with the same slot would mix their patients."""
+    if ns.shared:
+        return
+    doctor = users_repository.find_by_email(ns.doctor_email)
+    mine = {ns.dni(dni) for _, _, _, dni, _ in PLAN if dni != JOEL_DNI}
+    mine |= {
+        ns.dni(str(timeline.FILLER_DNI_BASE + i + 1)) for i in range(len(timeline.FILLER_PATIENTS))
+    }
+    rows = table("patients").select("dni, registered_by").in_("dni", sorted(mine)).execute().data
+    taken = [r["dni"] for r in rows if doctor is None or r["registered_by"] != doctor["id"]]
+    if taken:
+        sys.exit(
+            f"seed: the DNI {taken[0]} already belongs to a patient of another owner. Two owners "
+            "got the same slot: use another --owner name. Nothing was changed."
+        )
+
+
 def exigir_simuladores() -> None:
     """Stops if the coupons module is set to its real client (irreversible there)."""
     if get_settings().integracion_cupones == "real":
@@ -868,14 +1074,16 @@ def exigir_simuladores() -> None:
 
 
 def run(
-    with_filler: bool = True, with_retime: bool = False
+    with_filler: bool = True, with_retime: bool = False, owner: str = SHARED
 ) -> tuple[Context, list[tuple[int, timeline.FillerStudy]]]:
     exigir_simuladores()
+    ns = Namespace(owner)
+    exigir_dnis_libres(ns)
     # Resolved before anything is written, so a failure changes nothing.
     insurer = resolver_obra_social(ObrasSocialesReal()) if obras_sociales_reales() else None
     password_given = os.environ.get("SEED_PASSWORD", "")
     password = password_given or secrets.token_urlsafe(12)
-    ctx = build_context(password)
+    ctx = build_context(password, ns)
     ctx.insurer = insurer
     if ctx.turnos.obtener_laboratorio(1) is None:
         sys.exit(
@@ -886,7 +1094,7 @@ def run(
     joel_email = os.environ.get("SEED_JOEL_EMAIL", f"joel.martinez@{DOMAIN}")
 
     for key, first, last, dni, studies in PLAN:
-        email = joel_email if key == "joel" else email_of(f"{first} {last}")
+        email = joel_email if key == "joel" else ns.email(f"{first} {last}")
         patient = ensure_patient(ctx, key, first, last, dni, email)
         existing = seed_studies_of(ctx, patient)
         for index, stages in enumerate(studies):
@@ -916,23 +1124,95 @@ def print_report(
     print(f"{'-' * 6}  {'-' * 22}  {'-' * 30}")
     for study_id, name, state in rows:
         print(f"{study_id:>6}  {name:<22}  {state}")
-    print(f"\ndoctor:         {ctx.doctor['email']}")
+    print(f"\nowner:          {ctx.ns.owner}")
+    print(f"doctor:         {ctx.doctor['email']}")
     print(f"administrative: {ctx.admin['email']}")
     if generated_password:
         print(f"password of the new accounts (shown once): {generated_password}")
     else:
         print("password of the new accounts: the one in SEED_PASSWORD")
-    print(f"coupons: {COUPON_FOR_JOEL[0]} ({COUPON_FOR_JOEL[1]}%, Vigente, for Joel)")
+    code, discount = ctx.ns.coupon_for_joel
+    print(f"coupons: {code} ({discount}%, Vigente, for Joel)")
     if filler:
-        print(f"filler studies for the dashboard: {filler} (doctor {email_of('relleno.medico')})")
+        print(f"filler studies for the dashboard: {filler} (doctor {ctx.doctor['email']})")
     if retimed is not None:
         print(f"retimed studies: {retimed}")
+
+
+def dry_run(
+    owner: str = SHARED,
+    with_reset: bool = False,
+    with_filler: bool = True,
+    with_retime: bool = False,
+) -> None:
+    """Prints what the run would create (and, with `with_reset`, what it would remove first).
+    It only reads: no row, account or state is written, and no service is called."""
+    exigir_simuladores()
+    ns = Namespace(owner)
+    print(f"seed (dry-run): owner '{owner}'")
+    if not with_reset:
+        exigir_dnis_libres(ns)
+    if with_reset:
+        reset(owner, dry_run=True)
+    doctor = None if with_reset else users_repository.find_by_email(ns.doctor_email)
+    print("accounts:")
+    for email in [*ns.account_emails(), os.environ.get("SEED_ADMIN_EMAIL") or ns.admin_email]:
+        exists = not with_reset and users_repository.find_by_email(email) is not None
+        print(f"  {'exists, kept' if exists else 'would create'}  {email}")
+    print("coupons:")
+    taken = {c.codigo for c in RepositorioCuponesSupabase().listar()} if not with_reset else set()
+    for code in ns.coupons:
+        print(f"  {'exists, kept' if code in taken else 'would create'}  {code}")
+    print("studies:")
+    total = 0
+    for key, first, last, dni, studies in PLAN:
+        have = _studies_that_exist(ns, doctor, key, dni)
+        missing = max(len(studies) - have, 0)
+        total += missing
+        print(f"  {first} {last} (DNI {ns.dni(dni)}): {missing} of {len(studies)} would be created")
+    if with_filler:
+        filler = 0 if doctor is None else _filler_that_exist(ns, doctor)
+        filler_missing = len(timeline.FILLER_STUDIES) - filler
+        total += filler_missing
+        print(f"  filler: {filler_missing} of {len(timeline.FILLER_STUDIES)} would be created")
+    print(f"total: {total} studies would be created, requested by {ns.doctor_email}")
+    if with_retime:
+        print("retime: the dates of the studies of this owner would be rewritten")
+    print("seed (dry-run): nothing was written.")
+
+
+def _studies_that_exist(ns: Namespace, doctor: dict | None, key: str, dni: str) -> int:
+    if doctor is None:
+        return 0
+    patient = _patient_by_dni(ns.dni(dni))
+    if patient is None:
+        return 0
+    rows = table("studies").select("id").eq("patient_id", patient["id"])
+    return len(rows.eq("requested_by", doctor["id"]).execute().data)
+
+
+def _filler_that_exist(ns: Namespace, doctor: dict) -> int:
+    rows = table("studies").select("id").eq("requested_by", doctor["id"]).execute().data
+    walkthrough = sum(_studies_that_exist(ns, doctor, key, dni) for key, _, _, dni, _ in PLAN)
+    return max(len(rows) - walkthrough, 0)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Loads the demo data into Supabase.")
     parser.add_argument(
-        "--reset", action="store_true", help="remove the seed rows first, then load them again"
+        "--owner",
+        default=SHARED,
+        help="whose copy of the data to load or remove (default: shared, the common one)",
+    )
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="remove the rows of the owner first, then load them again",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print what would be created or removed, without writing anything",
     )
     parser.add_argument(
         "--retime",
@@ -943,11 +1223,18 @@ def main() -> None:
         "--without-filler", action="store_true", help="do not load the filler studies"
     )
     args = parser.parse_args()
+    try:
+        owner = parse_owner(args.owner)
+    except ValueError as error:
+        sys.exit(f"seed: {error}.")
     if supabase_admin is None:
         sys.exit("seed: SUPABASE_SERVICE_ROLE_KEY is not set.")
+    if args.dry_run:
+        dry_run(owner, args.reset, not args.without_filler, args.retime)
+        return
     if args.reset:
-        reset()
-    run(with_filler=not args.without_filler, with_retime=args.retime)
+        reset(owner)
+    run(with_filler=not args.without_filler, with_retime=args.retime, owner=owner)
 
 
 if __name__ == "__main__":

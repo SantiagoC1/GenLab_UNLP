@@ -73,6 +73,36 @@ npm run demo
    make seed ARGS="--reset --retime"
    ```
 
+   **Una copia de datos por integrante (`--owner`).** Los datos de la demostración son comunes a todo el equipo. Para que cada integrante cargue y borre los suyos sin tocar los de los demás, el seed acepta `--owner <nombre>` (por defecto `shared`, que es el comportamiento de siempre):
+
+   ```
+   make seed ARGS="--owner santi"                 # carga la copia de santi
+   make seed ARGS="--owner santi --reset"         # borra solo lo de santi y lo vuelve a cargar
+   make seed ARGS="--owner santi --reset --retime"
+   make seed ARGS="--owner santi --reset --dry-run"   # muestra qué borraría y qué crearía, sin escribir nada
+   ```
+
+   Con `--owner santi`:
+
+   | Qué | Cómo queda |
+   |---|---|
+   | Cuentas | `seed.santi.<nombre>@example.com`; el médico es `seed.santi.medico@example.com` y el administrativo `seed.santi.administrativo@example.com` (o el de `SEED_ADMIN_EMAIL`). |
+   | Estudios y pacientes | Todos los estudios los pide ese médico y todos los pacientes los registra ese médico, también los de relleno. Los pacientes tienen DNI propios (`10 000 000 + 1000 × n.º de integrante + orden`), para no chocar con los del resto. Joel es el paciente real que todos reutilizan: cada integrante le agrega sus estudios, pedidos por su médico. |
+   | Cupones | Códigos propios, `CUP-S<n.º de integrante><1 o 2>` (por ejemplo `CUP-S9281`), en lugar de `CUP-0901` y `CUP-0902`. El segundo es el que usa el pago con Mercado Pago. |
+   | Contraseña | La misma `SEED_PASSWORD` para todas las cuentas del integrante. |
+
+   El nombre del integrante son entre 2 y 20 letras minúsculas o números. No valen `relleno`, `medico`, `administrativo` ni el nombre de pila de ningún paciente del seed (chocarían con las cuentas de `shared`). El n.º de integrante sale del nombre, siempre el mismo; si dos nombres dieran el mismo número, el seed se detiene antes de escribir nada y pide otro nombre.
+
+   **Qué borra `--reset`.** Solo las filas de ese integrante: los estudios que pidió su médico, lo que cuelga de ellos (historial, presupuestos, cobertura, pagos, **facturas**, turnos, muestras, remuestreos, datos crudos, análisis, **avisos**), las entradas de **auditoría** de esos estudios y de sus pacientes (y las que escribieron sus cuentas, que impedirían borrarlas), sus pacientes, sus cupones y la lista exacta de sus cuentas. Nunca borra por el prefijo genérico `seed.`: `--reset` (sin `--owner`) tampoco toca la copia de ningún integrante, ni `--owner santi` toca la de `shared`.
+
+   **`--dry-run`.** Imprime qué cuentas, cupones y estudios crearía y, junto con `--reset`, cuántas filas de cada tabla borraría. Solo lee: no escribe ninguna fila, no crea ni borra cuentas y no llama a ningún servicio.
+
+   **`--retime`** ya existía y con `--owner` solo mueve las fechas de los estudios de ese integrante (los de relleno y los de Paula, Diego, Carla y Hernán de su copia); nunca los de `shared` ni los de otro integrante.
+
+   **Lotes.** Los lotes son compartidos por todo el proyecto (hay un solo lote abierto a la vez) y el seed no los toca, con cualquier owner: lleva los estudios a los estados de logística con `change_study_state`, que no lee ni escribe `studies.batch_id`, y nunca llama a la entrega del laboratorio central, que es lo único que asigna un estudio al lote abierto y lo cierra al llegar a diez. Por eso un estudio del seed no se suma a un lote ni cierra el de otro. Una advertencia de uso, no del seed: si en la demostración se hace la entrega al laboratorio central desde la pantalla sobre un estudio «En camino al laboratorio central» de cualquier copia, ese estudio entra en el lote abierto del proyecto, como cualquier otro; hay que hacerlo con ese conocimiento si otro integrante está mirando los lotes.
+
+   **Turnos.** Los turnos libres también son comunes: el seed reserva el primer horario libre desde mañana en el laboratorio 1, así que cada copia ocupa horarios distintos y no se pisan.
+
    Con `--without-filler` no se cargan los estudios de relleno. Lo único del relleno que se ve fuera del tablero es el registro financiero del administrativo, que lista todos los pagos.
 
    Variables opcionales (en el `.env` del backend, o delante del comando):
