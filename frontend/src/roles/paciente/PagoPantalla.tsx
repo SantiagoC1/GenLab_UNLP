@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { ComprobanteButton } from '../../components/ComprobanteButton'
 import { StatusBadge } from '../../components/ui'
 import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
@@ -143,6 +144,7 @@ export default function PagoPantalla() {
             .
           </Alert>
         )}
+        {pagar.isSuccess && <ComprobanteButton estudioId={pagar.data.estudio_id} />}
       </div>
 
       {estudios.data && !estudio && !pagar.isSuccess && (

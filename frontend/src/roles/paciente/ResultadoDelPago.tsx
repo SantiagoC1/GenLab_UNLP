@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
+import { ComprobanteButton } from '../../components/ComprobanteButton'
 import { describirMetodo, describirRechazo, type ConfirmacionDePago } from '../../lib/mercadopago'
 import { ResumenDelPago } from './DetalleDelCobro'
 
@@ -119,6 +120,7 @@ function Aprobado({ pago }: { pago: ConfirmacionDePago }) {
         </dl>
         <p className="text-muted">Las cuotas las maneja Mercado Pago.</p>
       </section>
+      <ComprobanteButton estudioId={pago.estudio_id} />
 
       <Button onClick={() => navigate('/paciente/turno')}>Sacar turno de extracción</Button>
     </div>

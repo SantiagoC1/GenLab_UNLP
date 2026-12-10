@@ -18,6 +18,7 @@ export type StatusKind =
   | 'recorrido'
   | 'cupon'
   | 'usuario'
+  | 'comprobante'
 
 export interface StatusInfo {
   label: string
@@ -113,6 +114,12 @@ export const USER_STATUS = {
   Pendiente: { label: 'Pendiente de aprobación', tone: 'warning', icon: 'clock' },
 } as const satisfies Record<string, StatusInfo>
 
+/** The invoice voucher of a payment (simulated ARCA): the state the backend sends. */
+export const VOUCHER_STATUS = {
+  Emitida: { label: 'Comprobante disponible', tone: 'success', icon: 'file' },
+  Pendiente: { label: 'Comprobante en preparación', tone: 'warning', icon: 'clock' },
+} as const satisfies Record<string, StatusInfo>
+
 const FAMILIES: Record<StatusKind, Record<string, StatusInfo>> = {
   estudio: STUDY_STATUS,
   autorizacion: AUTHORIZATION_STATUS,
@@ -123,6 +130,7 @@ const FAMILIES: Record<StatusKind, Record<string, StatusInfo>> = {
   recorrido: ROUTE_STATUS,
   cupon: COUPON_STATUS,
   usuario: USER_STATUS,
+  comprobante: VOUCHER_STATUS,
 }
 
 /**

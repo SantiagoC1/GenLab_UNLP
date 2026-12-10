@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import type { StudyListItem } from '../lib/studies'
 import { Alert } from './Alert'
@@ -15,6 +15,8 @@ import { StatusBadge } from './ui'
 interface Props {
   query: UseQueryResult<StudyListItem[]>
   emptyMessage: string
+  /** Algo extra en la fila de cada estudio (por ejemplo el comprobante del paciente). */
+  renderExtra?: (study: StudyListItem) => ReactNode
 }
 
 /** Format a date using the Argentine locale. */
@@ -23,7 +25,7 @@ function formatDate(iso: string): string {
 }
 
 /** One list row, with the button that opens and closes the state history. */
-function StudyItem({ study }: { study: StudyListItem }) {
+function StudyItem({ study, extra }: { study: StudyListItem; extra?: ReactNode }) {
   const [showHistory, setShowHistory] = useState(false)
   const historyId = `historial-estudio-${study.id}`
 
@@ -60,6 +62,7 @@ function StudyItem({ study }: { study: StudyListItem }) {
         <span className="text-muted">Genes a analizar:</span>
         <span>{study.gene_count}</span>
       </p>
+      {extra && <div className="mt-3">{extra}</div>}
       {showHistory && (
         <div id={historyId} className="mt-3">
           <StudyHistory studyId={study.id} />
@@ -70,7 +73,7 @@ function StudyItem({ study }: { study: StudyListItem }) {
 }
 
 /** Display the studies available to the authenticated user. */
-export function StudyList({ query, emptyMessage }: Props) {
+export function StudyList({ query, emptyMessage, renderExtra }: Props) {
   const [searchParams] = useSearchParams()
 
   const requestedStudy = searchParams.get('study_id')
@@ -115,7 +118,7 @@ export function StudyList({ query, emptyMessage }: Props) {
       <ul className="space-y-3">
         {visibleStudies.map((study) => (
           <li key={study.id}>
-            <StudyItem study={study} />
+            <StudyItem study={study} extra={renderExtra?.(study)} />
           </li>
         ))}
       </ul>
