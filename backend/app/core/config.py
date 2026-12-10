@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     integracion_ministerio_salud: ModoIntegracion = "simulador"
     chatbot_integration: ModoIntegracion = "simulador"
     integracion_mercadopago: ModoIntegracion = "simulador"
+    # ARCA (factura electrónica): solo existe el simulador; "real" falla al emitir.
+    integracion_arca: ModoIntegracion = "simulador"
 
     # Mercado Pago (Checkout Pro). El token es un secreto del servidor: nunca se escribe en el
     # código, ni en los logs, ni en el repositorio.
