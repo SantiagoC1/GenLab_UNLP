@@ -98,14 +98,30 @@ def test_el_turno_cancelado_queda_libre_para_otra_persona_y_se_puede_sacar_uno_n
     assert otra_vez.status_code == 201
 
 
-def test_un_turno_cuya_hora_ya_paso_no_se_cancela(client, entorno):
+def test_un_turno_cuya_hora_ya_paso_se_trata_como_inasistencia(client, entorno):
     estudios, turnos, _ = entorno
     app.dependency_overrides[reglas.ahora] = lambda: INICIO + timedelta(minutes=5)
     r = client.post("/turnos/1/cancelar")
-    assert r.status_code == 409
-    assert r.json()["code"] == "turno_pasado"
-    assert turnos.turnos[1].estado == "Programado"
+    assert r.status_code == 200
+    cuerpo = r.json()
+    assert cuerpo["como_inasistencia"] is True
+    assert cuerpo["inasistencias"] == 1
+    assert cuerpo["turno"]["estado"] == "Ausente"
+    assert turnos.turnos[1].estado == "Ausente"
+    # The study stays in TurnoSacado with no valid appointment: a new booking is enabled.
     assert estudios.obtener(1).estado == EstadoEstudio.TURNO_SACADO
+    assert cuerpo["estudio_estado"] == "TurnoSacado"
+
+
+def test_un_turno_vencido_cancelado_cuenta_para_el_limite_y_permite_reprogramar(client, entorno):
+    app.dependency_overrides[reglas.ahora] = lambda: INICIO + timedelta(minutes=5)
+    client.post("/turnos/1/cancelar")
+    nuevo = INICIO + timedelta(days=1)
+    r = client.post(
+        "/turnos/reservas",
+        json={"estudio_id": 1, "laboratorio_id": 1, "inicio": nuevo.isoformat()},
+    )
+    assert r.status_code == 201
 
 
 def test_no_se_cancela_dos_veces(client, entorno):

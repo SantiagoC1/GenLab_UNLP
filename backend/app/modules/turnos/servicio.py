@@ -185,10 +185,13 @@ class TurnosServicio:
                 f"El turno está {turno.estado}: no se puede cancelar.", code="turno_no_vigente"
             )
         if turno.inicio <= self.ahora:
-            raise BusinessRuleError(
-                "El horario del turno ya pasó: no se puede cancelar. Si no asistió, el laboratorio "
-                "lo registra como inasistencia.",
-                code="turno_pasado",
+            # Scenario 22: the time already passed, so it is not a cancellation but an absence.
+            ausencia = self.registrar_inasistencia(turno.id)
+            return CancelacionSalida(
+                turno=ausencia.turno,
+                estudio_estado=ausencia.estudio_estado,
+                como_inasistencia=True,
+                inasistencias=ausencia.inasistencias,
             )
 
         # The state returns before the appointment is released, so an invalid change leaves

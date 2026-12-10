@@ -163,15 +163,15 @@ def test_la_agenda_del_laboratorio_muestra_los_turnos_programados(client, entorn
     assert client.get("/turnos/agenda").json() == []
 
 
-def test_cancelar_un_turno_que_ya_paso_se_rechaza_sin_registrar_nada(
+def test_cancelar_un_turno_que_ya_paso_lo_registra_como_inasistencia(
     client, entorno, reloj, login_as
 ):
     reloj.ahora = DESPUES
     login_as(Rol.PACIENTE, email=LUCIA)
     r = client.post("/turnos/1/cancelar")
-    assert r.status_code == 409
-    assert "inasistencia" in r.json()["detalle"]
-    assert entorno[1].contar_inasistencias(1) == 0
+    assert r.status_code == 200
+    assert r.json()["como_inasistencia"] is True
+    assert entorno[1].contar_inasistencias(1) == 1
 
 
 def test_si_el_aviso_falla_la_inasistencia_igual_queda_registrada(client, entorno, reloj):

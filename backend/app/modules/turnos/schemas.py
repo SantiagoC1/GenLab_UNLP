@@ -62,6 +62,9 @@ class TurnoSalida(BaseModel):
 class CancelacionSalida(BaseModel):
     turno: TurnoSalida
     estudio_estado: EstadoEstudio
+    # True when the appointment time had already passed: it is counted as an absence (scenario 22).
+    como_inasistencia: bool = False
+    inasistencias: int | None = None
 
 
 class AgendaSalida(BaseModel):
