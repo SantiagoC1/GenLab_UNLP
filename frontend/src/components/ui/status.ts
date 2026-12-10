@@ -9,7 +9,15 @@ import type { IconName } from './Icon'
  */
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 export type StatusKind =
-  'estudio' | 'autorizacion' | 'pago' | 'turno' | 'lote' | 'envio' | 'recorrido' | 'cupon'
+  | 'estudio'
+  | 'autorizacion'
+  | 'pago'
+  | 'turno'
+  | 'lote'
+  | 'envio'
+  | 'recorrido'
+  | 'cupon'
+  | 'usuario'
 
 export interface StatusInfo {
   label: string
@@ -98,6 +106,13 @@ export const COUPON_STATUS = {
   Usado: { label: 'Usado', tone: 'neutral', icon: 'check' },
 } as const satisfies Record<string, StatusInfo>
 
+/** The state of a user account, worked out by the screen from `blocked` and `approved`. */
+export const USER_STATUS = {
+  Activo: { label: 'Activo', tone: 'success', icon: 'check' },
+  Bloqueado: { label: 'Bloqueado', tone: 'danger', icon: 'x' },
+  Pendiente: { label: 'Pendiente de aprobación', tone: 'warning', icon: 'clock' },
+} as const satisfies Record<string, StatusInfo>
+
 const FAMILIES: Record<StatusKind, Record<string, StatusInfo>> = {
   estudio: STUDY_STATUS,
   autorizacion: AUTHORIZATION_STATUS,
@@ -107,6 +122,7 @@ const FAMILIES: Record<StatusKind, Record<string, StatusInfo>> = {
   envio: SHIPMENT_STATUS,
   recorrido: ROUTE_STATUS,
   cupon: COUPON_STATUS,
+  usuario: USER_STATUS,
 }
 
 /**

@@ -5,14 +5,27 @@ import { useDoctorStudies } from '../../lib/studies'
 import {
   getPhysicianResult,
   downloadPhysicianResult,
+  type AnalysisVariant,
   type StudyResult,
 } from '../../lib/bioinformatics'
-import { TD_CLASS, TH_CLASS } from '../../components/Table'
+import { DataTable, type Column } from '../../components/ui'
 import { Alert } from '../../components/Alert'
 import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
+
+const VARIANT_COLUMNS: Column<AnalysisVariant>[] = [
+  { id: 'gen', header: 'Gen', cell: (v) => v.gene, sortValue: (v) => v.gene, primary: true },
+  { id: 'variante', header: 'Variante', cell: (v) => v.variant },
+  {
+    id: 'clasificacion',
+    header: 'Clasificación',
+    cell: (v) => v.classification,
+    sortValue: (v) => v.classification,
+  },
+  { id: 'copias', header: 'Copias', cell: (v) => v.copies, sortValue: (v) => v.copies },
+]
 
 export default function ResultadoPantalla() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -254,32 +267,13 @@ export default function ResultadoPantalla() {
               No se registraron variantes en el análisis.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b">
-                    <th className={TH_CLASS}>Gen</th>
-                    <th className={TH_CLASS}>Variante</th>
-                    <th className={TH_CLASS}>Clasificación</th>
-                    <th className={TH_CLASS}>Copias</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {selected.variants.map((variant) => (
-                    <tr key={variant.id} className="border-b">
-                      <td className={TD_CLASS}>{variant.gene}</td>
-
-                      <td className={TD_CLASS}>{variant.variant}</td>
-
-                      <td className={TD_CLASS}>{variant.classification}</td>
-
-                      <td className={TD_CLASS}>{variant.copies}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              caption="Variantes del análisis"
+              columns={VARIANT_COLUMNS}
+              rows={selected.variants}
+              getRowId={(variant) => variant.id}
+              defaultDensity="compact"
+            />
           )}
 
           <div className="flex flex-wrap items-center gap-3">

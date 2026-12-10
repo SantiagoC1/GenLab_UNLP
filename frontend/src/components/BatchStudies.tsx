@@ -2,12 +2,38 @@ import { useEffect, useState } from 'react'
 import { Alert } from './Alert'
 import { Button } from './Button'
 import { LoadingRows } from './Skeleton'
-import { StatusBadge } from './ui'
+import { DataTable, StatusBadge, type Column } from './ui'
 import { getBatchStudies, logisticsErrorMessage, type BatchStudy } from '../lib/logistics'
 
 interface BatchStudiesProps {
   batchId: number
 }
+
+const COLUMNS: Column<BatchStudy>[] = [
+  {
+    id: 'estudio',
+    header: 'Estudio',
+    cell: (study) => `#${study.id}`,
+    sortValue: (study) => study.id,
+    primary: true,
+  },
+  {
+    id: 'estado',
+    header: 'Estado',
+    cell: (study) => <StatusBadge kind="estudio" status={study.state} />,
+  },
+  {
+    id: 'prioridad',
+    header: 'Prioridad',
+    cell: (study) =>
+      study.pompe_urgent ? (
+        <span className="font-semibold text-warn">Pompe urgente</span>
+      ) : (
+        <span className="text-muted">Normal</span>
+      ),
+    sortValue: (study) => (study.pompe_urgent ? 0 : 1),
+  },
+]
 
 export function BatchStudies({ batchId }: BatchStudiesProps) {
   const [refreshVersion, setRefreshVersion] = useState(0)
@@ -84,45 +110,14 @@ export function BatchStudies({ batchId }: BatchStudiesProps) {
     <div className="space-y-3">
       <p className="text-sm text-muted">Estudios asignados: {studies.length}</p>
 
-      <div className="overflow-x-auto rounded-lg border border-line">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-panel-2">
-            <tr>
-              <th scope="col" className="p-3">
-                Estudio
-              </th>
-
-              <th scope="col" className="p-3">
-                Estado
-              </th>
-
-              <th scope="col" className="p-3">
-                Prioridad
-              </th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {studies.map((study) => (
-              <tr key={study.id} className="border-t border-line">
-                <td className="p-3 font-medium">#{study.id}</td>
-
-                <td className="p-3">
-                  <StatusBadge kind="estudio" status={study.state} />
-                </td>
-
-                <td className="p-3">
-                  {study.pompe_urgent ? (
-                    <span className="font-semibold text-warn">Pompe urgente</span>
-                  ) : (
-                    <span className="text-muted">Normal</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        caption="Estudios del lote"
+        columns={COLUMNS}
+        rows={studies}
+        getRowId={(study) => study.id}
+        defaultDensity="compact"
+        maxHeightClass="max-h-80"
+      />
     </div>
   )
 }

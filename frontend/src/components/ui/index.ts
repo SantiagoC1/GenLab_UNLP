@@ -23,6 +23,7 @@ export {
   STUDY_STATUS,
   TONE_CLASS,
   TURN_STATUS,
+  USER_STATUS,
   statusInfo,
 } from './status'
 export type { StatusInfo, StatusKind, StatusTone, StudyState } from './status'

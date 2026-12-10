@@ -1,12 +1,10 @@
 import { useId, useState, type FormEvent } from 'react'
 import { Alert } from '../../components/Alert'
-import { ErrorState } from '../../components/ErrorState'
 import { Button } from '../../components/Button'
 import { EmptyState } from '../../components/EmptyState'
 import { PageContainer } from '../../components/PageContainer'
 import { PageHeader } from '../../components/PageHeader'
 import { SelectField } from '../../components/SelectField'
-import { LoadingBlock } from '../../components/Skeleton'
 import { FIELD_CLASS } from '../../components/TextField'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { errorMessage } from '../../lib/api'
@@ -20,7 +18,7 @@ import {
   type EstudioRemuestreable,
   type MotivoRemuestreo,
 } from '../../lib/remuestreo'
-import { StatusBadge } from '../../components/ui'
+import { DataTable, StatusBadge } from '../../components/ui'
 
 interface Errores {
   motivo?: string
@@ -108,49 +106,66 @@ export default function RemuestreoPantalla() {
             Estudios en viaje a Corea o en bioinformática
           </h2>
 
-          {estudios.isPending && (
-            <div className="mt-3">
-              <LoadingBlock label="Cargando los estudios…" />
-            </div>
-          )}
-          {estudios.isError && (
-            <ErrorState onRetry={() => void estudios.refetch()} retrying={estudios.isFetching}>
-              No se pudieron cargar los estudios: {errorMessage(estudios.error)}
-            </ErrorState>
-          )}
-          {estudios.data?.length === 0 && (
-            <div className="mt-3">
-              <EmptyState>
-                No hay estudios en viaje a Corea ni en el área de bioinformática.
-              </EmptyState>
-            </div>
-          )}
-          {estudios.data && estudios.data.length > 0 && (
-            <ul className="mt-3 divide-y divide-hair overflow-hidden rounded-card border border-hair bg-panel">
-              {estudios.data.map((e) => (
-                <li key={e.estudio_id}>
-                  <button
-                    type="button"
-                    onClick={() => elegir(e)}
-                    aria-pressed={seleccionado === e.estudio_id}
-                    className="flex min-h-11 w-full flex-col gap-1 p-3 text-left text-sm text-ink transition-colors duration-150 hover:bg-panel-2 aria-pressed:bg-brand-soft"
-                  >
-                    <span className="font-medium">
+          <div className="mt-3">
+            <DataTable
+              caption="Estudios en viaje a Corea o en bioinformática"
+              columns={[
+                {
+                  id: 'estudio',
+                  header: 'Estudio',
+                  primary: true,
+                  cell: (e) => (
+                    <button
+                      type="button"
+                      onClick={() => elegir(e)}
+                      aria-pressed={seleccionado === e.estudio_id}
+                      className="min-h-11 rounded-control text-left font-medium text-ink underline-offset-2 hover:underline"
+                    >
                       Estudio {e.estudio_id} · {e.paciente}
-                    </span>
-                    <span className="text-muted">
-                      DNI {e.dni} · <StatusBadge kind="estudio" status={e.estado} />
-                    </span>
-                    {e.remuestreo_pendiente && (
-                      <span className="w-fit rounded-control border border-warn bg-panel px-2 py-0.5 text-xs font-medium text-warn">
+                    </button>
+                  ),
+                  sortValue: (e) => e.estudio_id,
+                },
+                { id: 'dni', header: 'DNI', cell: (e) => e.dni },
+                {
+                  id: 'estado',
+                  header: 'Estado',
+                  cell: (e) => <StatusBadge kind="estudio" status={e.estado} />,
+                  sortValue: (e) => e.estado,
+                },
+                {
+                  id: 'pendiente',
+                  header: 'Remuestreo',
+                  cell: (e) =>
+                    e.remuestreo_pendiente ? (
+                      <span className="inline-flex w-fit rounded-control border border-warn bg-panel px-2 py-0.5 text-xs font-medium text-warn">
                         Remuestreo pendiente
                       </span>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+                    ) : (
+                      '—'
+                    ),
+                },
+              ]}
+              rows={estudios.data ?? []}
+              getRowId={(e) => e.estudio_id}
+              activeRowId={seleccionado}
+              onRowClick={elegir}
+              defaultDensity="compact"
+              loading={estudios.isPending}
+              loadingRows={3}
+              error={
+                estudios.isError
+                  ? `No se pudieron cargar los estudios: ${errorMessage(estudios.error)}`
+                  : null
+              }
+              onRetry={() => void estudios.refetch()}
+              empty={
+                <EmptyState>
+                  No hay estudios en viaje a Corea ni en el área de bioinformática.
+                </EmptyState>
+              }
+            />
+          </div>
         </section>
 
         {estudio && (

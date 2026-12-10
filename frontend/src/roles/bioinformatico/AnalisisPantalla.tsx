@@ -24,7 +24,7 @@ import { ErrorState } from '../../components/ErrorState'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
 import { FIELD_CLASS } from '../../components/TextField'
-import { TD_CLASS, TH_CLASS } from '../../components/Table'
+import { DataTable } from '../../components/ui'
 
 const ASSIGNED_ANALYSES_KEY = ['bioinformatics', 'assigned-analyses']
 
@@ -653,32 +653,30 @@ export default function AnalisisPantalla() {
             {detail.variants.length === 0 ? (
               <EmptyState>Todavía no se registraron variantes.</EmptyState>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr>
-                      <th className={TH_CLASS}>Gen</th>
-                      <th className={TH_CLASS}>Variante</th>
-                      <th className={TH_CLASS}>Clasificación</th>
-                      <th className={TH_CLASS}>Copias</th>
-
-                      {!isClosed && <th className={TH_CLASS}>Acciones</th>}
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {detail.variants.map((item) => (
-                      <tr key={item.id}>
-                        <td className={TD_CLASS}>{item.gene}</td>
-
-                        <td className={TD_CLASS}>{item.variant}</td>
-
-                        <td className={TD_CLASS}>{classificationLabel(item.classification)}</td>
-
-                        <td className={TD_CLASS}>{item.copies}</td>
-
-                        {!isClosed && (
-                          <td className={TD_CLASS}>
+              <DataTable
+                caption="Variantes registradas"
+                columns={[
+                  {
+                    id: 'gen',
+                    header: 'Gen',
+                    cell: (item: AnalysisVariant) => item.gene,
+                    sortValue: (item: AnalysisVariant) => item.gene,
+                    primary: true,
+                  },
+                  { id: 'variante', header: 'Variante', cell: (item) => item.variant },
+                  {
+                    id: 'clasificacion',
+                    header: 'Clasificación',
+                    cell: (item) => classificationLabel(item.classification),
+                  },
+                  { id: 'copias', header: 'Copias', cell: (item) => item.copies },
+                  ...(isClosed
+                    ? []
+                    : [
+                        {
+                          id: 'acciones',
+                          header: 'Acciones',
+                          cell: (item: AnalysisVariant) => (
                             <Button
                               variant="secondary"
                               disabled={busy}
@@ -686,13 +684,14 @@ export default function AnalisisPantalla() {
                             >
                               Eliminar
                             </Button>
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                          ),
+                        },
+                      ]),
+                ]}
+                rows={detail.variants}
+                getRowId={(item) => item.id}
+                defaultDensity="compact"
+              />
             )}
           </Card>
 

@@ -11,6 +11,7 @@ import { Button } from '../../components/Button'
 import { LoadingRows } from '../../components/Skeleton'
 import { PageHeader } from '../../components/PageHeader'
 import { Alert } from '../../components/Alert'
+import { Badge } from '../../components/Badge'
 
 const PAGE_SIZE = 50
 
@@ -185,11 +186,7 @@ function NotificationsList() {
                   )}
                 </div>
 
-                {!notification.is_read && (
-                  <span className="rounded-full bg-warn-soft px-3 py-1 text-xs font-semibold text-warn">
-                    Pendiente
-                  </span>
-                )}
+                {!notification.is_read && <Badge tone="warn">Pendiente</Badge>}
               </div>
             </article>
           ))}

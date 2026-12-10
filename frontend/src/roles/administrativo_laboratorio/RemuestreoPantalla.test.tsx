@@ -51,19 +51,20 @@ describe('RemuestreoPantalla: la lista', () => {
     mockApi({ [LISTA]: { body: [EN_COREA, EN_BIOINFORMATICA] } })
     renderApp(PATH)
 
-    const primero = await screen.findByRole('button', { name: /Paula Ramos/ })
+    const primero = (await screen.findByRole('button', { name: /Paula Ramos/ })).closest('tr')!
     expect(primero).toHaveTextContent('Estudio 4 · Paula Ramos')
-    expect(primero).toHaveTextContent('DNI 22321414 · En viaje a Corea')
-    expect(screen.getByRole('button', { name: /Martín Gómez/ })).toHaveTextContent(
-      'DNI 30999888 · En el área de bioinformática',
-    )
+    expect(primero).toHaveTextContent('22321414')
+    expect(primero).toHaveTextContent('En viaje a Corea')
+    const segundo = screen.getByRole('button', { name: /Martín Gómez/ }).closest('tr')!
+    expect(segundo).toHaveTextContent('30999888')
+    expect(segundo).toHaveTextContent('En el área de bioinformática')
   })
 
   it('muestra que está cargando mientras llegan los estudios', async () => {
     mockApi({ [LISTA]: { body: [EN_COREA] } })
     renderApp(PATH)
 
-    expect(screen.getByText('Cargando los estudios…')).toBeInTheDocument()
+    expect(screen.getByText('Cargando…')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /Paula Ramos/ })).toBeInTheDocument()
     expect(screen.queryByText('Cargando los estudios…')).not.toBeInTheDocument()
   })

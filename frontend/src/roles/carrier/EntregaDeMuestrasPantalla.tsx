@@ -242,19 +242,17 @@ export default function EntregaDeMuestrasPantalla() {
             </p>
 
             {deliveryStatus.delivered_at && (
-              <div className="mt-4 rounded-lg bg-ok-soft p-4">
-                <p className="font-medium text-ok">Las muestras fueron entregadas correctamente.</p>
+              <Alert kind="success" className="mt-4">
+                <p className="font-medium">Las muestras fueron entregadas correctamente.</p>
 
-                <p className="mt-2 text-sm text-ok">
+                <p className="mt-2 text-sm">
                   Fecha y hora: {formatLogisticsDateTime(deliveryStatus.delivered_at)}
                 </p>
 
                 {deliveryStatus.study_count !== null && (
-                  <p className="mt-1 text-sm text-ok">
-                    Estudios recibidos: {deliveryStatus.study_count}
-                  </p>
+                  <p className="mt-1 text-sm">Estudios recibidos: {deliveryStatus.study_count}</p>
                 )}
-              </div>
+              </Alert>
             )}
 
             {!deliveryStatus.delivered_at && deliveryStatus.total_stops > 0 && (
