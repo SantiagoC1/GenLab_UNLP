@@ -296,6 +296,8 @@ export const PANTALLAS: Pantalla[] = [
     ruta: 'ubicacion-muestra',
     titulo: 'Ubicación de una muestra en traslado',
     componente: AdministrativoLaboratorioUbicacionMuestraPantalla,
+    // [deseo] sin integración de geolocalización todavía (P9): se llega por la ruta, pero no se ofrece en el menú.
+    oculta: true,
   },
   {
     rol: 'administrativo_laboratorio',
