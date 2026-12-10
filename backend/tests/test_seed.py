@@ -2,6 +2,7 @@
 
 import copy
 import re
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,9 +14,14 @@ from app.core.config import get_settings
 from app.core.enums import EstadoEstudio
 from app.core.errors import BusinessRuleError
 from app.integrations import obras_sociales as modulo_obras_sociales
+from app.integrations.apigen import ApigenSimulador
 from app.integrations.avisos import AvisosSimulador
 from app.integrations.cupones import CuponesSimulador
 from app.integrations.obras_sociales import ObrasSocialesReal
+from app.modules.bioinformatica import notifications
+from app.modules.bioinformatica import service as bioinformatics_service
+from app.modules.bioinformatica.repository import BioinformaticsRepository
+from app.modules.bioinformatica.service import BioinformaticsService
 from app.modules.cupones.repositorio_supabase import RepositorioCuponesSupabase
 from app.modules.presupuesto_pago.autorizacion import AutorizacionServicio
 from app.modules.presupuesto_pago.estado import can_transition
@@ -43,16 +49,110 @@ class FakeAuthAdmin:
 
     def create_user(self, attributes: dict):
         self.created += 1
-        return SimpleNamespace(user=SimpleNamespace(id=f"auth-{self.created}"))
+        return SimpleNamespace(user=SimpleNamespace(id=str(uuid.UUID(int=self.created))))
 
     def delete_user(self, user_id: str) -> None:
         self.db.tables["users"] = [u for u in self.db.rows("users") if u["id"] != user_id]
+
+
+class FakeStorage:
+    """El storage de Supabase en memoria: los buckets con sus archivos."""
+
+    def __init__(self):
+        self.files: dict[str, dict[str, bytes]] = {}
+
+    def from_(self, bucket: str):
+        files = self.files.setdefault(bucket, {})
+        return SimpleNamespace(
+            upload=lambda path, file, file_options=None: files.__setitem__(path, file),
+            remove=lambda paths: [files.pop(path, None) for path in paths],
+            download=lambda path: files[path],
+        )
 
 
 class FakeDb(FakeSupabase):
     def __init__(self, **tables):
         super().__init__(**tables)
         self.auth = SimpleNamespace(admin=FakeAuthAdmin(self))
+        self.storage = FakeStorage()
+
+    def rpc(self, name: str, params: dict):
+        """Las tres funciones de la base del módulo de bioinformática, como en schema.sql; el
+        cambio de estado lo hace `change_study_state_atomic` del fake, igual que ellas."""
+        handler = getattr(self, f"_rpc_{name}", None)
+        if handler is None:
+            return super().rpc(name, params)
+        return SimpleNamespace(execute=lambda: SimpleNamespace(data=handler(params)))
+
+    def _next_id(self, name: str) -> int:
+        return max([row["id"] for row in self.rows(name)], default=0) + 1
+
+    def _change_state(self, study_id: int, source: str, target: str, user: str) -> dict:
+        params = {
+            "p_study_id": study_id,
+            "p_from_state": source,
+            "p_to_state": target,
+            "p_changed_by": user,
+        }
+        return super().rpc("change_study_state_atomic", params).execute().data
+
+    def _rpc_attach_study_raw_data(self, params: dict) -> dict:
+        study = next(s for s in self.rows("studies") if s["id"] == params["p_study_id"])
+        assert study["state"] == "EnViajeACorea"
+        row = {
+            "id": self._next_id("raw_data"),
+            "study_id": study["id"],
+            "file_path": params["p_file_path"],
+            "attached_by": params["p_attached_by"],
+        }
+        row = self.table("raw_data").insert(row).execute().data[0]
+        changed = self._change_state(
+            study["id"], "EnViajeACorea", "EnElAreaDeBioinformatica", params["p_attached_by"]
+        )
+        return {"raw_data": row, "study": changed}
+
+    def _rpc_assign_study_analysis(self, params: dict) -> dict:
+        study_id = params["p_study_id"]
+        row = {
+            "id": self._next_id("analyses"),
+            "study_id": study_id,
+            "bioinformatician_id": params["p_bioinformatician_id"],
+            "started_at": self.now(),
+            "finished_at": None,
+            "outcome": None,
+            "result_pdf_path": None,
+        }
+        row = self.table("analyses").insert(row).execute().data[0]
+        changed = self._change_state(
+            study_id,
+            "EnElAreaDeBioinformatica",
+            "EnAnalisisPorUnBioinformatico",
+            params["p_bioinformatician_id"],
+        )
+        return {"analysis": row, "study": changed}
+
+    def _rpc_complete_study_analysis(self, params: dict) -> dict:
+        analysis = next(a for a in self.rows("analyses") if a["id"] == params["p_analysis_id"])
+        # El PDF tiene que estar en el storage, como lo exige la función
+        assert params["p_result_pdf_path"] in self.storage.files["study-results"]
+        changed = self._change_state(
+            analysis["study_id"],
+            "EnAnalisisPorUnBioinformatico",
+            "ResultadoDisponible",
+            params["p_bioinformatician_id"],
+        )
+        analysis.update(
+            outcome="Negativo",
+            result_pdf_path=params["p_result_pdf_path"],
+            finished_at=changed["state_changed_at"],
+        )
+        # El trigger `record_completed_analysis_genes`: los genes del estudio quedan analizados
+        for gene in self.rows("study_genes"):
+            if gene["study_id"] == analysis["study_id"]:
+                self.table("analysis_genes").insert(
+                    {"analysis_id": analysis["id"], "gene": gene["gene"]}
+                ).execute()
+        return {"analysis": dict(analysis), "study": changed}
 
 
 @pytest.fixture
@@ -98,6 +198,32 @@ def db(monkeypatch) -> FakeDb:
     ):
         monkeypatch.setattr(target, fake)
     monkeypatch.setenv("SEED_PASSWORD", "una-clave-de-prueba-1")
+    monkeypatch.delenv("SEED_JOEL_EMAIL", raising=False)
+    monkeypatch.delenv("SEED_DOCTOR_EMAIL", raising=False)
+
+    def pathologies_of(self, study_id):
+        """El `select` con la relación anidada que el fake no resuelve."""
+        links = [r for r in fake.rows("study_pathologies") if r["study_id"] == study_id]
+        return [
+            {
+                "pathologies": next(
+                    p for p in fake.rows("pathologies") if p["id"] == link["pathology_id"]
+                )
+            }
+            for link in links
+        ]
+
+    def latest_result(self, study_id):
+        """El `not_.is_` que el fake no tiene: el último análisis terminado y con PDF."""
+        done = [
+            a
+            for a in fake.rows("analyses")
+            if a["study_id"] == study_id and a["finished_at"] and a["result_pdf_path"]
+        ]
+        return max(done, key=lambda a: a["id"], default=None)
+
+    monkeypatch.setattr(BioinformaticsRepository, "get_study_pathologies", pathologies_of)
+    monkeypatch.setattr(BioinformaticsRepository, "get_latest_result", latest_result)
     return fake
 
 
@@ -187,7 +313,12 @@ def test_joel_is_reused_and_gets_the_studies_of_the_walkthrough(db):
 
     assert len(db.rows("patients")) == 1 + 7
     joel = [s for s in seed_studies(db) if s["patient_id"] == "p-joel"]
-    assert [s["state"] for s in joel] == ["Creado", "Creado", "EnViajeACorea"]
+    assert [s["state"] for s in joel] == [
+        "Creado",
+        "Creado",
+        "EnViajeACorea",
+        "ResultadoDisponible",
+    ]
     budgets = {b["study_id"] for b in db.rows("budgets")}
     assert joel[0]["id"] not in budgets and joel[1]["id"] in budgets
     # the third one waits in Korea for the resampling of the walkthrough
@@ -608,7 +739,7 @@ def test_the_filler_studies_are_thirty_and_belong_to_their_own_doctor(db):
     studies = filler_studies(db)
     assert len(studies) == 30
     # the demo doctor still owns exactly the studies of the walkthrough
-    assert len(seed_studies(db)) == 17
+    assert len(seed_studies(db)) == 18
     assert {s["patient_id"] for s in studies}.isdisjoint(
         {s["patient_id"] for s in seed_studies(db)}
     )
@@ -1152,3 +1283,232 @@ def test_two_owners_with_the_same_slot_stop_instead_of_mixing_their_patients(db,
         seed.run(with_filler=False, owner="maria")
 
     assert filled(db) == before
+
+
+# --- Joel por su cuenta, su médico y el estudio de reanálisis ---------------------------------
+
+REAL_JOEL = "santic+paciente@gmail.com"
+REAL_DOCTOR = "santic+medico@gmail.com"
+
+
+def real_accounts(db) -> None:
+    """Una cuenta de paciente con su paciente y una de médico, que ya existían (con sus estudios)."""
+    db.table("users").insert(
+        {"id": "u-real-joel", "email": REAL_JOEL, "role": "paciente"}
+    ).execute()
+    db.table("users").insert(
+        {"id": "u-real-doc", "email": REAL_DOCTOR, "role": "medico_tratante"}
+    ).execute()
+    db.table("patients").insert(
+        {
+            "id": "p-real",
+            "account_user_id": "u-real-joel",
+            "dni": "11222333",
+            "first_name": "Santi",
+            "last_name": "Paciente",
+            "registered_by": "u-real-doc",
+        }
+    ).execute()
+
+
+def joel_studies(db, patient_id: str) -> list[dict]:
+    return sorted(
+        (s for s in db.rows("studies") if s["patient_id"] == patient_id), key=lambda s: s["id"]
+    )
+
+
+def test_joel_is_resolved_through_the_account_of_seed_joel_email(db, monkeypatch):
+    real_accounts(db)
+    monkeypatch.setenv("SEED_JOEL_EMAIL", REAL_JOEL)
+    patients = [dict(p) for p in db.rows("patients")]
+
+    ctx, _ = seed.run(with_filler=False)
+
+    # los estudios y el cupón de Joel son los de ESE paciente; el de example.com no se toca
+    assert len(joel_studies(db, "p-real")) == 4
+    assert joel_studies(db, "p-joel") == [s for s in db.rows("studies") if s["id"] == 1]
+    assert ctx.patients["joel"]["id"] == "p-real"
+    coupon = next(c for c in db.rows("coupons") if c["code"] == "CUP-0901")
+    assert coupon["patient_id"] == "p-real"
+    # nunca se modificó ni se creó un paciente para esa cuenta
+    for before in patients:
+        assert next(p for p in db.rows("patients") if p["id"] == before["id"]) == before
+    assert len([p for p in db.rows("patients") if p["account_user_id"] == "u-real-joel"]) == 1
+
+
+def test_without_seed_joel_email_joel_is_still_the_patient_of_the_dni(db):
+    ctx, _ = seed.run(with_filler=False)
+
+    assert ctx.patients["joel"]["id"] == "p-joel"
+
+
+@pytest.mark.parametrize("what", ["no_account", "no_patient"])
+def test_if_the_account_or_its_patient_do_not_exist_it_stops_and_changes_nothing(
+    db, monkeypatch, what
+):
+    if what == "no_patient":
+        db.table("users").insert({"id": "u-x", "email": REAL_JOEL, "role": "paciente"}).execute()
+    monkeypatch.setenv("SEED_JOEL_EMAIL", REAL_JOEL)
+    before = filled(db)
+
+    with pytest.raises(SystemExit, match="SEED_JOEL_EMAIL|has no patient"):
+        seed.run(with_filler=False)
+
+    assert filled(db) == before
+
+
+@pytest.mark.parametrize("email", ["nadie@gmail.com", JOEL_EMAIL])
+def test_seed_doctor_email_must_be_an_existing_treating_doctor(db, monkeypatch, email):
+    monkeypatch.setenv("SEED_DOCTOR_EMAIL", email)
+    before = filled(db)
+
+    with pytest.raises(SystemExit, match="SEED_DOCTOR_EMAIL"):
+        seed.run(with_filler=False)
+
+    assert filled(db) == before
+
+
+def test_seed_doctor_email_requests_only_the_studies_of_joel_and_marks_them(db, monkeypatch):
+    real_accounts(db)
+    db.table("studies").insert(
+        {"patient_id": "p-real", "requested_by": "u-real-doc", "state": "Creado"}
+    ).execute()
+    manual = [dict(s) for s in db.rows("studies") if s["requested_by"] == "u-real-doc"]
+    monkeypatch.setenv("SEED_JOEL_EMAIL", REAL_JOEL)
+    monkeypatch.setenv("SEED_DOCTOR_EMAIL", REAL_DOCTOR)
+
+    seed.run(with_filler=False, owner="santi")
+
+    mine = [s for s in db.rows("studies") if s["requested_by"] == "u-real-doc"]
+    assert len(mine) == 1 + 4  # el manual y los 4 de Joel: el médico los ve en su lista
+    # el resto del recorrido lo pide el médico del owner
+    santi = user_id(db, SANTI_DOCTOR)
+    assert {s["requested_by"] for s in db.rows("studies") if s["patient_id"] != "p-real"} <= {
+        santi,
+        OTHER_DOCTOR,
+    }
+    # un segundo run no repite nada, aunque el médico ya tenga un estudio de ese paciente
+    seed.run(with_filler=False, owner="santi")
+    assert len([s for s in db.rows("studies") if s["requested_by"] == "u-real-doc"]) == 5
+    assert manual[0] in [dict(s) for s in db.rows("studies")]
+
+
+def test_reset_of_the_owner_removes_the_marked_studies_but_not_the_manual_ones(db, monkeypatch):
+    real_accounts(db)
+    db.table("studies").insert(
+        {"patient_id": "p-real", "requested_by": "u-real-doc", "state": "Creado"}
+    ).execute()
+    manual = [dict(s) for s in db.rows("studies") if s["requested_by"] == "u-real-doc"]
+    monkeypatch.setenv("SEED_JOEL_EMAIL", REAL_JOEL)
+    monkeypatch.setenv("SEED_DOCTOR_EMAIL", REAL_DOCTOR)
+    seed.run(with_filler=False)  # la copia de shared, con el mismo médico
+    seed.run(with_filler=False, owner="santi")
+    shared_joel = [s["id"] for s in db.rows("studies") if s["requested_by"] == "u-real-doc"]
+    assert len(shared_joel) == 1 + 4 + 4
+
+    seed.reset(owner="santi")
+
+    left = [s for s in db.rows("studies") if s["requested_by"] == "u-real-doc"]
+    assert len(left) == 1 + 4  # el manual y los de shared
+    assert manual[0] in left
+    assert [u["id"] for u in db.rows("users") if u["email"] == REAL_DOCTOR] == ["u-real-doc"]
+    assert [u["id"] for u in db.rows("users") if u["email"] == REAL_JOEL] == ["u-real-joel"]
+    assert [p["id"] for p in db.rows("patients") if p["id"] == "p-real"] == ["p-real"]
+
+
+def reanalysis_study(db, doctor_email: str) -> dict:
+    return next(
+        s
+        for s in doctor_rows(db, doctor_email, "studies", "requested_by")
+        if s["state"] == "ResultadoDisponible" and s["patient_id"] == "p-joel"
+    )
+
+
+def test_the_fourth_study_of_joel_reaches_the_result_through_the_real_services(db):
+    seed.run(with_filler=False)
+    study = reanalysis_study(db, SEED_DOCTOR)
+
+    # el estado cambió solo por change_study_state: cada paso quedó en el historial
+    history = [
+        h["to_state"] for h in db.rows("study_state_history") if h["study_id"] == study["id"]
+    ]
+    assert history[-4:] == [
+        "EnViajeACorea",
+        "EnElAreaDeBioinformatica",
+        "EnAnalisisPorUnBioinformatico",
+        "ResultadoDisponible",
+    ]
+    # los datos crudos, el análisis con su PDF (de verdad un PDF, en el storage) y el bioinformático
+    assert [r["study_id"] for r in db.rows("raw_data")] == [study["id"]]
+    analysis = next(a for a in db.rows("analyses") if a["study_id"] == study["id"])
+    assert analysis["outcome"] == "Negativo" and analysis["finished_at"]
+    assert db.storage.files["study-results"][analysis["result_pdf_path"]].startswith(b"%PDF-")
+    assert analysis["bioinformatician_id"] == user_id(db, "seed.bioinformatico@example.com")
+
+
+def test_the_reanalysis_has_genes_left_to_analyze(db):
+    """Con el simulador de APIGen los genes de cualquier otra patología son [GLA]: el estudio no
+    los pidió, así que el reanálisis tiene un gen pendiente."""
+    seed.run(with_filler=False)
+    study = reanalysis_study(db, SEED_DOCTOR)
+    doctor = user_id(db, SEED_DOCTOR)
+    repository = BioinformaticsRepository(db)
+    service = BioinformaticsService(repository, ApigenSimulador())
+
+    preview = service.preview_reanalysis(study["id"], doctor, "GAUCHER")
+
+    assert preview.pending_genes == ["GLA"] and preview.can_request
+    assert "GLA" not in preview.analyzed_genes
+    assert set(preview.analyzed_genes) == set(seed.REANALYSIS_GENES)
+
+
+def test_the_seed_sends_no_notice_to_the_bioinformaticians(db, monkeypatch):
+    sent = []
+    monkeypatch.setattr(notifications, "obtener_servicio", lambda: sent.append("obtuvo servicio"))
+
+    seed.run(with_filler=False)
+
+    assert sent == []
+    # y los avisos originales quedaron en su lugar
+    assert bioinformatics_service.notify_raw_data_available.__module__.endswith("notifications")
+
+
+def test_reset_removes_the_files_of_the_storage_and_the_reanalysis_of_its_owner_only(db):
+    seed.run(with_filler=False)
+    seed.run(with_filler=False, owner="santi")
+    mine = reanalysis_study(db, SANTI_DOCTOR)
+    shared = reanalysis_study(db, SEED_DOCTOR)
+    db.table("reanalysis_requests").insert(
+        {"id": 1, "study_id": mine["id"], "status": "PendingDefinition"}
+    ).execute()
+    paths = {bucket: dict(files) for bucket, files in db.storage.files.items()}
+    assert len(paths["study-results"]) == 2 and len(paths["study-raw-data"]) == 2
+    own_pdf = next(a for a in db.rows("analyses") if a["study_id"] == mine["id"])["result_pdf_path"]
+
+    seed.reset(owner="santi")
+
+    assert [a["study_id"] for a in db.rows("analyses")] == [shared["id"]]
+    assert [r["study_id"] for r in db.rows("raw_data")] == [shared["id"]]
+    assert db.rows("reanalysis_requests") == []
+    assert own_pdf not in db.storage.files["study-results"]
+    assert (
+        len(db.storage.files["study-results"]) == 1 and len(db.storage.files["study-raw-data"]) == 1
+    )
+    assert not [u for u in db.rows("users") if u["email"].startswith("seed.santi.")]
+
+
+def test_dry_run_with_the_external_accounts_reads_them_and_writes_nothing(db, monkeypatch, capsys):
+    real_accounts(db)
+    monkeypatch.setenv("SEED_JOEL_EMAIL", REAL_JOEL)
+    monkeypatch.setenv("SEED_DOCTOR_EMAIL", REAL_DOCTOR)
+    before = filled(db)
+    files = copy.deepcopy(db.storage.files)
+
+    seed.dry_run(owner="santi")
+    seed.dry_run(owner="santi", with_reset=True)
+    output = capsys.readouterr().out
+
+    assert filled(db) == before and db.storage.files == files
+    assert REAL_JOEL in output and REAL_DOCTOR in output
+    assert "seed.santi.bioinformatico@example.com" in output
+    assert "Joel Martínez (existing patient): 4 of 4 would be created" in output

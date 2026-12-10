@@ -14,6 +14,20 @@ coupons CUP-0901 and CUP-0902. The reset never deletes by the generic prefix `se
 the studies of the doctor(s) of the owner, their patients, their coupons and the exact list of
 their accounts. `--dry-run` prints what would be created or removed and writes nothing.
 
+Joel (the patient of the walkthrough) and the doctor who sees his studies can be real accounts:
+  * `SEED_JOEL_EMAIL` set: the seed finds Joel through that account (`patients.account_user_id`)
+    and uses that patient for his studies and his coupon. The account and its patient must
+    exist: the seed never creates, relinks or modifies them, and stops with a message if they do
+    not. Without it, it keeps looking for the patient by DNI and then by `joel.martinez@`.
+  * `SEED_DOCTOR_EMAIL` set: that doctor (an existing `medico_tratante` account) is the one who
+    requests Joel's studies, so he sees them in his list. The rest of the studies keep the doctor
+    of the owner. As those studies do not hang from the doctor of the owner, each one gets a mark
+    in `audit_log` (entity `estudio`, action `seed`, written by the doctor of the owner): the
+    seed and the reset find them by that mark and never touch the other studies of that doctor.
+Joel's 4th study goes to Resultado disponible through the real services of the bioinformatics
+module (raw data, analysis, result PDF) and its genes do not include GLA, so the reanalysis has a
+gene left to analyze (see `analyze_and_publish_result`).
+
 Batches (lotes) are shared by the whole project and the seed never touches them: it moves the
 studies through `change_study_state` (which does not read or write `studies.batch_id`) and never
 calls the delivery of the central laboratory, the only thing that assigns a study to the open
@@ -58,6 +72,7 @@ Environment:
 """
 
 import argparse
+import contextlib
 import os
 import re
 import secrets
@@ -74,6 +89,7 @@ from app.core.enums import Rol
 from app.core.errors import BusinessRuleError
 from app.core.supabase_tables import table
 from app.database import supabase_admin
+from app.integrations.apigen import ApigenSimulador
 from app.integrations.avisos import AvisosSimulador
 from app.integrations.cupones import CuponesSimulador
 from app.integrations.obras_sociales import (
@@ -87,6 +103,14 @@ from app.integrations.obras_sociales import (
 )
 from app.modules.acceso import repository as users_repository
 from app.modules.acceso import service as access_service
+from app.modules.bioinformatica import service as bioinformatics_service
+from app.modules.bioinformatica.repository import (
+    RAW_DATA_BUCKET,
+    RESULTS_BUCKET,
+    BioinformaticsRepository,
+)
+from app.modules.bioinformatica.schemas import CompleteAnalysisRequest
+from app.modules.bioinformatica.service import BioinformaticsService
 from app.modules.consulta_medica import repository as patient_repository
 from app.modules.consulta_medica import service as study_service
 from app.modules.cupones.repositorio import Cupon
@@ -113,6 +137,8 @@ JOEL_DNI = "40123456"
 GENES = ["GLA", "GBA", "GAA", "IDUA", "IDS", "NPC1", "NPC2", "ARSA"]
 # Coupons of the seed: the 1st is Vigente and goes to Joel, the 2nd was used by the study paid
 # with Mercado Pago.
+# Acción de la marca en `audit_log` de los estudios que el seed pide con un médico ajeno al owner.
+SEED_MARK = "seed"
 COUPON_FOR_JOEL = ("CUP-0901", 20)
 COUPON_USED = ("CUP-0902", 10)
 SEED_COUPONS = (COUPON_FOR_JOEL[0], COUPON_USED[0])
@@ -219,7 +245,7 @@ class Namespace:
     def account_emails(self) -> list[str]:
         """The exact list of accounts of this owner (the reset deletes these and no others).
         Joel's account is never one of them and neither is `SEED_ADMIN_EMAIL`."""
-        names = ["administrativo", "relleno.pacientes"]
+        names = ["administrativo", "bioinformatico", "relleno.pacientes"]
         names += [f"{first} {last}" for key, first, last, _, _ in PLAN if key != "joel"]
         return [*self.doctor_emails(), *(self.email(name) for name in names)]
 
@@ -257,6 +283,12 @@ class Context:
     # Only with the real obras sociales module: the insurer, resolved by its RNOS code.
     insurer: ObraSocial | None = None
     patients: dict[str, dict] = field(default_factory=dict)
+    # Con SEED_JOEL_EMAIL: el paciente de esa cuenta. Con SEED_DOCTOR_EMAIL: ese médico.
+    joel_patient: dict | None = None
+    joel_doctor: dict | None = None
+    # Quien hace el análisis del estudio de reanálisis y el servicio de bioinformática.
+    bioinformatician: dict | None = None
+    bioinformatics: BioinformaticsService | None = None
 
 
 # --- accounts, patients and studies ---------------------------------------------------------
@@ -313,6 +345,10 @@ def ensure_pathology() -> int:
 
 def ensure_patient(ctx: Context, key: str, first: str, last: str, dni: str, email: str) -> dict:
     """The patient with that DNI, or the one of that account, or a new one (with its account)."""
+    if key == "joel" and ctx.joel_patient is not None:
+        # Joel resuelto por la cuenta de SEED_JOEL_EMAIL: no se busca por DNI ni se modifica.
+        ctx.patients[key] = {**ctx.joel_patient}
+        return ctx.patients[key]
     dni = ctx.ns.dni(dni)
     patient = _patient_by_dni(dni)
     account = users_repository.find_by_email(email)
@@ -362,30 +398,80 @@ def _patient_by_dni(dni: str) -> dict | None:
     return rows[0] if rows else None
 
 
+def requester_of(ctx: Context, patient: dict) -> dict:
+    """El médico que pide los estudios de ese paciente: el de SEED_DOCTOR_EMAIL para Joel si
+    está definido, y el del owner para todos los demás."""
+    joel = ctx.patients.get("joel")
+    if ctx.joel_doctor is not None and joel is not None and patient["id"] == joel["id"]:
+        return ctx.joel_doctor
+    return ctx.doctor
+
+
+def marked_study_ids(owner_doctor_ids: list[str]) -> list[int]:
+    """Los estudios que el seed pidió con un médico ajeno al owner, marcados en `audit_log`."""
+    if not owner_doctor_ids:
+        return []
+    rows = (
+        table("audit_log")
+        .select("entity_id")
+        .eq("entity", "estudio")
+        .eq("action", SEED_MARK)
+        .in_("changed_by", owner_doctor_ids)
+        .execute()
+        .data
+    )
+    return [int(row["entity_id"]) for row in rows]
+
+
+def mark_as_seed(ctx: Context, study_id: int) -> None:
+    """Marca un estudio pedido por un médico ajeno al owner, para encontrarlo después sin tocar
+    los demás estudios de ese médico."""
+    table("audit_log").insert(
+        {
+            "entity": "estudio",
+            "entity_id": str(study_id),
+            "action": SEED_MARK,
+            "changed_by": ctx.doctor["id"],
+            "details": {"owner": ctx.ns.owner},
+        }
+    ).execute()
+
+
 def seed_studies_of(ctx: Context, patient: dict, doctor: dict | None = None) -> list[dict]:
-    """The studies of this patient the seed doctor (or the given one) requested, oldest first."""
-    return (
+    """Los estudios de este paciente que pidió el médico del seed (o el indicado), del más viejo
+    al más nuevo. Si lo pidió el médico de SEED_DOCTOR_EMAIL, solo los que el seed marcó."""
+    doctor = doctor or requester_of(ctx, patient)
+    rows = (
         table("studies")
         .select("id, state")
         .eq("patient_id", patient["id"])
-        .eq("requested_by", (doctor or ctx.doctor)["id"])
+        .eq("requested_by", doctor["id"])
         .order("id")
         .execute()
         .data
     )
+    if ctx.joel_doctor is not None and doctor["id"] == ctx.joel_doctor["id"]:
+        marked = set(marked_study_ids([ctx.doctor["id"]]))
+        rows = [row for row in rows if row["id"] in marked]
+    return rows
 
 
 def create_study(
-    ctx: Context, patient: dict, doctor: dict | None = None, gene_count: int = len(GENES)
+    ctx: Context,
+    patient: dict,
+    doctor: dict | None = None,
+    gene_count: int = len(GENES),
+    genes: list[str] | None = None,
 ) -> int:
-    genes = [{"gene": gene, "origin": "patologia"} for gene in GENES[:gene_count]]
+    names = genes if genes is not None else GENES[:gene_count]
+    rows = [{"gene": gene, "origin": "patologia"} for gene in names]
     row = {
         "patient_id": patient["id"],
-        "requested_by": (doctor or ctx.doctor)["id"],
+        "requested_by": (doctor or requester_of(ctx, patient))["id"],
         "secondary_findings": False,
         "pompe_urgent": False,
     }
-    return patient_repository.create_study(row, [ctx.pathology_id], genes)["id"]
+    return patient_repository.create_study(row, [ctx.pathology_id], rows)["id"]
 
 
 # --- stages of the flow (each one goes through the real services) --------------------------
@@ -502,9 +588,52 @@ def request_resampling(ctx: Context, study_id: int, patient: dict) -> None:
     )
 
 
+# Genes del estudio de reanálisis: no incluyen GLA. Al completar el análisis la base copia a
+# `analysis_genes` los genes del estudio; el reanálisis ofrece los genes de OTRA patología que
+# todavía no se analizaron, y con el simulador de APIGen ese gen es GLA (ver Recorrido_demo.md).
+REANALYSIS_GENES = ["GBA", "GAA", "IDUA", "IDS", "NPC1"]
+
+
+@contextlib.contextmanager
+def _without_bioinformatics_notices():
+    """El seed no manda avisos a los bioinformáticos reales: se anulan los dos avisos del módulo
+    mientras se hace el análisis."""
+    names = ("notify_raw_data_available", "notify_analysis_result_available")
+    originals = {name: getattr(bioinformatics_service, name) for name in names}
+    for name in names:
+        setattr(bioinformatics_service, name, lambda *args, **kwargs: True)
+    try:
+        yield
+    finally:
+        for name, original in originals.items():
+            setattr(bioinformatics_service, name, original)
+
+
+def analyze_and_publish_result(ctx: Context, study_id: int, patient: dict) -> None:
+    """De En viaje a Corea a Resultado disponible por los servicios reales del módulo de
+    bioinformática: adjunta los datos crudos, toma el análisis y lo completa sin variantes
+    (Negativo). El servicio genera el PDF del informe, lo guarda y cambia el estado con
+    `change_study_state_atomic`; nunca se escribe el estado directo."""
+    service, user = ctx.bioinformatics, ctx.bioinformatician["id"]
+    with _without_bioinformatics_notices():
+        service.attach_raw_data(
+            study_id, user, f"Datos crudos de demostración del estudio {study_id}.\n".encode()
+        )
+        analysis = service.assign_analysis(study_id, user)
+        service.complete_analysis(analysis.id, user, CompleteAnalysisRequest(outcome="Negativo"))
+
+
 def reach(target: E):
     """Stages from Pagado to a state of the logistics chain."""
     return [pay_privately, book, receive_sample, advance_to(target)]
+
+
+@dataclass(frozen=True)
+class StudyPlan:
+    """Un estudio con genes propios (si no, los 8 de siempre) y sus etapas."""
+
+    stages: list
+    genes: list[str] | None = None
 
 
 # What each patient gets: the studies in order. A study is its list of stages.
@@ -520,6 +649,11 @@ PLAN = [
             [issue_budget],  # Creado with budget: coupon and Mercado Pago in the walkthrough
             # Sample in Korea: the administrative user asks for a resampling in the walkthrough
             [issue_budget, *reach(E.EN_VIAJE_A_COREA)],
+            # Resultado disponible con PDF y sin GLA analizado: el médico pide el reanálisis
+            StudyPlan(
+                [issue_budget, *reach(E.EN_VIAJE_A_COREA), analyze_and_publish_result],
+                REANALYSIS_GENES,
+            ),
         ],
     ),
     (
@@ -836,8 +970,9 @@ def _contact(patient: dict) -> str:
 @dataclass
 class Step:
     """One deletion of the reset: the rows of `table` whose `column` is one of `values` (and that
-    match `eq`). `action` is `delete`, `detach` (set `column` to null) or `account` (delete the
-    Supabase Auth account, `values` are user ids)."""
+    match `eq`). `action` is `delete`, `detach` (set `column` to null), `account` (delete the
+    Supabase Auth account, `values` are user ids) or `storage` (remove the files, `table` is the
+    bucket and `values` the paths)."""
 
     action: str
     table: str
@@ -852,7 +987,7 @@ class Step:
         return query.in_(self.column, self.values)
 
     def count(self) -> int:
-        if self.action == "account" or not self.values:
+        if self.action in ("account", "storage") or not self.values:
             return len(self.values)
         return len(self.query().execute().data)
 
@@ -862,6 +997,9 @@ class Step:
         if self.action == "account":
             for user_id in self.values:
                 supabase_admin.auth.admin.delete_user(user_id)
+            return
+        if self.action == "storage":
+            supabase_admin.storage.from_(self.table).remove(self.values)
             return
         query = table(self.table)
         query = query.delete() if self.action == "delete" else query.update({self.column: None})
@@ -878,7 +1016,11 @@ def plan_reset(ns: Namespace) -> list[Step]:
     never in the list."""
     doctors = [d for d in map(users_repository.find_by_email, ns.doctor_emails()) if d]
     doctor_ids = [d["id"] for d in doctors]
-    study_ids = _ids_of("studies", "requested_by", doctor_ids)
+    # Los estudios del médico del owner y los que el seed pidió con un médico ajeno (marcados).
+    study_ids = sorted(
+        {*_ids_of("studies", "requested_by", doctor_ids), *marked_study_ids(doctor_ids)}
+    )
+    files = _files_of(study_ids)
     patient_ids = _ids_of("patients", "registered_by", doctor_ids)
     accounts = [a for a in map(users_repository.find_by_email, ns.account_emails()) if a]
     user_ids = [a["id"] for a in accounts]
@@ -902,6 +1044,8 @@ def plan_reset(ns: Namespace) -> list[Step]:
         )
     steps.append(Step("delete", "audit_log", "changed_by", user_ids))
     steps.append(Step("delete", "studies", "id", study_ids))
+    # Los archivos del storage (datos crudos y PDF de resultado) van después de borrar las filas.
+    steps.extend(Step("storage", bucket, "path", paths) for bucket, paths in files.items())
     # A payment that is not part of the seed (a manual test) may reference a seed coupon: it is
     # kept, with its `coupon_code`, and only the link to the coupon is removed.
     steps.append(Step("detach", "payments", "coupon_id", coupon_ids))
@@ -911,6 +1055,18 @@ def plan_reset(ns: Namespace) -> list[Step]:
     steps.append(Step("delete", "notifications", "user_id", user_ids))
     steps.append(Step("account", "users", "id", user_ids))
     return steps
+
+
+def _files_of(study_ids: list[int]) -> dict[str, list[str]]:
+    """Los archivos del storage de esos estudios, por bucket."""
+    if not study_ids:
+        return {}
+    raw = table("raw_data").select("file_path").in_("study_id", study_ids).execute().data
+    results = table("analyses").select("result_pdf_path").in_("study_id", study_ids).execute().data
+    return {
+        RAW_DATA_BUCKET: [r["file_path"] for r in raw if r.get("file_path")],
+        RESULTS_BUCKET: [r["result_pdf_path"] for r in results if r.get("result_pdf_path")],
+    }
 
 
 def _ids_of(name: str, column: str, doctor_ids: list[str]) -> list:
@@ -959,6 +1115,9 @@ def build_context(password: str, ns: Namespace) -> Context:
         "Díaz",
         password,
     )
+    bioinformatician = ensure_account(
+        ns.email("bioinformatico"), Rol.BIOINFORMATICO, "Bruno", "Gómez", password
+    )
     ctx = Context(
         now=now,
         password=password,
@@ -979,8 +1138,16 @@ def build_context(password: str, ns: Namespace) -> Context:
         authorizations=AutorizacionServicio(estudios, avisos, obras_sociales),
         pacientes=PacienteServicio(estudios, obras_sociales, avisos, CuponesSimulador(), cupones),
         coupons=cupones,
+        bioinformatician=bioinformatician,
+        bioinformatics=build_bioinformatics(),
     )
     return ctx
+
+
+def build_bioinformatics() -> BioinformaticsService:
+    """El servicio real de bioinformática con la base real y el simulador de APIGen (el seed
+    siempre usa simuladores de los módulos externos)."""
+    return BioinformaticsService(BioinformaticsRepository(supabase_admin), ApigenSimulador())
 
 
 class ObrasSocialesSoloLectura(ObrasSocialesIntegracion):
@@ -1043,6 +1210,46 @@ def resolver_obra_social(obras_sociales: ObrasSocialesIntegracion) -> ObraSocial
     )
 
 
+def resolver_cuentas_externas() -> tuple[dict | None, dict | None]:
+    """El paciente de SEED_JOEL_EMAIL y el médico de SEED_DOCTOR_EMAIL, o None si no se definió.
+
+    Solo lee. Si una cuenta o su paciente no existen, se detiene antes de escribir nada: el seed
+    nunca crea, revincula ni modifica una cuenta o un paciente que ya existen."""
+    patient = doctor = None
+    joel_email = os.environ.get("SEED_JOEL_EMAIL")
+    if joel_email:
+        account = users_repository.find_by_email(joel_email)
+        if account is None:
+            sys.exit(
+                f"seed: SEED_JOEL_EMAIL ({joel_email}) has no account. Create it (or log in once) "
+                "and run it again. Nothing was changed."
+            )
+        rows = (
+            table("patients")
+            .select("id, dni, first_name, last_name, account_user_id")
+            .eq("account_user_id", account["id"])
+            .order("created_at")
+            .limit(1)
+            .execute()
+            .data
+        )
+        if not rows:
+            sys.exit(
+                f"seed: the account {joel_email} has no patient. Register the patient first: the "
+                "seed does not create it for an account that already exists. Nothing was changed."
+            )
+        patient = rows[0]
+    doctor_email = os.environ.get("SEED_DOCTOR_EMAIL")
+    if doctor_email:
+        doctor = users_repository.find_by_email(doctor_email)
+        if doctor is None or doctor.get("role") != Rol.MEDICO_TRATANTE.value:
+            sys.exit(
+                f"seed: SEED_DOCTOR_EMAIL ({doctor_email}) is not an existing treating doctor "
+                "account (role medico_tratante). Nothing was changed."
+            )
+    return patient, doctor
+
+
 def exigir_dnis_libres(ns: Namespace) -> None:
     """Stops, before writing anything, if a DNI of this owner already belongs to a patient that
     another doctor registered: two owners with the same slot would mix their patients."""
@@ -1079,29 +1286,35 @@ def run(
     exigir_simuladores()
     ns = Namespace(owner)
     exigir_dnis_libres(ns)
+    joel_patient, joel_doctor = resolver_cuentas_externas()
     # Resolved before anything is written, so a failure changes nothing.
     insurer = resolver_obra_social(ObrasSocialesReal()) if obras_sociales_reales() else None
     password_given = os.environ.get("SEED_PASSWORD", "")
     password = password_given or secrets.token_urlsafe(12)
     ctx = build_context(password, ns)
     ctx.insurer = insurer
+    ctx.joel_patient, ctx.joel_doctor = joel_patient, joel_doctor
     if ctx.turnos.obtener_laboratorio(1) is None:
         sys.exit(
             "seed: there are no extraction labs. Run the block 'MIGRACIÓN N2' of "
             "supabase/schema.sql in the Supabase SQL Editor first."
         )
     create_coupons(ctx)
-    joel_email = os.environ.get("SEED_JOEL_EMAIL", f"joel.martinez@{DOMAIN}")
+    joel_email = os.environ.get("SEED_JOEL_EMAIL") or f"joel.martinez@{DOMAIN}"
 
     for key, first, last, dni, studies in PLAN:
         email = joel_email if key == "joel" else ns.email(f"{first} {last}")
         patient = ensure_patient(ctx, key, first, last, dni, email)
         existing = seed_studies_of(ctx, patient)
-        for index, stages in enumerate(studies):
+        requester = requester_of(ctx, patient)
+        for index, plan in enumerate(studies):
             if index < len(existing):
                 continue
-            study_id = create_study(ctx, patient)
-            for stage in stages:
+            plan = plan if isinstance(plan, StudyPlan) else StudyPlan(plan)
+            study_id = create_study(ctx, patient, requester, genes=plan.genes)
+            if requester["id"] != ctx.doctor["id"]:
+                mark_as_seed(ctx, study_id)
+            for stage in plan.stages:
                 stage(ctx, study_id, patient)
     give_coupons(ctx)
     placed = [] if not with_filler else seed_filler(ctx)[1]
@@ -1127,6 +1340,10 @@ def print_report(
     print(f"\nowner:          {ctx.ns.owner}")
     print(f"doctor:         {ctx.doctor['email']}")
     print(f"administrative: {ctx.admin['email']}")
+    if ctx.joel_patient is not None:
+        print(f"Joel:           the patient of {_contact(ctx.joel_patient)}")
+    if ctx.joel_doctor is not None:
+        print(f"Joel's doctor:  {ctx.joel_doctor['email']}")
     if generated_password:
         print(f"password of the new accounts (shown once): {generated_password}")
     else:
@@ -1152,6 +1369,7 @@ def dry_run(
     print(f"seed (dry-run): owner '{owner}'")
     if not with_reset:
         exigir_dnis_libres(ns)
+    joel_patient, joel_doctor = resolver_cuentas_externas()
     if with_reset:
         reset(owner, dry_run=True)
     doctor = None if with_reset else users_repository.find_by_email(ns.doctor_email)
@@ -1159,6 +1377,10 @@ def dry_run(
     for email in [*ns.account_emails(), os.environ.get("SEED_ADMIN_EMAIL") or ns.admin_email]:
         exists = not with_reset and users_repository.find_by_email(email) is not None
         print(f"  {'exists, kept' if exists else 'would create'}  {email}")
+    if joel_patient is not None:
+        print(f"  Joel: the patient of {os.environ['SEED_JOEL_EMAIL']} (existing, never modified)")
+    if joel_doctor is not None:
+        print(f"  Joel's studies are requested by {joel_doctor['email']} (existing)")
     print("coupons:")
     taken = {c.codigo for c in RepositorioCuponesSupabase().listar()} if not with_reset else set()
     for code in ns.coupons:
@@ -1166,12 +1388,19 @@ def dry_run(
     print("studies:")
     total = 0
     for key, first, last, dni, studies in PLAN:
-        have = _studies_that_exist(ns, doctor, key, dni)
+        have = 0
+        if doctor is not None:
+            patient = (
+                joel_patient if key == "joel" and joel_patient else _patient_by_dni(ns.dni(dni))
+            )
+            requester = joel_doctor if key == "joel" and joel_doctor else doctor
+            have = _studies_that_exist(doctor, requester, patient)
         missing = max(len(studies) - have, 0)
         total += missing
-        print(f"  {first} {last} (DNI {ns.dni(dni)}): {missing} of {len(studies)} would be created")
+        shown = f"DNI {ns.dni(dni)}" if key != "joel" or not joel_patient else "existing patient"
+        print(f"  {first} {last} ({shown}): {missing} of {len(studies)} would be created")
     if with_filler:
-        filler = 0 if doctor is None else _filler_that_exist(ns, doctor)
+        filler = 0 if doctor is None else _filler_that_exist(ns, doctor, joel_doctor, joel_patient)
         filler_missing = len(timeline.FILLER_STUDIES) - filler
         total += filler_missing
         print(f"  filler: {filler_missing} of {len(timeline.FILLER_STUDIES)} would be created")
@@ -1181,19 +1410,42 @@ def dry_run(
     print("seed (dry-run): nothing was written.")
 
 
-def _studies_that_exist(ns: Namespace, doctor: dict | None, key: str, dni: str) -> int:
-    if doctor is None:
-        return 0
-    patient = _patient_by_dni(ns.dni(dni))
+def _studies_that_exist(owner_doctor: dict, requester: dict, patient: dict | None) -> int:
+    """Cuántos estudios del seed tiene ese paciente con ese médico (los del médico ajeno al
+    owner, solo los marcados)."""
     if patient is None:
         return 0
-    rows = table("studies").select("id").eq("patient_id", patient["id"])
-    return len(rows.eq("requested_by", doctor["id"]).execute().data)
+    rows = (
+        table("studies")
+        .select("id")
+        .eq("patient_id", patient["id"])
+        .eq("requested_by", requester["id"])
+        .execute()
+        .data
+    )
+    if requester["id"] != owner_doctor["id"]:
+        marked = set(marked_study_ids([owner_doctor["id"]]))
+        rows = [row for row in rows if row["id"] in marked]
+    return len(rows)
 
 
-def _filler_that_exist(ns: Namespace, doctor: dict) -> int:
+def _filler_that_exist(
+    ns: Namespace, doctor: dict, joel_doctor: dict | None, joel_patient: dict | None
+) -> int:
+    """Los estudios de relleno que ya están: los del médico de relleno (`shared`) o, para un
+    owner, los de su médico menos los del recorrido."""
+    if ns.shared:
+        filler = users_repository.find_by_email(ns.email("relleno.medico"))
+        if filler is None:
+            return 0
+        return len(table("studies").select("id").eq("requested_by", filler["id"]).execute().data)
     rows = table("studies").select("id").eq("requested_by", doctor["id"]).execute().data
-    walkthrough = sum(_studies_that_exist(ns, doctor, key, dni) for key, _, _, dni, _ in PLAN)
+    walkthrough = 0
+    for key, _, _, dni, _ in PLAN:
+        if key == "joel" and joel_doctor is not None:
+            continue
+        patient = joel_patient if key == "joel" and joel_patient else _patient_by_dni(ns.dni(dni))
+        walkthrough += _studies_that_exist(doctor, doctor, patient)
     return max(len(rows) - walkthrough, 0)
 
 
