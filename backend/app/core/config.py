@@ -2,7 +2,7 @@ from datetime import time
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ModoIntegracion = Literal["simulador", "real"]
@@ -62,7 +62,6 @@ class Settings(BaseSettings):
     logistics_timezone: str = "America/Argentina/Buenos_Aires"
     logistics_interval_seconds: int = Field(default=60, gt=0)
     integracion_fedex: ModoIntegracion = "simulador"
-    integracion_fedex: ModoIntegracion = "simulador"
     fedex_url: str = ""
     fedex_username: str = ""
     fedex_password: str = ""
@@ -80,6 +79,23 @@ class Settings(BaseSettings):
     mercadopago_max_installments: int = 6
     # A dónde vuelve el paciente desde Mercado Pago.
     frontend_url: str = "http://localhost:5173"
+
+    @model_validator(mode="after")
+    def _exigir_tasa_de_mercadopago(self):
+        """With the real Mercado Pago the rate must be set on purpose.
+
+        The default (1.0) is only for the simulator: with the real integration it would charge
+        500 ARS for a budget of 500 USD.
+        """
+        if (
+            self.integracion_mercadopago == "real"
+            and "mercadopago_usd_rate" not in self.model_fields_set
+        ):
+            raise ValueError(
+                "INTEGRACION_MERCADOPAGO=real requiere configurar MERCADOPAGO_USD_RATE "
+                "(cuántos pesos vale 1 USD). No hay un valor por defecto para el cobro real."
+            )
+        return self
 
     @property
     def cors_origins_lista(self):
