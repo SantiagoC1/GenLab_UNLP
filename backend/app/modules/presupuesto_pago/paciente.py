@@ -126,6 +126,7 @@ def notify_role_safely(
     role: str,
     message: str,
     study_id: int,
+    event_key: str | None = None,
 ) -> bool:
     """Notify a role without reverting the completed operation."""
     try:
@@ -133,6 +134,7 @@ def notify_role_safely(
             role=role,
             message=message,
             study_id=study_id,
+            event_key=event_key,
         )
     except Exception:
         return False

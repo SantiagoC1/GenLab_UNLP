@@ -431,7 +431,7 @@ export default function RetiroFedexPantalla() {
                     />
 
                     <p className="text-xs text-muted">
-                      Solo días hábiles, de 9:00 a 18:00, en horario argentino. Los feriados están
+                      Solo días hábiles, de 9:00 a 17:59, en horario argentino. Los feriados están
                       excluidos.
                     </p>
 

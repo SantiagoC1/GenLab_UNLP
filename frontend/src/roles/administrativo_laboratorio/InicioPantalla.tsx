@@ -165,11 +165,6 @@ export default function InicioPantalla() {
               label: 'Retiro de FedEx',
               icon: 'truck',
             },
-            {
-              to: '/administrativo_laboratorio/ubicacion-muestra',
-              label: 'Ubicación de la muestra',
-              icon: 'mapPin',
-            },
           ]}
         />
       </HomeSection>

@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from pydantic import ValidationError
 
 from app.core.errors import BusinessRuleError
+from app.integrations.avisos import AvisosIntegracion
 from app.integrations.fedex import (
     FedexIntegrationError,
     FedexReal,
@@ -253,10 +254,50 @@ def get_delivery_status(
     )
 
 
+URGENT_BATCH_ROLE = "administrativo_laboratorio"
+
+
+def notify_urgent_batches(
+    batch_ids: list[int],
+    repository: DeliveryRepository,
+    avisos: AvisosIntegracion,
+) -> None:
+    """Tell the lab administrators that a batch closed early because of a Pompe urgente study.
+
+    Best effort: the delivery is already saved, so a failure here is only logged. The event key
+    is per batch, so repeating the call does not notify anybody twice.
+    """
+    from app.modules.presupuesto_pago.paciente import notify_role_safely
+
+    for batch_id in batch_ids:
+        try:
+            batch = repository.get_batch(batch_id)
+            if batch is None or batch.get("closure_reason") != "pompe_urgent":
+                continue
+            urgent = [s for s in repository.get_batch_studies(batch_id) if s["pompe_urgent"]]
+            if not urgent:
+                continue
+            notified = notify_role_safely(
+                integration=avisos,
+                role=URGENT_BATCH_ROLE,
+                message=(
+                    f"El lote #{batch_id} se cerró antes de completarse por un estudio con "
+                    "prioridad Pompe urgente. Ya se puede programar su retiro con FedEx."
+                ),
+                study_id=urgent[0]["id"],
+                event_key=f"urgent-batch-closed-{batch_id}",
+            )
+            if not notified:
+                logger.warning("The urgent batch %s notice could not be confirmed", batch_id)
+        except Exception:
+            logger.exception("Unable to notify the urgent batch %s", batch_id)
+
+
 def register_delivery(
     carrier_id: str,
     route_date: date,
     repository: DeliveryRepository | None = None,
+    avisos: AvisosIntegracion | None = None,
 ) -> DeliveryResponse:
     """Confirm delivery using the atomic persistence operation."""
     if repository is None:
@@ -289,6 +330,9 @@ def register_delivery(
     if len(delivery.batch_ids) != len(set(delivery.batch_ids)):
         logger.error("Delivery response contains duplicate batch IDs")
         raise delivery_persistence_error()
+
+    if avisos is not None:
+        notify_urgent_batches(delivery.batch_ids, repository, avisos)
 
     return delivery
 
@@ -476,9 +520,10 @@ def validate_fedex_pickup_date(
             code="invalid_pickup_business_day",
         )
 
-    if not (time(9, 0) <= local_pickup.time() <= time(18, 0)):
+    # The last valid minute is 17:59: 18:00 is the closing time and is left out.
+    if not (time(9, 0) <= local_pickup.time() < time(18, 0)):
         raise BusinessRuleError(
-            "El horario debe estar entre las 9:00 y las 18:00.",
+            "El horario debe estar entre las 9:00 y las 17:59.",
             status_code=422,
             code="invalid_pickup_time",
         )

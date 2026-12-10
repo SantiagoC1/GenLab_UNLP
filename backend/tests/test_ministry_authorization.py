@@ -118,19 +118,10 @@ def authorization_repository(monkeypatch):
             operation,
         )
 
-    evaluation = Mock()
-
-    monkeypatch.setattr(
-        ministry.time,
-        "sleep",
-        evaluation,
-    )
-
     return {
         "batch": batch,
         "documents": documents,
         "operations": operations,
-        "evaluation": evaluation,
     }
 
 
@@ -152,23 +143,13 @@ def test_patient_csv_contains_expected_information():
     }
 
 
-def test_ministry_generates_pdf_after_evaluation(monkeypatch):
-    evaluation = Mock()
-
-    monkeypatch.setattr(
-        ministry.time,
-        "sleep",
-        evaluation,
-    )
-
+def test_ministry_generates_the_pdf_without_waiting():
     csv_content = ministry.generate_patient_csv(PATIENTS)
 
     permit = ministry.request_authorization(
         batch_id=15,
         csv_content=csv_content,
     )
-
-    evaluation.assert_called_once_with(5)
 
     assert permit.startswith(b"%PDF-")
     assert b"%%EOF" in permit
@@ -312,8 +293,6 @@ def test_closed_batch_is_authorized(
     operations["begin_batch_authorization"].assert_called_once_with(15)
 
     operations["authorize_batch"].assert_called_once()
-
-    authorization_repository["evaluation"].assert_called_once_with(5)
 
 
 def test_authorization_is_idempotent(
@@ -576,3 +555,9 @@ def test_corrupted_permit_cannot_be_downloaded(
             15,
             "permit",
         )
+
+
+def test_ministry_does_not_block_the_request_thread():
+    import inspect
+
+    assert "sleep" not in inspect.getsource(ministry)

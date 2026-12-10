@@ -733,3 +733,18 @@ def test_account_credentials_propagate_unexpected_errors(
             email="user@example.com",
             message="Temporary credentials for testing.",
         )
+
+
+def test_notify_role_with_event_key_does_not_repeat_the_notice(servicio, repositorio):
+    kwargs = {
+        "role": Rol.ADMINISTRATIVO_LABORATORIO.value,
+        "message": "Lote urgente",
+        "study_id": 7,
+        "event_key": "urgent-batch-closed-3",
+    }
+
+    assert servicio.notify_role(**kwargs) is True
+    assert servicio.notify_role(**kwargs) is True
+
+    # Only the active administrator is notified, and only once for the event.
+    assert len(servicio.listar_notificaciones(ADMIN_ID)) == 1

@@ -161,8 +161,12 @@ class AvisosIntegracion(ABC):
         role: str,
         message: str,
         study_id: int,
+        event_key: str | None = None,
     ) -> bool:
-        """Notify the users associated with a role."""
+        """Notify the users associated with a role.
+
+        With an `event_key` each user is notified at most once for that event.
+        """
         return self.enviar_aviso(
             role,
             "email",

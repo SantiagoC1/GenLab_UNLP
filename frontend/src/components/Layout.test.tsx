@@ -20,6 +20,20 @@ describe('side menu', () => {
     expect(listed.map((p) => p.ruta).sort()).toEqual(visible.map((p) => p.ruta).sort())
   })
 
+  it('does not offer the hidden "Ubicación de una muestra" screen in the menu', () => {
+    const hidden = PANTALLAS.find(
+      (p) => p.rol === 'administrativo_laboratorio' && p.ruta === 'ubicacion-muestra',
+    )
+    expect(hidden?.oculta).toBe(true)
+    const listed = menuGroups('administrativo_laboratorio', PANTALLAS).flatMap((g) => g.items)
+    expect(listed.map((p) => p.ruta)).not.toContain('ubicacion-muestra')
+
+    startTestSession('administrativo_laboratorio')
+    renderApp('/')
+    const menu = within(screen.getAllByRole('navigation', { name: 'Principal' })[0])
+    expect(menu.queryByRole('link', { name: /Ubicación de una muestra/ })).not.toBeInTheDocument()
+  })
+
   it('has no group titles for a role with a single group', () => {
     expect(menuGroups('transportista', PANTALLAS)).toHaveLength(1)
     expect(menuGroups('transportista', PANTALLAS)[0].title).toBeNull()

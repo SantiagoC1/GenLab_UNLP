@@ -167,8 +167,13 @@ class ServicioAvisos:
         role: str,
         message: str,
         study_id: int,
+        event_key: str | None = None,
     ) -> bool:
-        """Create internal study notifications for active users of a role."""
+        """Create internal study notifications for active users of a role.
+
+        With an `event_key` the notice goes through the idempotent delivery used for single
+        users, so repeating the event does not notify anybody twice.
+        """
 
         if study_id <= 0:
             raise ValueError("Invalid study identifier.")
@@ -191,6 +196,15 @@ class ServicioAvisos:
 
         for recipient in active_recipients.values():
             try:
+                if event_key is not None:
+                    self._notify_recipient(
+                        recipient=recipient.email,
+                        message=message,
+                        event_key=event_key,
+                        study_id=study_id,
+                    )
+                    continue
+
                 self.crear_notificacion(
                     usuario_id=recipient.id,
                     mensaje=message,
@@ -518,12 +532,14 @@ class PersistentStudyNotifications(AvisosIntegracion):
         role: str,
         message: str,
         study_id: int,
+        event_key: str | None = None,
     ) -> bool:
 
         return self.service.notify_role(
             role=role,
             message=message,
             study_id=study_id,
+            event_key=event_key,
         )
 
 

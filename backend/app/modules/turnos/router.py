@@ -140,7 +140,10 @@ def descargar_consentimiento_informado(
 def cancelar_turno(
     turno_id: int, usuario: UsuarioPaciente, servicio: Servicio
 ) -> CancelacionSalida:
-    """Cancela un turno futuro sin costo y devuelve el estudio al estado previo."""
+    """Cancela un turno futuro sin costo y devuelve el estudio al estado previo.
+
+    Si la hora del turno ya pasó, no se cancela: se registra como inasistencia.
+    """
     return servicio.cancelar(usuario["email"], turno_id, usuario["id"])
 
 

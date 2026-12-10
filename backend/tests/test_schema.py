@@ -119,3 +119,17 @@ def test_the_migration_of_the_real_obras_sociales_client_only_adds_columns():
     assert {c.split()[-2] for c in columns} == {"insurance_id", "authorize_url", "reject_url"}
     # it is copied from PowerShell: nothing but ASCII after the title
     assert body.isascii()
+
+
+def test_every_function_the_bioinformatics_repository_calls_is_in_the_schema():
+    """Que no vuelva a pasar que el backend llame a una función SQL que el repo no versiona."""
+    source = (
+        Path(__file__).resolve().parents[1] / "app" / "modules" / "bioinformatica" / "repository.py"
+    ).read_text(encoding="utf-8")
+    called = set(re.findall(r'_execute_rpc\(\s*"(\w+)"', source))
+
+    assert {"attach_study_raw_data", "complete_study_analysis"} <= called
+    for name in called:
+        assert re.search(rf"CREATE OR REPLACE FUNCTION public\.{name}\(", SCHEMA), (
+            f"Falta la función {name} en supabase/schema.sql"
+        )

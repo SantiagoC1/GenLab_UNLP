@@ -334,7 +334,9 @@ def test_by_default_the_simulator_is_used(monkeypatch):
 
 def test_the_real_client_needs_the_token(monkeypatch):
     monkeypatch.setattr(
-        mercadopago, "get_settings", lambda: settings_with(integracion_mercadopago="real")
+        mercadopago,
+        "get_settings",
+        lambda: settings_with(integracion_mercadopago="real", mercadopago_usd_rate=1000),
     )
 
     with pytest.raises(InvalidIntegration):
@@ -345,7 +347,11 @@ def test_the_real_client_is_used_with_the_token(monkeypatch):
     monkeypatch.setattr(
         mercadopago,
         "get_settings",
-        lambda: settings_with(integracion_mercadopago="real", mercadopago_access_token=TOKEN),
+        lambda: settings_with(
+            integracion_mercadopago="real",
+            mercadopago_access_token=TOKEN,
+            mercadopago_usd_rate=1000,
+        ),
     )
 
     assert isinstance(obtener_mercadopago(), MercadoPagoReal)

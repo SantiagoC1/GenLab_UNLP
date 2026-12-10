@@ -2,13 +2,10 @@
 
 import csv
 import io
-import time
 from datetime import UTC, datetime
 
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
-
-EVALUATION_SECONDS = 5
 
 
 def _sanitize_csv_value(value: object) -> str:
@@ -139,12 +136,14 @@ def request_authorization(
     batch_id: int,
     csv_content: bytes,
 ) -> bytes:
-    """Simulate Ministry evaluation and always return a permit."""
+    """Simulate the Ministry evaluation and always return a permit.
+
+    It answers right away: the request that calls it must not hold a server thread waiting.
+    The batch stays reserved ("evaluating") only while the documents are built and saved.
+    """
     reader = csv.DictReader(io.StringIO(csv_content.decode("utf-8-sig")))
 
     study_ids = [int(row["study_id"]) for row in reader]
-
-    time.sleep(EVALUATION_SECONDS)
 
     return generate_permit_pdf(
         batch_id=batch_id,
