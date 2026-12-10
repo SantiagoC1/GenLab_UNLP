@@ -46,6 +46,9 @@ def estudios(login_as):
 
 def modo(monkeypatch, valor):
     monkeypatch.setenv("INTEGRACION_MERCADOPAGO", valor)
+    if valor == "real":
+        # Con Mercado Pago real la tasa es obligatoria: el test no puede depender de un .env local.
+        monkeypatch.setenv("MERCADOPAGO_USD_RATE", "1000")
     get_settings.cache_clear()
 
 
