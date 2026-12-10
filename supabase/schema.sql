@@ -3230,6 +3230,225 @@ BEGIN
 END;
 $function$;
 
+-- ============================================================
+-- ATTACH STUDY RAW DATA
+-- Versionado de lo ya aplicado en la base compartida: no se modificó.
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION public.attach_study_raw_data(p_study_id integer, p_file_path text, p_attached_by uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+    v_study public.studies%ROWTYPE;
+    v_raw_data public.raw_data%ROWTYPE;
+    v_changed_study jsonb;
+BEGIN
+    PERFORM pg_advisory_xact_lock(74001, 1);
+
+    IF p_file_path IS NULL
+       OR btrim(p_file_path) = '' THEN
+        RAISE EXCEPTION 'Raw data file is required';
+    END IF;
+
+    IF p_attached_by IS NULL THEN
+        RAISE EXCEPTION 'User is required';
+    END IF;
+
+    SELECT *
+    INTO v_study
+    FROM public.studies
+    WHERE id = p_study_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Study not found';
+    END IF;
+
+    IF v_study.state <> 'EnViajeACorea' THEN
+        RAISE EXCEPTION 'Study is not ready for raw data attachment';
+    END IF;
+
+    INSERT INTO public.raw_data (
+        study_id,
+        file_path,
+        attached_by
+    )
+    VALUES (
+        p_study_id,
+        p_file_path,
+        p_attached_by
+    )
+    RETURNING *
+    INTO v_raw_data;
+
+    v_changed_study := public.change_study_state_atomic(
+        p_study_id,
+        'EnViajeACorea',
+        'EnElAreaDeBioinformatica',
+        p_attached_by
+    );
+
+    IF v_changed_study IS NULL THEN
+        RAISE EXCEPTION 'Concurrent study state change';
+    END IF;
+
+    RETURN jsonb_build_object(
+        'raw_data', to_jsonb(v_raw_data),
+        'study', v_changed_study
+    );
+END;
+$function$;
+
+
+-- ============================================================
+-- COMPLETE STUDY ANALYSIS
+-- Versionado de lo ya aplicado en la base compartida: no se modificó.
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION public.complete_study_analysis(p_analysis_id integer, p_bioinformatician_id uuid, p_result_pdf_path text, p_expected_variants jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+    v_analysis public.analyses%ROWTYPE;
+    v_study public.studies%ROWTYPE;
+    v_variants jsonb;
+    v_outcome text;
+    v_changed_study jsonb;
+    v_finished_at timestamptz;
+BEGIN
+    PERFORM pg_advisory_xact_lock(74001, 1);
+
+    IF p_bioinformatician_id IS NULL THEN
+        RAISE EXCEPTION 'Bioinformatician is required';
+    END IF;
+
+    IF p_result_pdf_path IS NULL
+       OR btrim(p_result_pdf_path) = '' THEN
+        RAISE EXCEPTION 'Result PDF is required';
+    END IF;
+
+    IF p_expected_variants IS NULL
+       OR jsonb_typeof(p_expected_variants) <> 'array' THEN
+        RAISE EXCEPTION 'Invalid variant snapshot';
+    END IF;
+
+    SELECT *
+    INTO v_analysis
+    FROM public.analyses
+    WHERE id = p_analysis_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Analysis not found';
+    END IF;
+
+    IF v_analysis.bioinformatician_id
+       IS DISTINCT FROM p_bioinformatician_id THEN
+        RAISE EXCEPTION
+            'Analysis does not belong to this bioinformatician';
+    END IF;
+
+    IF v_analysis.finished_at IS NOT NULL THEN
+        RAISE EXCEPTION 'Analysis is already finished';
+    END IF;
+
+    SELECT *
+    INTO v_study
+    FROM public.studies
+    WHERE id = v_analysis.study_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Study not found';
+    END IF;
+
+    IF v_study.state IS DISTINCT FROM
+       'EnAnalisisPorUnBioinformatico' THEN
+        RAISE EXCEPTION 'Study is not being analyzed';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.resamplings
+        WHERE study_id = v_study.id
+          AND resolved_at IS NULL
+    ) THEN
+        RAISE EXCEPTION
+            'Study has a pending resampling';
+    END IF;
+
+    SELECT COALESCE(
+        jsonb_agg(
+            jsonb_build_object(
+                'id', id,
+                'gene', gene,
+                'variant', variant,
+                'classification', classification,
+                'copies', copies
+            )
+            ORDER BY id
+        ),
+        '[]'::jsonb
+    )
+    INTO v_variants
+    FROM public.variants
+    WHERE analysis_id = p_analysis_id;
+
+    IF v_variants IS DISTINCT FROM p_expected_variants THEN
+        RAISE EXCEPTION
+            'Variants changed during analysis completion';
+    END IF;
+
+    IF jsonb_array_length(v_variants) = 0 THEN
+        v_outcome := 'Negativo';
+    ELSE
+        v_outcome := 'ConVariantes';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM storage.objects
+        WHERE bucket_id = 'study-results'
+          AND name = p_result_pdf_path
+    ) THEN
+        RAISE EXCEPTION 'Result PDF does not exist';
+    END IF;
+
+    v_changed_study := public.change_study_state_atomic(
+        v_study.id,
+        'EnAnalisisPorUnBioinformatico',
+        'ResultadoDisponible',
+        p_bioinformatician_id
+    );
+
+    IF v_changed_study IS NULL THEN
+        RAISE EXCEPTION 'Concurrent study state change';
+    END IF;
+
+    v_finished_at := (
+        v_changed_study ->> 'state_changed_at'
+    )::timestamptz;
+
+    UPDATE public.analyses
+    SET
+        outcome = v_outcome,
+        result_pdf_path = p_result_pdf_path,
+        finished_at = v_finished_at
+    WHERE id = p_analysis_id
+    RETURNING *
+    INTO v_analysis;
+
+    RETURN jsonb_build_object(
+        'analysis', to_jsonb(v_analysis),
+        'study', v_changed_study
+    );
+END;
+$function$;
+
 
 -- ============================================================
 -- FUNCTION PERMISSIONS
