@@ -6,6 +6,8 @@ from fastapi.responses import Response
 
 from app.core.enums import Rol
 from app.core.security import require_role
+from app.integrations.avisos import AvisosIntegracion, obtener_avisos
+from app.modules.avisos.servicio import build_study_notifications
 from app.modules.logistics.schemas import (
     BatchAuthorizationResponse,
     BatchResponse,
@@ -95,11 +97,16 @@ def view_delivery_status(
 def confirm_delivery(
     date: date = Query(...),
     current_user: dict = CARRIER_ONLY,
+    avisos: AvisosIntegracion = Depends(obtener_avisos),
 ) -> DeliveryResponse:
-    """Confirm delivery and assign studies to persisted batches."""
+    """Confirm delivery and assign studies to persisted batches.
+
+    If a batch closes early for a Pompe urgente study, the lab administrators are told.
+    """
     return register_delivery(
         carrier_id=str(current_user["id"]),
         route_date=date,
+        avisos=build_study_notifications(avisos),
     )
 
 
