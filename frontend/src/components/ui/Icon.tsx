@@ -22,6 +22,12 @@ const PATHS = {
       <path d="M12 16v-4M12 8h.01" />
     </>
   ),
+  home: (
+    <>
+      <path d="M3 11 12 3l9 8" />
+      <path d="M5 10v10h14V10" />
+    </>
+  ),
   circle: <circle cx="12" cy="12" r="8" />,
   calendar: (
     <>

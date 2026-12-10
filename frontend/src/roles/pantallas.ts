@@ -40,6 +40,13 @@ import TransportistaRetiroDeMuestrasPantalla from './carrier/RetiroDeMuestrasPan
 import TransportistaEntregaDeMuestrasPantalla from './carrier/EntregaDeMuestrasPantalla'
 import BioinformaticoEstudiosDisponiblesPantalla from './bioinformatico/EstudiosDisponiblesPantalla'
 import BioinformaticoAnalisisPantalla from './bioinformatico/AnalisisPantalla'
+import AdministradorGeneralInicioPantalla from './administrador_general/InicioPantalla'
+import GerenteMedicoInicioPantalla from './gerente_medico/InicioPantalla'
+import MedicoTratanteInicioPantalla from './medico_tratante/InicioPantalla'
+import PacienteInicioPantalla from './paciente/InicioPantalla'
+import AdministrativoLaboratorioInicioPantalla from './administrativo_laboratorio/InicioPantalla'
+import TransportistaInicioPantalla from './carrier/InicioPantalla'
+import BioinformaticoInicioPantalla from './bioinformatico/InicioPantalla'
 import type { ComponentType } from 'react'
 
 export type RolId =
@@ -78,6 +85,12 @@ export const PANTALLAS: Pantalla[] = [
   },
   {
     rol: 'administrador_general',
+    ruta: 'inicio',
+    titulo: 'Inicio',
+    componente: AdministradorGeneralInicioPantalla,
+  },
+  {
+    rol: 'administrador_general',
     ruta: 'alta-usuario',
     titulo: 'Dar de alta a un usuario',
     componente: AdministradorGeneralAltaUsuarioPantalla,
@@ -93,6 +106,12 @@ export const PANTALLAS: Pantalla[] = [
     ruta: 'tablero',
     titulo: 'Tablero de gerencia',
     componente: TableroPantalla,
+  },
+  {
+    rol: 'gerente_medico',
+    ruta: 'inicio',
+    titulo: 'Inicio',
+    componente: GerenteMedicoInicioPantalla,
   },
   {
     rol: 'gerente_medico',
@@ -123,6 +142,12 @@ export const PANTALLAS: Pantalla[] = [
     ruta: 'tablero',
     titulo: 'Tablero de gerencia',
     componente: TableroPantalla,
+  },
+  {
+    rol: 'medico_tratante',
+    ruta: 'inicio',
+    titulo: 'Inicio',
+    componente: MedicoTratanteInicioPantalla,
   },
   {
     rol: 'medico_tratante',
@@ -172,6 +197,7 @@ export const PANTALLAS: Pantalla[] = [
     titulo: 'Historia clínica',
     componente: MedicoTratanteHistoriaClinicaPantalla,
   },
+  { rol: 'paciente', ruta: 'inicio', titulo: 'Inicio', componente: PacienteInicioPantalla },
   {
     rol: 'paciente',
     ruta: 'estudios',
@@ -231,6 +257,12 @@ export const PANTALLAS: Pantalla[] = [
   },
   {
     rol: 'administrativo_laboratorio',
+    ruta: 'inicio',
+    titulo: 'Inicio',
+    componente: AdministrativoLaboratorioInicioPantalla,
+  },
+  {
+    rol: 'administrativo_laboratorio',
     ruta: 'presupuestos',
     titulo: 'Emitir el presupuesto',
     componente: AdministrativoLaboratorioPresupuestosPantalla,
@@ -279,6 +311,12 @@ export const PANTALLAS: Pantalla[] = [
   },
   {
     rol: 'transportista',
+    ruta: 'inicio',
+    titulo: 'Inicio',
+    componente: TransportistaInicioPantalla,
+  },
+  {
+    rol: 'transportista',
     ruta: 'orden-del-dia',
     titulo: 'Orden del día',
     componente: CarrierDailyRoutePage,
@@ -297,6 +335,12 @@ export const PANTALLAS: Pantalla[] = [
   },
   {
     rol: 'bioinformatico',
+    ruta: 'inicio',
+    titulo: 'Inicio',
+    componente: BioinformaticoInicioPantalla,
+  },
+  {
+    rol: 'bioinformatico',
     ruta: 'estudios-disponibles',
     titulo: 'Estudios disponibles',
     componente: BioinformaticoEstudiosDisponiblesPantalla,
@@ -309,10 +353,7 @@ export const PANTALLAS: Pantalla[] = [
   },
 ]
 
-const INITIAL_SCREEN: Partial<Record<RolId, string>> = {
-  paciente: 'estudios',
-}
-
 export function initialScreen(rol: RolId): string | undefined {
-  return INITIAL_SCREEN[rol] ?? PANTALLAS.find((p) => p.rol === rol && !p.oculta)?.ruta
+  /** Every role lands on its "Inicio", the first screen of its menu. */
+  return PANTALLAS.find((p) => p.rol === rol && !p.oculta)?.ruta
 }

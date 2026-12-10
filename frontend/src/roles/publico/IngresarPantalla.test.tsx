@@ -36,7 +36,7 @@ describe('Ingresar al sistema', () => {
     await user.type(screen.getByLabelText('Código de verificación'), '123456')
     await user.click(screen.getByRole('button', { name: 'Verificar el código' }))
 
-    expect(await screen.findByRole('heading', { name: 'Mis estudios' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeInTheDocument()
     expect(readSession()).toMatchObject({ token: 'test-token', rol: 'medico_tratante' })
 
     const [credentials] = sentTo(mock, LOGIN)
@@ -63,7 +63,7 @@ describe('Ingresar al sistema', () => {
     renderApp('/ingresar')
     await submitCredentials()
 
-    expect(await screen.findByRole('heading', { name: 'Orden del día' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Inicio' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Código de verificación')).toBeNull()
   })
 
