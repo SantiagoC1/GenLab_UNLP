@@ -138,7 +138,12 @@ class Modulo:
 
 @pytest.fixture
 def modulo(monkeypatch) -> Modulo:
-    settings = SimpleNamespace(cupones_url=URL, cupones_apikey=KEY, integracion_cupones="real")
+    settings = SimpleNamespace(
+        cupones_url=URL,
+        cupones_apikey=KEY,
+        cupones_gerente_id="",
+        integracion_cupones="real",
+    )
     monkeypatch.setattr("app.integrations.cupones.get_settings", lambda: settings)
     return Modulo()
 
@@ -180,6 +185,24 @@ def test_generating_sends_the_manager_the_quantity_and_the_discount(cliente, mod
     assert [c["estado"] for c in cupones] == ["Vigente"] * 3
     assert {c["descuento"] for c in cupones} == {15}
     assert all(re.fullmatch(r"[0-9a-f]{8}", c["codigo"]) for c in cupones)
+
+
+def test_a_configured_manager_is_sent_instead_of_the_logged_user(cliente, modulo, monkeypatch):
+    settings = SimpleNamespace(
+        cupones_url=URL,
+        cupones_apikey=KEY,
+        cupones_gerente_id="u-gerente",
+        integracion_cupones="real",
+    )
+    monkeypatch.setattr("app.integrations.cupones.get_settings", lambda: settings)
+    modulo.agregar("a1b2c3d4")
+
+    cliente.obtener_cupones(15, 1, "uuid-del-usuario-logueado")
+    cliente.asignar_cupon_a_medico("a1b2c3d4", MEDICO_ID, "uuid-del-usuario-logueado")
+
+    generar, asignar = (json.loads(r.content) for r in modulo.posts())
+    assert generar["p_gerente_id"] == "u-gerente"
+    assert asignar["p_gerente_id"] == "u-gerente"
 
 
 def test_the_answer_may_be_a_list_or_an_object_around_it(cliente, modulo):

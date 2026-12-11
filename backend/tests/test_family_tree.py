@@ -35,10 +35,12 @@ class FakeModule(FamiliogramaSimulador):
 
     def __init__(self):
         self.received = []
+        self.rules = []
         self.error = None
 
     def generar_familiograma(self, personas, regla_sospecha="desactivada"):
         self.received.append(personas)
+        self.rules.append(regla_sospecha)
         if self.error:
             raise self.error
         return {"advertencias": ["aviso"], "svg_base64": "PHN2Zz4="}
@@ -211,6 +213,24 @@ def test_an_unknown_patient_answers_404(client, login_as, world):
     assert client.get(f"{other}/relatives").status_code == 404
     assert client.put(f"{other}/relatives", json={"relatives": []}).status_code == 404
     assert client.get(f"{other}/family-tree").status_code == 404
+
+
+def test_the_family_tree_does_not_mark_the_suspicions_by_default(client, login_as, world):
+    login_as(Rol.MEDICO_TRATANTE)
+
+    client.get(TREE_URL)
+
+    assert world.module.rules == ["desactivada"]
+
+
+def test_the_family_tree_asks_the_module_to_mark_the_suspicions_when_chosen(
+    client, login_as, world
+):
+    login_as(Rol.MEDICO_TRATANTE)
+
+    client.get(TREE_URL, params={"mark_suspicions": True})
+
+    assert world.module.rules == ["un_cardinal_o_dos_secundarios"]
 
 
 def test_the_family_tree_sends_the_patient_as_kinship_zero_with_the_relatives(

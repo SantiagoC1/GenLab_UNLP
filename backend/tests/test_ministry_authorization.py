@@ -295,6 +295,35 @@ def test_closed_batch_is_authorized(
     operations["authorize_batch"].assert_called_once()
 
 
+def test_the_authorization_is_audited_once_with_the_user(
+    authorization_repository,
+    audit_entries,
+):
+    service.authorize_closed_batch(15, user_id="admin-1")
+    service.authorize_closed_batch(15, user_id="admin-1")
+
+    (entry,) = audit_entries
+    assert (entry["entity"], entry["entity_id"], entry["action"]) == (
+        "lote",
+        "15",
+        "autorizacion",
+    )
+    assert entry["changed_by"] == "admin-1"
+    assert entry["details"] == {"cambio": "autorizacion_ministerio"}
+
+
+def test_a_failed_authorization_is_not_audited(
+    authorization_repository,
+    audit_entries,
+):
+    authorization_repository["batch"]["state"] = "Abierto"
+
+    with pytest.raises(service.BusinessRuleError):
+        service.authorize_closed_batch(15, user_id="admin-1")
+
+    assert audit_entries == []
+
+
 def test_authorization_is_idempotent(
     authorization_repository,
 ):

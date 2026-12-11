@@ -164,9 +164,15 @@ export function useSaveRelatives(patientId: string) {
   })
 }
 
-/** Genera el familiograma con los familiares guardados. */
+/**
+ * Genera el familiograma con los familiares guardados. Con `markSuspicions` el módulo marca con
+ * rayado a los familiares con sospecha de la enfermedad.
+ */
 export function useFamilyTree(patientId: string) {
   return useMutation({
-    mutationFn: () => api<FamilyTree>(`/familiograma/patients/${patientId}/family-tree`),
+    mutationFn: (markSuspicions: boolean) =>
+      api<FamilyTree>(
+        `/familiograma/patients/${patientId}/family-tree${markSuspicions ? '?mark_suspicions=true' : ''}`,
+      ),
   })
 }

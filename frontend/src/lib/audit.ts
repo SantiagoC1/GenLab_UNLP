@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { formatDateTime } from '../components/ui/format'
 import { api } from './api'
 
 /** Una modificación guardada en la auditoría, tal como la devuelve el backend. */
@@ -48,6 +49,14 @@ const STUDY_CHANGE_LABELS: Record<string, string> = {
   presupuesto: 'Presupuesto emitido',
   pago: 'Pago confirmado',
   remuestreo: 'Remuestreo solicitado',
+}
+
+const BATCH_CHANGE_LABELS: Record<string, string> = {
+  entrega_de_muestras: 'Entrega de muestras: se asignaron estudios',
+  autorizacion_ministerio: 'Autorizado por el Ministerio',
+  retiro_programado: 'Retiro programado con FedEx',
+  retirado_por_fedex: 'Retirado por FedEx, en viaje a Corea',
+  study_detached_for_resampling: 'Estudio sacado del lote por un remuestreo',
 }
 
 /** What the change of a study adds to the line: only what the audit stores (no personal data). */
@@ -102,6 +111,15 @@ export function describeEntry(entry: AuditEntry): string {
       `Estudio #${entry.entity_id}`,
       STUDY_CHANGE_LABELS[change] ?? (change || 'Modificación'),
       ...studyChangeDetail(details),
+    ].join(' · ')
+  }
+  if (entry.entity === 'lote') {
+    const change = String(details.cambio ?? details.operation ?? '')
+    return [
+      `Lote #${entry.entity_id}`,
+      BATCH_CHANGE_LABELS[change] ?? (change || 'Modificación'),
+      ...(typeof details.retiro === 'string' ? [`Retiro ${formatDateTime(details.retiro)}`] : []),
+      ...(details.study_id !== undefined ? [`Estudio #${details.study_id}`] : []),
     ].join(' · ')
   }
   if (entry.entity !== 'familiares') return describeGeneric(details)
