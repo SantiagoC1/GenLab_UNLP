@@ -7,7 +7,7 @@ import {
   validateRelative,
   type Relative,
 } from '../../lib/familiograma'
-import { mockApi, renderApp, sentTo, startTestSession } from '../../test-utils'
+import { mockApi, queriesTo, renderApp, sentTo, startTestSession } from '../../test-utils'
 
 const FIND = 'GET /consulta_medica/patients'
 const KINSHIPS = 'GET /familiograma/kinships'
@@ -237,6 +237,23 @@ describe('FamiliogramaPantalla', () => {
     const image = await screen.findByRole('img', { name: 'Familiograma de Tomás Ruiz' })
     expect(image).toHaveAttribute('src', 'data:image/svg+xml;base64,PHN2Zz4=')
     expect(screen.getByText('Falta la edad de un familiar')).toBeInTheDocument()
+  })
+
+  it('asks the module to mark the suspicions only when the doctor chooses it', async () => {
+    const mock = mockApi(routes({ [RELATIVES]: { body: [MOTHER] } }))
+    const user = userEvent.setup()
+    renderApp('/medico_tratante/familiograma?dni=30123456')
+    const generate = await screen.findByRole('button', { name: 'Guardar y generar familiograma' })
+
+    await user.click(generate)
+    await screen.findByRole('img', { name: 'Familiograma de Tomás Ruiz' })
+    await user.click(screen.getByRole('checkbox', { name: /Marcar con rayado/ }))
+    await user.click(generate)
+
+    await waitFor(() => expect(queriesTo(mock, TREE)).toHaveLength(2))
+    const [withoutMarks, withMarks] = queriesTo(mock, TREE)
+    expect(withoutMarks.get('mark_suspicions')).toBeNull()
+    expect(withMarks.get('mark_suspicions')).toBe('true')
   })
 
   it('keeps the relatives and lets the doctor retry when the module fails', async () => {

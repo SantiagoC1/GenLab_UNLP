@@ -106,6 +106,7 @@ function RelativesEditor({ patient, initial }: EditorProps) {
     initial.map((relative, index) => relativeToForm(relative, index)),
   )
   const [errors, setErrors] = useState<Record<number, Errors>>({})
+  const [markSuspicions, setMarkSuspicions] = useState(false)
   const nextKey = useRef(initial.length)
   const errorSummary = useRef<HTMLDivElement>(null)
   const errorCount = Object.keys(errors).length
@@ -138,12 +139,15 @@ function RelativesEditor({ patient, initial }: EditorProps) {
   const removeRelative = (key: number) =>
     setForms((current) => current.filter((form) => form.key !== key))
 
-  /** Valida y guarda la lista; con `generate`, después pide el familiograma. */
+  /**
+   * Valida y guarda la lista; con `generate`, después pide el familiograma, con las sospechas
+   * marcadas si el médico lo eligió.
+   */
   const submit = (generate: boolean) => {
     const found = validateRelatives(forms)
     setErrors(found)
     if (Object.keys(found).length > 0) return
-    save.mutate(forms, { onSuccess: () => generate && tree.mutate() })
+    save.mutate(forms, { onSuccess: () => generate && tree.mutate(markSuspicions) })
   }
 
   const onSubmit = (event: FormEvent) => {
@@ -195,6 +199,15 @@ function RelativesEditor({ patient, initial }: EditorProps) {
             onRemove={() => removeRelative(form.key)}
           />
         ))}
+
+        <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            checked={markSuspicions}
+            onChange={(event) => setMarkSuspicions(event.target.checked)}
+          />
+          Marcar con rayado a los familiares con sospecha de la enfermedad (puede tardar más)
+        </label>
 
         <div className="flex flex-wrap gap-3">
           <Button
