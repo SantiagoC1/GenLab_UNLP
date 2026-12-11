@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # Cupones (Exoma Care API v2, con INTEGRACION_CUPONES=real). La apikey es un secreto del servidor.
     cupones_url: str = ""
     cupones_apikey: str = ""
+    # Gerente con el que el grupo está registrado en el módulo de cupones. Si se define, se manda
+    # siempre este y no el id del usuario que usa la plataforma.
+    cupones_gerente_id: str = ""
     # Obras sociales, Grupo 9 (con INTEGRACION_OBRAS_SOCIALES=real). La apikey es un secreto del servidor.
     obras_sociales_url: str = ""
     obras_sociales_apikey: str = ""

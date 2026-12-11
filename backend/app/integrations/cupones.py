@@ -216,7 +216,7 @@ class CuponesReal(CuponesIntegracion):
         response = self._post(
             "/generar_cupones_gerencia",
             {
-                "p_gerente_id": _id(gerente_id),
+                "p_gerente_id": _gerente(gerente_id),
                 "p_cantidad": cantidad,
                 "p_porcentaje_descuento": descuento,
             },
@@ -272,7 +272,11 @@ class CuponesReal(CuponesIntegracion):
     def asignar_cupon_a_medico(self, codigo: str, medico_id: str, gerente_id: str | None) -> None:
         self._escribir(
             "/asignar_cupon_a_medico",
-            {"p_gerente_id": _id(gerente_id), "p_medico_id": _id(medico_id), "p_codigo": codigo},
+            {
+                "p_gerente_id": _gerente(gerente_id),
+                "p_medico_id": _id(medico_id),
+                "p_codigo": codigo,
+            },
             ya_aplicado=lambda c: _id(c.get("medico_id")) == _id(medico_id),
         )
 
@@ -349,6 +353,17 @@ class CuponesReal(CuponesIntegracion):
 def _id(value) -> str | None:
     """Ids travel as strings."""
     return None if value is None else str(value)
+
+
+def _gerente(gerente_id) -> str | None:
+    """Devuelve el gerente que se le manda al módulo de cupones.
+
+    El módulo registra un solo gerente por grupo y rechaza a cualquier
+    otro. Si `CUPONES_GERENTE_ID` está definido se usa siempre ese, así
+    cualquier gerente médico de la plataforma puede generar y asignar
+    cupones. Si no, se manda el usuario que hace la acción.
+    """
+    return get_settings().cupones_gerente_id or _id(gerente_id)
 
 
 def _items(data) -> list[dict]:
