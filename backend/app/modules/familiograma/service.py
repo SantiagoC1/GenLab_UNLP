@@ -2,7 +2,9 @@ from datetime import date
 
 from app.core.errors import BusinessRuleError, InvalidIntegration
 from app.integrations.familiograma import (
+    NO_SUSPICION_RULE,
     PATIENT_KINSHIP_ID,
+    SUSPICION_RULE,
     FamiliogramaInvalido,
     obtener_familiograma,
 )
@@ -184,18 +186,22 @@ def _rejection_message(error: FamiliogramaInvalido) -> str:
     return "El módulo de familiograma rechazó los datos: " + " ".join(reasons or [error.mensaje])
 
 
-def generate_family_tree(patient_id: str) -> dict:
+def generate_family_tree(patient_id: str, mark_suspicions: bool = False) -> dict:
     """Pide el familiograma al módulo con el paciente y sus familiares.
 
-    No se guarda la imagen: se genera cada vez. Si el módulo rechaza los
-    datos responde 422 con su mensaje; si no responde, 503, y los
-    familiares guardados no se pierden.
+    No se guarda la imagen: se genera cada vez. Con `mark_suspicions` se
+    activa la regla de sospecha del módulo, que marca con rayado a quien
+    tiene un síntoma cardinal o dos secundarios sin diagnóstico; el
+    módulo tarda más en ese caso. Si rechaza los datos responde 422 con
+    su mensaje; si no responde, 503, y los familiares guardados no se
+    pierden.
     """
     patient = _get_patient(patient_id)
     people = [_patient_person(patient)]
     people += [_relative_person(row) for row in repository.list_by_patient(patient_id)]
+    rule = SUSPICION_RULE if mark_suspicions else NO_SUSPICION_RULE
     try:
-        result = obtener_familiograma().generar_familiograma(people)
+        result = obtener_familiograma().generar_familiograma(people, rule)
     except FamiliogramaInvalido as error:
         raise BusinessRuleError(_rejection_message(error), 422) from None
     except Exception:

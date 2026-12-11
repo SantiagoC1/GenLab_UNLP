@@ -8,8 +8,11 @@ import httpx
 
 from app.core.config import get_settings
 
-TIMEOUT_SECONDS = 10
+TIMEOUT_SECONDS = 30
+GENERATION_TIMEOUT_SECONDS = 60
 PATIENT_KINSHIP_ID = 0
+SUSPICION_RULE = "un_cardinal_o_dos_secundarios"
+NO_SUSPICION_RULE = "desactivada"
 KINSHIPS = [
     {"id": 1, "parentesco": "progenitor"},
     {"id": 2, "parentesco": "hermano/a"},
@@ -106,7 +109,7 @@ class FamiliogramaReal(FamiliogramaIntegracion):
             self._base(),
             json={"personas": personas, "opciones": {"reglaSospecha": regla_sospecha}},
             headers=self._headers(),
-            timeout=TIMEOUT_SECONDS,
+            timeout=GENERATION_TIMEOUT_SECONDS,
         )
         if response.status_code == 422:
             error = response.json()["error"]

@@ -42,6 +42,14 @@ def save_relatives(patient_id: str, body: RelativesData, doctor: dict = Depends(
 
 
 @router.get("/patients/{patient_id}/family-tree", response_model=FamilyTreeOut)
-def get_family_tree(patient_id: str, _doctor: dict = Depends(DOCTOR_ONLY)):
-    """Genera el familiograma del paciente con sus familiares guardados."""
-    return service.generate_family_tree(patient_id)
+def get_family_tree(
+    patient_id: str,
+    mark_suspicions: bool = False,
+    _doctor: dict = Depends(DOCTOR_ONLY),
+):
+    """Genera el familiograma del paciente con sus familiares guardados.
+
+    Con `mark_suspicions=true` el módulo marca a los familiares con
+    sospecha de la enfermedad.
+    """
+    return service.generate_family_tree(patient_id, mark_suspicions)
