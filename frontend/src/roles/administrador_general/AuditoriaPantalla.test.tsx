@@ -106,7 +106,7 @@ describe('Auditoría', () => {
         body: [
           {
             id: 6,
-            entity: 'lote',
+            entity: 'muestra',
             entity_id: '3',
             action: 'modificacion',
             changed_at: '2026-12-03T10:00:00+00:00',
@@ -120,6 +120,39 @@ describe('Auditoría', () => {
 
     expect(
       await screen.findByText('operation: study_detached_for_resampling · study id: 7'),
+    ).toBeInTheDocument()
+  })
+
+  it('describe los cambios de un lote con palabras', async () => {
+    mockApi({
+      'GET /auditoria': {
+        body: [
+          {
+            id: 7,
+            entity: 'lote',
+            entity_id: '3',
+            action: 'autorizacion',
+            changed_at: '2026-12-03T10:00:00+00:00',
+            changed_by_name: 'Laura Gómez',
+            details: { cambio: 'autorizacion_ministerio' },
+          },
+          {
+            id: 8,
+            entity: 'lote',
+            entity_id: '3',
+            action: 'modificacion',
+            changed_at: '2026-12-03T11:00:00+00:00',
+            changed_by_name: null,
+            details: { operation: 'study_detached_for_resampling', study_id: 7 },
+          },
+        ],
+      },
+    })
+    renderWithQuery(<AuditoriaPantalla />)
+
+    expect(await screen.findByText('Lote #3 · Autorizado por el Ministerio')).toBeInTheDocument()
+    expect(
+      screen.getByText('Lote #3 · Estudio sacado del lote por un remuestreo · Estudio #7'),
     ).toBeInTheDocument()
   })
 

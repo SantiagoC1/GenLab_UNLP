@@ -160,6 +160,7 @@ def schedule_batch_pickup(
     return schedule_fedex_pickup(
         batch_id=batch_id,
         scheduled_at=request.scheduled_at,
+        user_id=str(current_user["id"]),
     )
 
 
@@ -174,6 +175,7 @@ def refresh_batch_pickup(
     """Synchronize the batch with the external FedEx status."""
     return refresh_fedex_pickup(
         batch_id=batch_id,
+        user_id=str(current_user["id"]),
     )
 
 
@@ -186,7 +188,7 @@ def authorize_batch(
     current_user: dict = LAB_ADMIN_ONLY,
 ) -> BatchAuthorizationResponse:
     """Request a simulated Ministry authorization."""
-    result = authorize_closed_batch(batch_id)
+    result = authorize_closed_batch(batch_id, user_id=str(current_user["id"]))
 
     return BatchAuthorizationResponse(**result)
 

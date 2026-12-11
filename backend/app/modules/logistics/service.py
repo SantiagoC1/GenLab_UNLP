@@ -18,6 +18,7 @@ from app.integrations.fedex import (
     FedexUncertainPickupError,
     obtener_fedex,
 )
+from app.modules.auditoria.service import record_audit_safely
 from app.modules.logistics.errors import (
     batch_not_found_error,
     delivery_persistence_error,
@@ -331,6 +332,11 @@ def register_delivery(
         logger.error("Delivery response contains duplicate batch IDs")
         raise delivery_persistence_error()
 
+    for batch_id in delivery.batch_ids:
+        record_audit_safely(
+            "lote", str(batch_id), "modificacion", carrier_id, {"cambio": "entrega_de_muestras"}
+        )
+
     if avisos is not None:
         notify_urgent_batches(delivery.batch_ids, repository, avisos)
 
@@ -583,6 +589,7 @@ def schedule_fedex_pickup(
     scheduled_at: datetime,
     repository: FedexRepository | None = None,
     integration: FedexReal | None = None,
+    user_id: str | None = None,
 ) -> FedexShipmentResponse:
     """Schedule a real FedEx pickup after reserving its request."""
     local_pickup = validate_fedex_pickup_date(scheduled_at)
@@ -667,6 +674,14 @@ def schedule_fedex_pickup(
 
         raise fedex_uncertain_error() from error
 
+    record_audit_safely(
+        "lote",
+        str(batch_id),
+        "modificacion",
+        user_id,
+        {"cambio": "retiro_programado", "retiro": local_pickup.isoformat()},
+    )
+
     return _build_fedex_shipment(completed_batch)
 
 
@@ -674,6 +689,7 @@ def refresh_fedex_pickup(
     batch_id: int,
     repository: FedexRepository | None = None,
     integration: FedexReal | None = None,
+    user_id: str | None = None,
 ) -> FedexShipmentResponse:
     """Retrieve the external status and confirm collection if needed."""
     if repository is None:
@@ -725,6 +741,10 @@ def refresh_fedex_pickup(
         batch_id=batch_id,
         pickup_id=batch["fedex_pickup_id"],
         changed_by=None,
+    )
+
+    record_audit_safely(
+        "lote", str(batch_id), "modificacion", user_id, {"cambio": "retirado_por_fedex"}
     )
 
     return _build_fedex_shipment(collected_batch)
@@ -838,7 +858,7 @@ def _is_valid_batch_document_path(
     return re.fullmatch(pattern, path) is not None
 
 
-def authorize_closed_batch(batch_id: int) -> dict:
+def authorize_closed_batch(batch_id: int, user_id: str | None = None) -> dict:
     """Request and persist a simulated Ministry authorization."""
     from app.modules.logistics import repository
     from app.modules.logistics.ministry import (
@@ -1045,6 +1065,10 @@ def authorize_closed_batch(batch_id: int) -> dict:
             status_code=503,
             code="batch_authorization_failed",
         ) from error
+
+    record_audit_safely(
+        "lote", str(batch_id), "autorizacion", user_id, {"cambio": "autorizacion_ministerio"}
+    )
 
     return _build_batch_authorization_response(authorized_batch)
 
