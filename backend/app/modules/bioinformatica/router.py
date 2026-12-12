@@ -1,4 +1,5 @@
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import (
     APIRouter,
@@ -89,6 +90,8 @@ def attach_raw_data(
         study_id,
         str(user["id"]),
         content,
+        filename=file.filename,
+        content_type=file.content_type,
     )
 
 
@@ -163,16 +166,18 @@ def download_raw_data(
     user: dict = Depends(BIOINFORMATICIAN_ONLY),
     service: BioinformaticsService = Depends(get_service),
 ):
-    content = service.download_raw_data(
+    content, filename, content_type = service.download_raw_data(
         analysis_id,
         str(user["id"]),
     )
 
+    encoded_filename = quote(filename, safe="")
+
     return Response(
         content=content,
-        media_type="application/octet-stream",
+        media_type=content_type,
         headers={
-            "Content-Disposition": (f'attachment; filename="analysis-{analysis_id}-raw-data.bin"'),
+            "Content-Disposition": (f"attachment; filename*=UTF-8''{encoded_filename}"),
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },

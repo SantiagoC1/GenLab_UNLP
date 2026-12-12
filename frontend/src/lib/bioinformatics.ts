@@ -137,7 +137,52 @@ async function authenticatedFileRequest(path: string, init?: RequestInit): Promi
   return response
 }
 
-async function downloadFile(path: string, filename: string): Promise<void> {
+function getDownloadFilename(contentDisposition: string | null, fallbackFilename: string): string {
+  if (!contentDisposition) {
+    return fallbackFilename
+  }
+
+  const encodedFilename = contentDisposition.match(/(?:^|;)\s*filename\*\s*=\s*UTF-8''([^;]+)/i)
+
+  const regularFilename = contentDisposition.match(
+    /(?:^|;)\s*filename\s*=\s*(?:"([^"]*)"|([^;]+))/i,
+  )
+
+  let filename = ''
+
+  if (encodedFilename) {
+    try {
+      filename = decodeURIComponent(encodedFilename[1].trim())
+    } catch {
+      filename = ''
+    }
+  }
+
+  if (!filename && regularFilename) {
+    filename = (regularFilename[1] ?? regularFilename[2] ?? '').trim()
+  }
+
+  filename = filename.replace(/\\/g, '/').split('/').pop() ?? ''
+  filename = Array.from(filename)
+    .filter((character) => {
+      const code = character.charCodeAt(0)
+      return code >= 32 && code !== 127
+    })
+    .join('')
+    .trim()
+
+  if (!filename || filename === '.' || filename === '..') {
+    return fallbackFilename
+  }
+
+  return filename
+}
+
+async function downloadFile(
+  path: string,
+  filename: string,
+  useServerFilename = false,
+): Promise<void> {
   const session = readSession()
 
   if (!session?.token) {
@@ -171,7 +216,9 @@ async function downloadFile(path: string, filename: string): Promise<void> {
 
   try {
     link.href = url
-    link.download = filename
+    link.download = useServerFilename
+      ? getDownloadFilename(response.headers.get('Content-Disposition'), filename)
+      : filename
 
     document.body.appendChild(link)
     link.click()
@@ -220,7 +267,8 @@ export function getAnalysis(analysisId: number): Promise<AnalysisDetail> {
 export function downloadRawData(analysisId: number, studyId: number): Promise<void> {
   return downloadFile(
     `${BASE_PATH}/analyses/${analysisId}/raw-data`,
-    `datos-crudos-estudio-${studyId}`,
+    `datos-crudos-estudio-${studyId}.bin`,
+    true,
   )
 }
 

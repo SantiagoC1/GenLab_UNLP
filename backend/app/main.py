@@ -30,6 +30,7 @@ def create_app():
         allow_origins=settings.cors_origins_lista,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Content-Disposition"],
     )
     register_handlers(app)
     dev_auth.warn_if_enabled()

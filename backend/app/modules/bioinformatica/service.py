@@ -196,6 +196,8 @@ class BioinformaticsService:
         study_id: int,
         user_id: str,
         content: bytes,
+        filename: str | None = None,
+        content_type: str | None = None,
     ) -> RawDataResponse:
         study = self._get_study(study_id)
 
@@ -209,6 +211,8 @@ class BioinformaticsService:
             file_path = self.repository.upload_raw_data(
                 study_id,
                 content,
+                filename=filename,
+                content_type=content_type,
             )
 
         except Exception as exc:
@@ -264,7 +268,7 @@ class BioinformaticsService:
         self,
         analysis_id: int,
         user_id: str,
-    ) -> bytes:
+    ) -> tuple[bytes, str, str]:
         analysis = self._get_owned_analysis(
             analysis_id,
             user_id,
@@ -274,7 +278,16 @@ class BioinformaticsService:
         raw_data = self._get_current_raw_data(analysis["study_id"])
 
         try:
-            return self.repository.download_raw_data(raw_data["file_path"])
+            file_path = raw_data["file_path"]
+
+            content = self.repository.download_raw_data(file_path)
+
+            filename, content_type = self.repository.get_raw_data_metadata(file_path)
+
+            if filename is None:
+                filename = f"study-{analysis['study_id']}-raw-data.bin"
+
+            return content, filename, content_type
 
         except Exception as exc:
             raise errors.storage_error() from exc
