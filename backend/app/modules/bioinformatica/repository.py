@@ -1,3 +1,7 @@
+import base64
+import json
+import mimetypes
+import re
 from uuid import uuid4
 
 from app.database import supabase_admin
@@ -330,14 +334,43 @@ class BioinformaticsRepository:
         self,
         study_id: int,
         content: bytes,
+        filename: str | None = None,
+        content_type: str | None = None,
     ) -> str:
-        file_path = f"studies/{study_id}/{uuid4().hex}"
+        safe_filename = (filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+        safe_filename = re.sub(r"[\x00-\x1f\x7f]", "", safe_filename).strip()
+
+        if safe_filename in ("", ".", ".."):
+            safe_filename = f"study-{study_id}-raw-data.bin"
+
+        guessed_content_type, _ = mimetypes.guess_type(safe_filename)
+
+        safe_content_type = content_type or guessed_content_type or "application/octet-stream"
+
+        if not re.fullmatch(
+            r"[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+",
+            safe_content_type,
+        ):
+            safe_content_type = "application/octet-stream"
+
+        metadata = json.dumps(
+            {
+                "filename": safe_filename,
+                "content_type": safe_content_type,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+
+        encoded_metadata = base64.urlsafe_b64encode(metadata).decode("ascii").rstrip("=")
+
+        file_path = f"studies/{study_id}/{uuid4().hex}/v1-{encoded_metadata}"
 
         self.client.storage.from_(RAW_DATA_BUCKET).upload(
             path=file_path,
             file=content,
             file_options={
-                "content-type": "application/octet-stream",
+                "content-type": safe_content_type,
                 "upsert": "false",
             },
         )
@@ -349,6 +382,59 @@ class BioinformaticsRepository:
         file_path: str,
     ) -> bytes:
         return self.client.storage.from_(RAW_DATA_BUCKET).download(file_path)
+
+    def get_raw_data_metadata(
+        self,
+        file_path: str,
+    ) -> tuple[str | None, str]:
+        path_parts = file_path.split("/")
+
+        default_metadata = (
+            None,
+            "application/octet-stream",
+        )
+
+        if len(path_parts) != 4:
+            return default_metadata
+
+        encoded_metadata = path_parts[-1]
+
+        if not encoded_metadata.startswith("v1-"):
+            return default_metadata
+
+        encoded_metadata = encoded_metadata[3:]
+        padding = "=" * (-len(encoded_metadata) % 4)
+
+        try:
+            decoded_metadata = base64.urlsafe_b64decode(encoded_metadata + padding)
+
+            metadata = json.loads(decoded_metadata.decode("utf-8"))
+
+            if not isinstance(metadata, dict):
+                return default_metadata
+
+            filename = metadata.get("filename")
+            content_type = metadata.get("content_type")
+
+            if not isinstance(filename, str):
+                return default_metadata
+
+            filename = filename.replace("\\", "/").rsplit("/", 1)[-1]
+            filename = re.sub(r"[\x00-\x1f\x7f]", "", filename).strip()
+
+            if filename in ("", ".", ".."):
+                return default_metadata
+
+            if not isinstance(content_type, str) or not re.fullmatch(
+                r"[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+",
+                content_type,
+            ):
+                content_type = "application/octet-stream"
+
+            return filename, content_type
+
+        except (ValueError, UnicodeError):
+            return default_metadata
 
     def remove_raw_data_file(
         self,
