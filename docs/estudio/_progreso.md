@@ -15,4 +15,4 @@ Estado: **etapa 1 completa** (archivos 01 a 11 escritos).
 - README y `docs/Recorrido_demo.md` (sección 7) están desactualizados respecto de `develop`.
 
 ## Sin verificar en esta etapa
-No se corrieron pytest, vitest ni los linters; no se abrió la app en el navegador; no se consultó Supabase.
+(Actualizado en la etapa 2) Se corrieron pytest, vitest, ruff, tsc, lint y build; ver `docs/Checklist_release.md`. No se abrió la app en el navegador ni se consultó Supabase.

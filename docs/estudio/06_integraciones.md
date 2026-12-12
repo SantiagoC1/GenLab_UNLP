@@ -6,25 +6,27 @@ Cada sistema que no es nuestro entra por un **adaptador** en `backend/app/integr
 
 Cambiar de simulador a real: poner `INTEGRACION_<MODULO>=real` y completar sus variables (URL y clave) en el entorno del backend, y reiniciar. No hay cambios de código. **Excepciones:** ARCA y Ministerio de Salud no tienen cliente real (ver tabla).
 
-## Tabla resumen (verificado contra `backend/app/integrations/*.py` y `core/config.py`)
+## Tabla por `INTEGRACION_*`
 
-| Módulo | Variable de modo | Variables propias | ¿Tiene cliente real? |
-|---|---|---|---|
-| APIGen | `INTEGRACION_APIGEN` | `APIGEN_URL` (termina en `/rest/v1`), `APIGEN_APIKEY` | Sí, completo (`ApigenReal`, `apigen.py:196`) |
-| SNOMED | `INTEGRACION_SNOMED` | `SNOMED_URL` (endpoint completo), `SNOMED_APIKEY` | Sí (`snomed.py:75`) |
-| CDSS | `INTEGRACION_CDSS` | `CDSS_URL` (termina en `/api/v1`), `CDSS_APIKEY` | Sí (`cdss.py:45`) |
-| Familiograma | `INTEGRACION_FAMILIOGRAMA` | `FAMILIOGRAMA_URL`, `FAMILIOGRAMA_APIKEY` | Sí (`familiograma.py:84`) |
-| Cupones | `INTEGRACION_CUPONES` | `CUPONES_URL`, `CUPONES_APIKEY` | Sí (`cupones.py:205`) |
-| Obras sociales | `INTEGRACION_OBRAS_SOCIALES` | `OBRAS_SOCIALES_URL`, `OBRAS_SOCIALES_APIKEY` | Sí (`obras_sociales.py:318`) |
-| Avisos | `INTEGRACION_AVISOS` | `AVISOS_URL`, `AVISOS_API_KEY` | Sí (`avisos.py:274`) |
-| Optimización de recorrido | `INTEGRACION_OPTIMIZACION_RECORRIDO` | `OPTIMIZACION_RECORRIDO_URL` | Sí (`optimizacion_recorrido.py:56`) |
-| FedEx | `INTEGRACION_FEDEX` | `FEDEX_URL`, `FEDEX_USERNAME`, `FEDEX_PASSWORD` | Sí (`fedex.py:56`) |
-| Mercado Pago | `INTEGRACION_MERCADOPAGO` | `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_USD_RATE`, `MERCADOPAGO_CURRENCY_ID`, `MERCADOPAGO_MAX_INSTALLMENTS`, `FRONTEND_URL` | Sí, ambiente de prueba (`mercadopago.py:113`) |
-| ARCA | `INTEGRACION_ARCA` | ninguna | **No**: `ArcaReal` lanza `ArcaError` (`arca.py:78-84`). Ver `docs/ARCA_SIMULADO.md` |
-| Ministerio de Salud | `INTEGRACION_MINISTERIO_SALUD` | ninguna | **No** (`ministerio_salud.py:28-32` lanza `NotImplementedError`) |
-| Chatbot | `CHATBOT_INTEGRATION` | `CHATBOT_URL`, `CHATBOT_APIKEY`, `CHATBOT_TOKEN` | Sí (`chatbot.py:41`) |
+Verificada contra `backend/app/integrations/*.py`, `backend/app/core/config.py` y `.env.example` (rama `develop`, `252e1fa`). "Cliente real" quiere decir que el adaptador está implementado y probado con HTTP simulado; no se probó en vivo contra el servicio de otro grupo (a confirmar con el grupo). La misma tabla, con más detalle de operación, está en `docs/Operacion_y_despliegue.md`.
 
-Nota sobre el README: dice que Avisos, Optimización, FedEx y Apigen son parciales o solo simulador. En el código de `develop` ya tienen cliente real. El README está desactualizado (se corrige en la etapa 2).
+| Módulo | ¿Cliente real? | Default en el código | Valor en `.env.example` | Cómo se activa | Credenciales | Límites conocidos |
+|---|---|---|---|---|---|---|
+| APIGen | Sí, completo | simulador | simulador | `INTEGRACION_APIGEN=real` | `APIGEN_URL`, `APIGEN_APIKEY` | Sin prueba en vivo |
+| SNOMED | Sí | simulador | simulador | `INTEGRACION_SNOMED=real` | `SNOMED_URL`, `SNOMED_APIKEY` | `x-region` fija; mínimo de caracteres |
+| CDSS | Sí | simulador | simulador | `INTEGRACION_CDSS=real` | `CDSS_URL`, `CDSS_APIKEY` | Una estrategia por grupo; primer pedido lento |
+| Familiograma | Sí | simulador | simulador | `INTEGRACION_FAMILIOGRAMA=real` | `FAMILIOGRAMA_URL`, `FAMILIOGRAMA_APIKEY` | SVG, no PDF; regla de sospecha con checkbox |
+| Cupones | Sí | simulador | simulador | `INTEGRACION_CUPONES=real` | `CUPONES_URL`, `CUPONES_APIKEY`, `CUPONES_GERENTE_ID` | El módulo admite un solo gerente por grupo; se mitiga con `CUPONES_GERENTE_ID` |
+| Obras sociales | Sí | simulador | simulador | `INTEGRACION_OBRAS_SOCIALES=real` | `OBRAS_SOCIALES_URL`, `OBRAS_SOCIALES_APIKEY` | Escrituras sin reintento automático |
+| Avisos | Sí | simulador | simulador | `INTEGRACION_AVISOS=real` | `AVISOS_URL`, `AVISOS_API_KEY` | Si cae, algunas altas pueden fallar (a confirmar) |
+| Optimización de recorrido | Sí | simulador | simulador | `INTEGRACION_OPTIMIZACION_RECORRIDO=real` | `OPTIMIZACION_RECORRIDO_URL` | Lo usa el `logistics_worker` |
+| FedEx | Sí | simulador | **real** | Ya `real` en la plantilla | `FEDEX_URL`, `FEDEX_USERNAME`, `FEDEX_PASSWORD` | `real` programa un retiro real. Solo opera en modo real y por consulta: con `simulador` responde 503 `fedex_real_integration_required` |
+| Mercado Pago | Sí (prueba) | simulador | simulador | `INTEGRACION_MERCADOPAGO=real` | `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_USD_RATE`, etc. | Sin webhooks; tasa obligatoria con `real` |
+| ARCA | **No** | simulador | simulador | No se puede | ninguna | Simulado: falta CUIT y certificado |
+| Ministerio de Salud | **No** | simulador | simulador | No se puede | ninguna | Simulado por especificación; la simulación usada es `logistics/ministry.py` |
+| Chatbot (`CHATBOT_INTEGRATION`) | Sí | simulador | simulador | `CHATBOT_INTEGRATION=real` | `CHATBOT_URL`, `CHATBOT_APIKEY`, `CHATBOT_TOKEN` | Se describe, no se modifica |
+
+**Que FedEx sea `real` en la plantilla y `simulador` en el código no es un error que se deba corregir: se mantiene así por indicación del grupo** (el comentario de `.env.example` explica que `real` programa un retiro real y requiere credenciales). Lo que hay que saber es la consecuencia: si el entorno desplegado no define `INTEGRACION_FEDEX=real`, el flujo del lote a Corea responde 503. **A decidir (sin cambios):** las integraciones con cliente real cuya plantilla está en `simulador` figuran en la sección 2 de `docs/Operacion_y_despliegue.md`.
 
 ## Por módulo
 
@@ -50,7 +52,7 @@ Nota sobre el README: dice que Avisos, Optimización, FedEx y Apigen son parcial
 - **Qué hace:** genera cupones de descuento, los asigna a médicos y los canjea.
 - **Cuándo:** el gerente médico genera y asigna (`cupones/router.py`), el paciente lo aplica antes de pagar (`presupuesto_pago/paciente.py`).
 - **Real:** el módulo vence solo los cupones a los 30 días; un paciente puede tener un solo cupón por grupo, aunque ya lo haya usado (`cupones.py`, encabezado).
-- **Límite (verificado):** el módulo admite **un solo gerente médico por grupo**. Si otro gerente intenta operar, el módulo responde 403 y el adaptador lo traduce a `gerente_distinto` (`cupones.py:19` y `:65`).
+- **Límite (verificado):** el módulo admite **un solo gerente médico por grupo**. Si otro gerente intenta operar, el módulo responde 403 y el adaptador lo traduce a `gerente_distinto` (`integrations/cupones.py`). **Mitigación (PR #147):** si `CUPONES_GERENTE_ID` está definido, se manda siempre ese gerente al módulo y así cualquier gerente de la plataforma puede operar (función `_gerente`).
 
 ### Obras sociales
 - **Qué hace:** lista obras sociales, crea la solicitud de autorización y consulta la respuesta; admite demanda (reautorización).

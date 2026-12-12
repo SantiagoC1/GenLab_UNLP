@@ -33,7 +33,7 @@ GenLab gestiona el recorrido de un estudio de exoma clínico, de la solicitud de
 | Módulo | Real | Dato clave |
 |---|---|---|
 | APIGen, SNOMED, CDSS, Familiograma | Sí | Familiograma devuelve SVG, no PDF |
-| Cupones | Sí | **Un solo gerente médico por grupo** (403 `gerente_distinto`) |
+| Cupones | Sí | Un solo gerente médico por grupo (403 `gerente_distinto`); mitigado con `CUPONES_GERENTE_ID` |
 | Obras sociales | Sí | Una escritura no se reintenta sola |
 | Avisos, Optimización | Sí | Avisos alimenta mails y `/avisos` |
 | FedEx | Sí | **Por consulta.** Con simulador, programar el retiro da 503 |
@@ -48,11 +48,11 @@ GenLab gestiona el recorrido de un estudio de exoma clínico, de la solicitud de
 3. FedEx por consulta: el estado se refresca al consultar.
 4. Estados atómicos en SQL: reglas duplicadas con Python.
 5. Simuladores `INTEGRACION_*`: pueden diferir del servicio real.
-6. Tablero con SVG propio sobre la API `/tablero`: Vue, ECharts, warehouse y Power BI no figuran en el repo.
+6. Tablero con SVG propio sobre la API `/tablero`. El plan de warehouse con Vue y ECharts no se implementó (D-15, motivo a confirmar).
 
 **Qué NO está cubierto:** pruebas end to end de navegador; módulos de otros grupos en vivo; ejecución del SQL en el CI; pruebas de carga; límite general de pedidos; ARCA y Ministerio reales. Credenciales de FedEx viejas en el historial de git (commit `c91c2bf`): rotar.
 
-**Calidad:** CI en cada PR: ruff y pytest (backend y chatbot); ESLint, Prettier, tsc, Vitest y build (frontend). Cifras aproximadas: 1410 tests de backend y unos 640 de frontend (a confirmar corriendo).
+**Calidad:** CI en cada PR: ruff y pytest (backend y chatbot); ESLint, Prettier, tsc, Vitest y build (frontend). Corrida del 12/12/2026: backend 2159 de 2159, chatbot 135 de 135, frontend 777 de 781 (4 dependen del locale de Windows; verdes en el CI).
 
 **Para la demo:** `docs/Recorrido_demo.md`. En el frontend, `npm run demo`. El seed lee `SEED_*` del entorno de la terminal.
 

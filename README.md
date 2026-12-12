@@ -2,9 +2,9 @@
 
 Plataforma web para un laboratorio de genética que realiza **estudios de exoma clínico** para pacientes con sospecha de patologías lisosomales (enfermedad de Fabry, enfermedad de Pompe, mucopolisacaridosis tipo 1, enfermedad de Gaucher y ASMD). Incluye además un **chatbot para el paciente**, publicado como servicio independiente para que lo consuman otros grupos (módulo adicional 8).
 
-Proyecto grupal de la materia Taller de Tecnologías de Producción de Software, Opción E (UNLP). El coloquio es el **7 de diciembre de 2026**.
+Proyecto grupal de la materia Taller de Tecnologías de Producción de Software, Opción E (UNLP). El coloquio es el **martes 15 de diciembre de 2026**.
 
-> **Estado:** el flujo de presupuesto, cobertura, pago, cupones, turnos, muestras y remuestreo tiene lógica y tests (ver `docs/Casos_de_prueba_B.md`). Lo que no está implementado de esa parte (cuotas con estado por cuota, factura con ARCA, historia clínica con permisos, auditoría) figura en `docs/Recorrido_demo.md` (sección 7). El resto de los módulos y las tareas pendientes están en los [issues](../../issues).
+> **Estado (12/12/2026):** el flujo completo tiene lógica y tests, de la solicitud del médico al resultado: presupuesto, cobertura por obra social, pago particular con Mercado Pago y cuotas, cupones, turnos, muestra y remuestreo, logística con lotes y FedEx, bioinformática, historia clínica con permisos, auditoría, factura simulada de ARCA y tablero de gerencia. Qué se apartó de la especificación está en [`docs/Desvios.md`](docs/Desvios.md); el estado de los pendientes P1 a P17 y de los issues, en [`docs/Pendientes.md`](docs/Pendientes.md). Resultado de la última corrida: backend 2159 pruebas, chatbot 135 y frontend 781 (777 pasan en Windows, los 4 restantes dependen del formato de fecha del sistema y pasan en el CI; ver [`docs/Checklist_release.md`](docs/Checklist_release.md)).
 
 ## Qué hace el sistema
 
@@ -79,6 +79,39 @@ Comandos útiles:
 
 Antes de la primera ejecución, completá en `.env` lo que necesites. Las claves (por ejemplo las de los modelos de IA del chatbot) nunca se suben al repositorio.
 
+### Instalación desde una máquina limpia
+
+Con Docker (lo más simple):
+
+1. Instalar Git, Docker con Docker Compose y, si querés los atajos, `make`.
+2. `git clone <url del repositorio>` y `cd` a la carpeta.
+3. `cp .env.example .env` y completar como mínimo `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` y `SECRET_KEY` (32 caracteres o más; se genera con `python -c "import secrets; print(secrets.token_urlsafe(48))"`). Los valores de Supabase salen de *Project Settings > API* del proyecto; pedirlos al grupo, no están en el repositorio.
+4. La base se arma a mano: pegar `supabase/schema.sql` completo en el SQL Editor de Supabase (se puede volver a ejecutar) y crear el primer administrador general con el SQL de la cabecera de ese archivo.
+5. `make up` (o `docker compose up --build -d`).
+
+Sin Docker: Python 3.12 y Node 22. Backend: `cd backend && python -m venv .venv`, activar el entorno, `pip install -e ".[dev]"` y `uvicorn app.main:app --reload --port 8000`. Frontend: `cd frontend && npm ci && npm run dev`. Chequeos: `pytest` y `ruff check .` en `backend/`; `npm run lint`, `npm run typecheck`, `npm test` y `npm run build` en `frontend/` (lo mismo que corre el CI).
+
+### Variables de entorno
+
+La lista completa, comentada y sin secretos, está en [`.env.example`](.env.example). Grupos: Supabase, sesión (`SECRET_KEY`, `SESSION_EXPIRE_MINUTES`, `MAX_FAILED_ATTEMPTS`, `CODE_EXPIRE_MINUTES`), `CORS_ORIGINS`, una `INTEGRACION_*` por módulo con sus URL y claves, Mercado Pago (`MERCADOPAGO_ACCESS_TOKEN`, **`MERCADOPAGO_USD_RATE` obligatoria con Mercado Pago real**, moneda, cuotas máximas), logística (`LOGISTICS_*`), `FRONTEND_URL`, `VITE_API_URL` y `SEED_*`. `DEV_AUTH` debe quedar en `false` fuera de la máquina de quien desarrolla.
+
+### Workers
+
+Dos procesos aparte, sin los cuales no hay recordatorios de turno ni ruta diaria del transportista:
+
+| Worker | Comando | Qué hace |
+|---|---|---|
+| Recordatorios | `python -m scripts.reminder_worker` | Envía los recordatorios de turno que vencen |
+| Logística | `python -m scripts.logistics_worker` | Genera la ruta diaria a la hora de `LOGISTICS_GENERATION_TIME` (09:00, hora de Buenos Aires) |
+
+Se corren desde `backend/`, o juntos con `docker compose --profile workers up`. Más detalle en [`docs/Operacion_y_despliegue.md`](docs/Operacion_y_despliegue.md).
+
+### Cómo correr la demo
+
+El guion de 10 a 15 minutos y los comandos están en [`docs/Recorrido_demo.md`](docs/Recorrido_demo.md), sección «Cómo correr la demo». En resumen, en tres terminales desde la raíz: (1) cargar los datos con `python -m scripts.seed` dentro de `backend/`, (2) `uvicorn app.main:app --port 8000` en `backend/`, (3) `npm run demo` en `frontend/`.
+
+**El seed lee las variables `SEED_*` del entorno de la terminal (`os.environ`), no del `.env`**: `scripts/seed.py` no carga ningún archivo `.env`. Fuera de Docker hay que definirlas en la terminal (en PowerShell, `$env:SEED_JOEL_EMAIL = "<mail>"`). Con `make seed`, el contenedor recibe el `.env` por `env_file` de `docker-compose.yml`, así que ahí sí podrían leerse; **a confirmar con el grupo** que ese camino funciona. Variables: `SEED_PASSWORD`, `SEED_ADMIN_EMAIL`, `SEED_JOEL_EMAIL`; `SEED_DOCTOR_EMAIL`, `--owner` y `--dry-run` existen solo en la rama `feat/seed-namespace`, todavía sin mergear. Usá mails de placeholder en la documentación; los reales van solo en tu terminal.
+
 ### Ingresar con cada rol
 
 La aplicación no tiene ningún selector de rol: cada persona ve solo el menú del rol con el que ingresa. Para recorrerla con otro rol hay que cerrar la sesión e ingresar con la cuenta de ese rol (las cuentas de la demostración las crea `make seed`; ver `docs/Recorrido_demo.md`).
@@ -116,9 +149,11 @@ tools/                   issues.json y crear_issues.py
 
 ## Integraciones externas
 
-Hay módulos que construyen otros grupos: Familiograma, SNOMED, Cupones, CDSS, Apigen, Obras sociales, Avisos, Optimización de recorrido y FedEx. A eso se suman la API del Ministerio de Salud y Mercado Pago. Cada uno tiene una interfaz y un simulador en `backend/app/integrations/`, así que se puede desarrollar sin depender de nadie.
+Hay módulos que construyen otros grupos: Familiograma, SNOMED, Cupones, CDSS, Apigen, Obras sociales, Avisos, Optimización de recorrido y FedEx. A eso se suman la API del Ministerio de Salud y Mercado Pago. Cada uno tiene una interfaz, un simulador y, salvo dos excepciones, un cliente real en `backend/app/integrations/`.
 
-La variable `INTEGRACION_<NOMBRE>` elige `simulador` (por defecto) o `real`. Tienen cliente real Familiograma, SNOMED, Cupones, CDSS, Obras sociales y Mercado Pago (ambiente de prueba); Apigen lo tiene de forma parcial (los métodos de variantes y diagnóstico lanzan `NotImplementedError`). Avisos, Optimización de recorrido, FedEx y Ministerio de Salud solo tienen simulador: con `real` lanzan `NotImplementedError`. El chatbot se elige con `CHATBOT_INTEGRATION`. Las variables de cada módulo están en `.env.example`.
+La variable `INTEGRACION_<NOMBRE>` elige `simulador` o `real`. **Tienen cliente real implementado** Apigen, SNOMED, CDSS, Familiograma, Cupones, Obras sociales, Avisos, Optimización de recorrido, FedEx, Mercado Pago (ambiente de prueba) y el chatbot (`CHATBOT_INTEGRATION`). **Solo tienen simulador** el permiso del Ministerio de Salud y ARCA: con `real` no están implementados, porque no hay un servicio con el que conectarse (ARCA necesita CUIT y certificado de homologación). El detalle por módulo (credenciales, límites y cómo activarlo) está en la tabla de [`docs/Operacion_y_despliegue.md`](docs/Operacion_y_despliegue.md). Los clientes reales se probaron con HTTP simulado; ninguno se probó en vivo contra el servicio de otro grupo (a confirmar con el grupo).
+
+**Valores por defecto.** En el código (`backend/app/core/config.py`) todas las integraciones arrancan en `simulador`. La plantilla `.env.example` repite eso, con **una excepción: `INTEGRACION_FEDEX=real`**. `real` programa un retiro real en FedEx y requiere credenciales; FedEx solo opera en modo real y por consulta, y con `simulador` la pantalla de retiro responde 503 `fedex_real_integration_required` (desvío D-3 de `docs/Desvios.md`).
 
 ## Chatbot
 
@@ -140,6 +175,9 @@ Los detalles están en [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - [Especificación de requerimientos](docs/Especificacion_requerimientos_GenLab.md): alcance, módulos y requerimientos.
 - [Reparto de tareas](docs/Reparto_de_tareas_GenLab.md): quién hace qué y en qué orden.
 - [Escenarios de Leite](docs/Escenarios_laboratorio_genetica_v3.md): los 41 escenarios del dominio.
+- [Desvíos](docs/Desvios.md), [Matriz de trazabilidad](docs/Matriz_trazabilidad.md), [Casos de prueba](docs/Casos_de_prueba_B.md) y [Pendientes e issues](docs/Pendientes.md).
+- [Operación y despliegue](docs/Operacion_y_despliegue.md) y [Checklist de release](docs/Checklist_release.md); [código muerto](docs/Codigo_muerto.md) y [CHANGELOG](CHANGELOG.md).
+- [Guía de estudio para el coloquio](docs/estudio/): un archivo por tema.
 
 ## Decisiones tomadas para el esqueleto (histórico)
 

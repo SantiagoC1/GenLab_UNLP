@@ -109,7 +109,7 @@ En una base descartable (un proyecto de Supabase nuevo o un Postgres local), nun
 ## F. Integraciones
 
 **31. ¿Cuáles integraciones tienen cliente real?**
-APIGen, SNOMED, CDSS, Familiograma, Cupones, Obras sociales, Avisos, Optimización de recorrido, FedEx, Mercado Pago (prueba) y el chatbot. ARCA y el Ministerio no (`docs/estudio/06_integraciones.md`).
+APIGen, SNOMED, CDSS, Familiograma, Cupones, Obras sociales, Avisos, Optimización de recorrido, FedEx, Mercado Pago (prueba) y el chatbot tienen cliente real implementado y probado con HTTP simulado. Solo ARCA y el permiso del Ministerio son simulados, porque no hay un servicio real al que conectarse (`docs/estudio/06_integraciones.md`). En vivo no probamos ninguno.
 
 **32. ¿Cómo se pasa de simulador a real?**
 Poniendo `INTEGRACION_<MODULO>=real` y las variables de URL y clave en el entorno del backend. No hay cambios de código.
@@ -124,7 +124,7 @@ Porque el servidor de desarrollo no tiene URL pública. La plataforma consulta e
 El administrativo programa el retiro y consulta el estado. Cuando FedEx informa RETIRADO, el lote y sus estudios pasan a En viaje a Corea (`logistics/service.py:581,673,724`). Es por consulta: no recibimos avisos.
 
 **36. ¿Qué límite tiene el módulo de cupones?**
-Admite un solo gerente médico por grupo: si otro intenta operar, el módulo responde 403 y lo traducimos a `gerente_distinto` (`integrations/cupones.py:19,65`). Un paciente tiene un solo cupón por grupo.
+Admite un solo gerente médico por grupo: si otro intenta operar, el módulo responde 403 y lo traducimos a `gerente_distinto` (`integrations/cupones.py`). Lo mitigamos con `CUPONES_GERENTE_ID`: si está definido, siempre mandamos ese gerente (PR #147). Un paciente tiene un solo cupón por grupo.
 
 **37. ¿Por qué el Ministerio es simulado?**
 Porque la especificación pone a nuestro cargo "la API simulada del Ministerio de Salud" (`Especificacion_requerimientos_GenLab.md:34`). El CSV de pacientes y el permiso en PDF se generan en `logistics/ministry.py`.
@@ -132,7 +132,7 @@ Porque la especificación pone a nuestro cargo "la API simulada del Ministerio d
 ## G. Testing
 
 **38. ¿Qué cobertura de pruebas tienen?**
-Unas 1410 funciones de test en el backend y unas 640 en el frontend, según un conteo por texto (a confirmar corriendo las suites). No medimos porcentaje de cobertura: no hay herramienta configurada en el CI.
+El 12/12/2026: 2159 pruebas en el backend (pasan todas), 135 en el chatbot y 781 en el frontend (777 pasan en Windows y 4 dependen del formato de fecha del sistema, que en el CI pasan). No medimos porcentaje de cobertura: no hay herramienta configurada en el CI.
 
 **39. ¿Cómo prueban sin depender de Supabase ni de otros grupos?**
 Con repositorios en memoria, un cliente de Supabase falso (`tests/fake_supabase.py`), dobles de integraciones (`tests/fakes.py`) y variables de entorno falsas fijadas en `tests/conftest.py`.
@@ -161,7 +161,7 @@ Para que cambios que deben ser todo o nada lo sean de verdad, aun con pedidos si
 Simplifica: toda la autorización está en un lugar (`require_role`). El riesgo es que no hay una segunda barrera por tabla, y que la service role es un secreto crítico. Se mitiga con RLS sin políticas para la clave pública y sin exponerla al frontend.
 
 **47. ¿Por qué un tablero con SVG propio?**
-`docs/Tablero_gerencia.md` dice que no hay dependencias de gráficos y que todo sale de la API `/tablero`. Si preguntan por Vue, ECharts, un warehouse o Power BI: **no hay rastro en el repo**, a confirmar con el grupo qué se evaluó.
+`docs/Tablero_gerencia.md` dice que no hay dependencias de gráficos y que todo sale de la API `/tablero`, que lee de Supabase. Existió un plan de data warehouse con modelo estrella (esquema `dw`) y un tablero en Vue con ECharts que no se implementó (desvío D-15 de `docs/Desvios.md`). El motivo del cambio de plan está **a confirmar con el grupo**: no hay rastro en el repo ni en ninguna rama.
 
 **48. ¿Por qué FedEx por consulta?**
 La especificación dejó abierta la pregunta (decisión 3, `Especificacion_requerimientos_GenLab.md:63`) porque FedEx da una URL de estado. Con esa URL, consultar es lo que se puede hacer sin un callback público. Costo: el estado solo se refresca cuando alguien consulta.
@@ -175,7 +175,7 @@ Cerraríamos los contratos antes de empezar. La especificación lo marca como la
 Consolidar `schema.sql`: acumula migraciones por apéndice y repite definiciones (`create_daily_route`, `register_study_resampling_atomic`). Y agregar un paso de CI que ejecute el SQL en un Postgres descartable.
 
 **51. ¿Y del manejo de la documentación?**
-Mantenerla junto al código. Hoy el README y `docs/Recorrido_demo.md` quedaron atrasados respecto de `develop` (la sección 7 dice que historia clínica y auditoría no existen). En la etapa de release se actualizan.
+Mantenerla junto al código. El README y la especificación se actualizaron para la entrega; `docs/Recorrido_demo.md` (sección 7) todavía dice que historia clínica y auditoría no existen y está pendiente de actualizar.
 
 **52. ¿Y de las ramas y el historial?**
 Hay muchas ramas con squash que git muestra como "no mergeadas". Mantener ramas más cortas y borrar las mergeadas simplificaría el estado del repo.
@@ -199,4 +199,4 @@ Es un servicio independiente: una Edge Function de Supabase (contrato 2.0) que o
 ## No verificado
 
 - Las preguntas 8, 43, 47 y la parte de motivos de 5 dependen de lo que el grupo recuerde de las decisiones: el repo no lo documenta.
-- Las cifras de tests (pregunta 38) son un conteo por texto.
+- Las cifras de tests (pregunta 38) salen de la corrida del 12/12/2026.

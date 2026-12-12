@@ -47,7 +47,7 @@ La autenticación es con contraseña y, desde un dispositivo nuevo, un código q
 | Frontend | `npm run lint` (ESLint y Prettier), `npm run typecheck`, `npm test` (Vitest), `npm run build` | job `frontend` |
 | Cuándo | en cada pull request y en cada push a `main` y `develop` | `ci.yml:3-6` |
 
-Cifras aproximadas por conteo de texto: 1410 funciones `def test_` en `backend/tests/` y unas 640 llamadas a `it(` o `test(` en `frontend/src`. A confirmar corriendo las suites.
+Cifras reales de la corrida del 12/12/2026: backend **2159 de 2159** pasan, chatbot **135 de 135**, frontend **777 de 781** (las 4 que fallan dependen del formato de fecha del locale de Windows y pasan en el CI). `ruff`, `tsc`, ESLint, Prettier y el build sin observaciones.
 
 Qué prueban los tests del backend: reglas de negocio con repositorios en memoria, repositorios de Supabase con un cliente falso (`tests/fake_supabase.py`), clientes reales con HTTP simulado, permisos por rol y propiedad, y coherencia con el esquema (`test_schema.py`, `test_enums.py`). Ninguno usa credenciales reales (`tests/conftest.py:1-28`).
 
@@ -66,4 +66,4 @@ Qué prueban los tests del backend: reglas de negocio con repositorios en memori
 
 ## No verificado
 
-- No corrí `pytest`, `npm test` ni los linters para esta guía (a confirmar en la etapa de cierre).
+- Los números son de una sola corrida local; el CI de `develop` estaba en verde a esa fecha.
