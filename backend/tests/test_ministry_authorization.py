@@ -16,6 +16,7 @@ PATIENTS = [
         "first_name": "Test",
         "last_name": "Patient",
         "birth_date": "1990-01-01",
+        "pompe_urgent": False,
     }
 ]
 
@@ -140,6 +141,7 @@ def test_patient_csv_contains_expected_information():
         "first_name": "Test",
         "last_name": "Patient",
         "birth_date": "1990-01-01",
+        "pompe_urgent": "No",
     }
 
 

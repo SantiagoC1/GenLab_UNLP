@@ -390,7 +390,7 @@ def get_batch_patients(batch_id: int) -> list[dict]:
     """Retrieve persisted patient information for batch studies."""
     studies = (
         supabase_admin.table("studies")
-        .select("id,patient_id")
+        .select("id,patient_id,pompe_urgent")
         .eq("batch_id", batch_id)
         .order("id")
         .execute()
@@ -419,6 +419,7 @@ def get_batch_patients(batch_id: int) -> list[dict]:
                 "first_name": patient["first_name"],
                 "last_name": patient["last_name"],
                 "birth_date": patient["birth_date"],
+                "pompe_urgent": study["pompe_urgent"],
             }
         )
 
