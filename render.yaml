@@ -1,0 +1,47 @@
+# Render Blueprint: backend API. The frontend goes on Vercel (see docs/Despliegue.md).
+# Secrets use `sync: false`: Render asks for them in the dashboard, they never live in git.
+services:
+  - type: web
+    name: genlab-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile.prod
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      # Frontend origin on Vercel (no trailing slash). Several can be comma separated.
+      - key: CORS_ORIGINS
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: DEV_AUTH
+        value: 'false'
+      - key: SECRET_KEY
+        generateValue: true
+      # Supabase and the rest of the secrets: copy them from backend/.env into the dashboard.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: MERCADOPAGO_ACCESS_TOKEN
+        sync: false
+      - key: MERCADOPAGO_USD_RATE
+        sync: false
+      - key: INTEGRACION_MERCADOPAGO
+        value: real
+
+  # Workers are long running processes, so they can't live on Vercel. Uncomment when needed
+  # (Render background workers are a paid instance type).
+  # - type: worker
+  #   name: genlab-reminder-worker
+  #   runtime: docker
+  #   dockerfilePath: ./backend/Dockerfile.prod
+  #   dockerContext: ./backend
+  #   dockerCommand: python -m scripts.reminder_worker
+  # - type: worker
+  #   name: genlab-logistics-worker
+  #   runtime: docker
+  #   dockerfilePath: ./backend/Dockerfile.prod
+  #   dockerContext: ./backend
+  #   dockerCommand: python -m scripts.logistics_worker
