@@ -10,6 +10,10 @@
 - El PDF de módulos adicionales es muy breve en varios módulos (el chatbot tiene una sola línea). Todo lo que se agrega al detalle del chatbot es **[supuesto]** y está listado en las decisiones pendientes.
 - Los puntos de integración (qué datos manda y recibe cada módulo de otro grupo) todavía no tienen contrato cerrado. Se definen con cada grupo (ver decisiones pendientes).
 
+## Actualización del 12/12/2026
+
+Esta versión incorpora lo que cambió durante la implementación. Cada cambio está marcado con su desvío de [`Desvios.md`](Desvios.md) (D-n) y se verificó contra `develop`. Cambios: M4-RF5 (Mercado Pago real y cuotas), M4-RF3 y M4-RF7 (obras sociales), M6-RF1 (tarjetas en lugar del mapa), M7-RF10 (FedEx por consulta), M12-RF4 (tablero de gerencia) y el alcance.
+
 ## Contexto
 
 Un laboratorio de genética realiza estudios de exoma clínico para pacientes con sospecha de patologías lisosomales (enfermedad de Fabry, enfermedad de Pompe, mucopolisacaridosis tipo 1, enfermedad de Gaucher y ASMD). El **médico tratante** solicita el estudio, el **paciente** lo paga o lo cubre su **obra social**, se toma la **muestra de sangre** en un **laboratorio de extracción**, un **transportista** la lleva al **laboratorio central**, los estudios se agrupan en **lotes** de 10 que viajan a **Corea** por FedEx con permiso del Ministerio de Salud, y al volver los **datos crudos** un **bioinformático** registra las variantes y se informa el resultado.
@@ -174,11 +178,12 @@ Desde el estudio Creado hasta que queda habilitado para sacar turno, ya sea Paga
 - M4-RF2. Al emitirse el presupuesto, el paciente deberá recibir un aviso **[supuesto]**.
 - M4-RF3. El paciente deberá poder elegir la cobertura por obra social, ver la lista con el porcentaje de cobertura (MA6) y dejar el estudio a la espera de la autorización (escenario 12).
 - M4-RF4. Si la obra social no figura en la lista, solo queda el pago particular **[supuesto]**.
-- M4-RF5. El paciente deberá poder pagar de forma particular con un pago simulado que se asienta en el registro financiero (escenario 13). A futuro se integraría Mercado Pago.
+- M4-RF5. El paciente deberá poder pagar de forma particular con **Mercado Pago (Checkout Pro, ambiente de prueba)**, en un pago o **en cuotas** (hasta `MERCADOPAGO_MAX_INSTALLMENTS`, 6 por defecto), y el pago se asienta en el registro financiero con la cantidad de cuotas (escenario 13). Las cuotas las elige y las maneja Mercado Pago: la plataforma recibe un único pago aprobado y **no lleva estado por cuota** (pagada, vencida, pendiente). El presupuesto está en USD y el cobro en pesos con `MERCADOPAGO_USD_RATE`, obligatoria con Mercado Pago real. Sin webhooks: la plataforma consulta el pago por su id cuando el paciente vuelve. Con la integración en simulador existe además un pago simulado. Desvíos D-2 y D-16.
 - M4-RF6. El paciente deberá poder aplicar un cupón de descuento adjuntando el PDF o su código. El sistema deberá consultar al módulo de cupones (MA3) si está Vigente y mostrar el nuevo importe. Al pagar, informará el uso del cupón (escenario 14).
-- M4-RF7. El administrativo deberá registrar la respuesta de la obra social como Autorizado o Rechazado, con el motivo en el segundo caso, y el sistema deberá asentar la operación y avisar al paciente (escenario 18). Ver la decisión 2 de la tabla.
+- M4-RF7. El administrativo deberá registrar la respuesta de la obra social como Autorizado o Rechazado, con el motivo en el segundo caso, y el sistema deberá asentar la operación y avisar al paciente (escenario 18). La plataforma además puede consultar automáticamente al módulo de obras sociales y avisarle la respuesta (D-4). Ver la decisión 2 de la tabla.
 - M4-RF8. El paciente con un estudio Rechazado deberá ver el motivo y poder adjuntar el PDF de la demanda para pedir la reautorización. El sistema rechazará archivos que no sean PDF (escenario 19).
 - M4-RF9. Un estudio Autorizado se considera autorizado y pagado.
+- M4-RF10. El descuento de un cupón se aplica sobre el total, antes de dividir en cuotas. Si se paga en cuotas, Mercado Pago puede sumar un costo de financiación **[supuesto de la demo]**.
 
 #### Notas
 
@@ -218,7 +223,7 @@ Reserva del turno en el laboratorio de extracción, documentos para asistir, can
 
 #### Requerimientos funcionales
 
-- M6-RF1. El sistema deberá mostrar en un mapa los laboratorios de extracción (hay 100 en el país) y permitir elegir uno y un turno libre (escenario 20).
+- M6-RF1. El sistema deberá mostrar los laboratorios de extracción (hay 100 en el país) como **tarjetas, con filtro por provincia y buscador por nombre**, y permitir elegir uno y un turno libre (escenario 20). Reemplaza al mapa del texto original (desvío D-1).
 - M6-RF2. Los turnos duran 15 minutos, para una persona, de lunes a viernes de 9 a 18, sin feriados. El sistema los genera con esa regla **[supuesto]**.
 - M6-RF3. Solo podrá sacar turno un estudio Pagado o Autorizado, o uno con una nueva reserva habilitada por cancelación, inasistencia o remuestreo.
 - M6-RF4. Al reservar, el estudio pasará a Turno sacado, se programará un recordatorio por mail y se publicarán la orden de extracción y el consentimiento informado.
@@ -257,7 +262,7 @@ Desde la muestra lista para retirar hasta que el lote sale en FedEx con el permi
 - M7-RF7. Si entra un estudio Pompe urgente, el sistema cerrará el lote con los estudios que tenga y abrirá otro (escenario 30). Es la única excepción a los 10 estudios.
 - M7-RF8. Al cerrar un lote, el sistema deberá generar el CSV de pacientes, enviarlo a la API del Ministerio de Salud, recibir el permiso en PDF y asociarlo a cada estudio. Sin permiso, no se puede programar el retiro (escenario 29).
 - M7-RF9. El administrativo deberá poder programar el retiro de un lote autorizado, eligiendo día y hora de 9 a 18 en días hábiles sin feriados, y el sistema lo enviará a FedEx (MA10) con la URL del lote (escenario 31).
-- M7-RF10. Cuando FedEx retire el paquete, el sistema pasará el lote y sus estudios a En viaje a Corea y sellará el lote (escenario 32). Ver la decisión 3 de la tabla.
+- M7-RF10. El administrativo consulta el estado del retiro en FedEx (la plataforma **consulta**, FedEx no llama a la plataforma). Cuando FedEx informa que retiró el paquete, el sistema pasará el lote y sus estudios a En viaje a Corea y sellará el lote (escenario 32). FedEx solo opera en modo real: con el simulador, programar y consultar el retiro responden 503 (desvío D-3). Decisión 3 cerrada: consultamos nosotros.
 - M7-RF11. Si FedEx no confirma la programación o la señal de retiro no llega, el lote mantiene su estado.
 - M7-RF12. El administrativo deberá poder consultar la ubicación de una muestra en traslado en un mapa **[deseo]** (escenario 33, P9).
 
@@ -396,7 +401,7 @@ El sistema deja registro de cuándo y quién cambió el estado de cada estudio, 
 - M12-RF1. Cada cambio de estado de un estudio deberá guardar el estado anterior, el nuevo, la fecha y hora y quién lo hizo. Si lo cambió una señal externa (laboratorio de extracción, FedEx), no figura persona (escenario 42).
 - M12-RF2. El médico tratante, el paciente y el administrativo del laboratorio deberán poder ver el historial de estados de un estudio, con la fecha y hora y el responsable de cada cambio. El médico ve los estudios que pidió, el paciente los de su cuenta y el administrativo todos **[supuesto]**.
 - M12-RF3. El historial deberá indicar cuánto duró el estado anterior en cada cambio (escenario 42).
-- M12-RF4. El sistema deberá poder informar el tiempo promedio que tardan los estudios entre dos estados, para el tablero del laboratorio. Lo consultan el administrativo del laboratorio y el gerente médico **[supuesto]**. Todavía no tiene pantalla.
+- M12-RF4. El sistema deberá poder informar el tiempo promedio que tardan los estudios entre dos estados, para el tablero del laboratorio. Lo consultan el administrativo del laboratorio y el gerente médico **[supuesto]**. Tiene pantalla: el **tablero de gerencia** (`GET /tablero/...` y `TableroPantalla.tsx`), para el gerente médico y el administrador general, con gráficos de SVG propio que leen de Supabase (ver `Tablero_gerencia.md`). Existió un plan de data warehouse con modelo estrella y un tablero en Vue con ECharts que no se implementó (D-15).
 - M12-RF5. El sistema deberá registrar las altas y modificaciones de pacientes y de familiares con la fecha y hora, el usuario y qué cambió. El alta de un familiar y la quita o modificación de uno ya cargado quedan registradas. No se guarda el resumen clínico (escenario 43).
 - M12-RF6. El administrador general deberá poder consultar la auditoría, de la más reciente a la más antigua, y filtrarla por tipo **[supuesto]** (escenario 43).
 - M12-RF7. Los lotes se suman a la auditoría cuando el módulo de logística los guarde en la base **[supuesto]**.
@@ -422,5 +427,5 @@ El sistema deja registro de cuándo y quién cambió el estado de cada estudio, 
 - Los datos genéticos son sensibles: sesiones con vencimiento, contraseñas con hash, acceso a cada dato solo para el rol que corresponde y registro de quién abrió cada estudio **[supuesto]**.
 - Cada estudio se identifica por un estado único del ciclo de vida: Creado, Pagado o Autorizado, Turno sacado, Listo para retirar, En camino al laboratorio central, En laboratorio central, En viaje a Corea, En el área de bioinformática, En análisis por un bioinformático y Resultado disponible. Pompe urgente es una marca de prioridad independiente y Rechazado es el resultado negativo de una autorización.
 - Vocabulario del LEL sin sinónimos en pantallas, mails y documentos.
-- Queda fuera del alcance: pago real (se integraría Mercado Pago), consulta automática a la obra social, incidentes de transporte y firma digital del consentimiento.
+- Queda fuera del alcance: factura electrónica real con ARCA (hay un comprobante simulado, D-14), estado por cuota, incidentes de transporte y firma digital del consentimiento. El pago con Mercado Pago (ambiente de prueba) y la consulta a la obra social **sí** entraron.
 - Lo que no esté en este documento se evalúa como pedido nuevo de la cátedra.
