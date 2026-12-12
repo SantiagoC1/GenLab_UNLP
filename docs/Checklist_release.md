@@ -71,9 +71,11 @@ Marcado: **[x]** verificado en esta revisión, **[ ]** pendiente o a decidir.
 - [x] Ningún secreto en `.env.example`, `render.yaml`, `Dockerfile.prod`, `vercel.json` ni los docs nuevos (escaneo por patrones de claves, tokens y URLs con credenciales; los valores de `FEDEX_*` y de Supabase están vacíos o son placeholders).
 - [ ] **Rotar las credenciales de FedEx del historial** (commits `c91c2bf` a `fbfd800`) antes de hacer público el repo. Decisión del grupo.
 - [x] `DEV_AUTH=false` por defecto en `.env.example`, `config.py` y `render.yaml`.
-- [ ] `INTEGRACION_FEDEX`: la plantilla dice `real` y el código `simulador`; `render.yaml` no la define (en Render quedaría `simulador` y el flujo del lote responde 503). Decidir y cargarla en el panel (ver `docs/Operacion_y_despliegue.md`, sección 2).
-- [ ] `MERCADOPAGO_USD_RATE=1` en la plantilla: definir el valor correcto antes de activar Mercado Pago real.
-- [ ] Integraciones con cliente real que la plantilla deja en `simulador` ("a decidir"): ver la sección 2 de `docs/Operacion_y_despliegue.md`.
+- [x] `render.yaml` define `real` para los 11 módulos con cliente real (incluido `INTEGRACION_FEDEX`) y `simulador` solo para ARCA y el Ministerio, con las credenciales como variables secretas (`sync: false`) y sin valores.
+- [ ] **Cargar en Render las credenciales** de cada módulo en `real` (tabla de `docs/Operacion_y_despliegue.md`, sección 2). Un módulo en `real` sin credenciales falla al usarse; si falta alguno, volverlo a `simulador` en el panel (FedEx no funciona en simulador).
+- [ ] Definir `MERCADOPAGO_USD_RATE` (ARS por USD) en Render: sin ella el backend no arranca con Mercado Pago real.
+- [x] `.env.example`: `MERCADOPAGO_USD_RATE` ya no vale 1; está comentada y marcada como obligatoria (un valor de 1 cobraría 1 peso por dólar). Revisados los demás valores de la plantilla (sin otros peligrosos).
+- [ ] Reemplazar `CORS_ORIGINS` y `FRONTEND_URL` por la URL de Vercel en Render, y `VITE_API_URL` por la del backend en Vercel.
 - [x] Documentación de release: `docs/Operacion_y_despliegue.md`, `docs/Desvios.md`, `docs/Matriz_trazabilidad.md`, `docs/Casos_de_prueba_B.md`, `docs/Pendientes.md`, `docs/Codigo_muerto.md`, `CHANGELOG.md`, `README.md` y la especificación actualizada.
 - [ ] Casos de prueba **manuales** ejecutados y con resultado registrado (hoy figuran "No ejecutado" en `docs/Casos_de_prueba_B.md`).
 - [ ] Probar los módulos de otros grupos en vivo (solo hay pruebas con HTTP simulado).

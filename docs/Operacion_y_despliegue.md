@@ -29,19 +29,46 @@ El repo ya define el destino (`docs/Despliegue.md`, `render.yaml`, `frontend/ver
 | Avisos (`INTEGRACION_AVISOS`) | Sí | simulador | simulador | `=real` | `AVISOS_URL`, `AVISOS_API_KEY` | Con el módulo caído, algunas altas pueden fallar (a confirmar, ver `docs/Informe_nuevos_requerimientos_GenLab.md`, MA7) |
 | Optimización de recorrido (`INTEGRACION_OPTIMIZACION_RECORRIDO`) | Sí | simulador | simulador | `=real` | `OPTIMIZACION_RECORRIDO_URL` | Lo usa el `logistics_worker` |
 | FedEx (`INTEGRACION_FEDEX`) | Sí | **simulador** | **real** | Ya está en `real` en la plantilla | `FEDEX_URL`, `FEDEX_USERNAME`, `FEDEX_PASSWORD` | `real` programa un retiro real en FedEx. **FedEx solo opera en modo real y por consulta**: con `simulador`, programar el retiro responde 503 `fedex_real_integration_required` (`backend/app/modules/logistics/service.py:608`) y consultar el estado falla (`:711`) |
-| Mercado Pago (`INTEGRACION_MERCADOPAGO`) | Sí (ambiente de prueba) | simulador | simulador | `=real` | `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_USD_RATE` (obligatoria), `MERCADOPAGO_CURRENCY_ID`, `MERCADOPAGO_MAX_INSTALLMENTS`, `FRONTEND_URL` | Sin webhooks: se consulta el pago por id; con `real` sin `MERCADOPAGO_USD_RATE` el backend no arranca; el pago simulado se rechaza con Mercado Pago real |
-| ARCA (`INTEGRACION_ARCA`) | **No** | simulador | simulador | No se puede: `=real` responde que no está implementado (`ArcaError`) | ninguna | Simulado: no hay CUIT ni certificado de homologación (`docs/ARCA_SIMULADO.md`, issue #93) |
+| Mercado Pago (`INTEGRACION_MERCADOPAGO`) | Sí (ambiente de prueba) | simulador | simulador | `=real` (ya `real` en `render.yaml`) | `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_USD_RATE` (obligatoria), `MERCADOPAGO_CURRENCY_ID`, `MERCADOPAGO_MAX_INSTALLMENTS`, `FRONTEND_URL` | Sin webhooks: se consulta el pago por id; con `real` sin `MERCADOPAGO_USD_RATE` el backend no arranca; el pago simulado se rechaza con Mercado Pago real |
+| ARCA (`INTEGRACION_ARCA`) | **No** | simulador | simulador | No se puede (se deja `simulador` en `render.yaml`): `=real` responde que no está implementado (`ArcaError`) | ninguna | Simulado: no hay CUIT ni certificado de homologación (`docs/ARCA_SIMULADO.md`, issue #93) |
 | Ministerio de Salud (`INTEGRACION_MINISTERIO_SALUD`) | **No** | simulador | simulador | No se puede (`NotImplementedError`) | ninguna | Simulado por decisión de la especificación (`Especificacion_requerimientos_GenLab.md:34`). La simulación que se usa vive en `modules/logistics/ministry.py` y no depende de esta variable |
 | Chatbot (`CHATBOT_INTEGRATION`) | Sí | simulador | simulador | `=real` | `CHATBOT_URL`, `CHATBOT_APIKEY`, `CHATBOT_TOKEN` (secretos del servidor) | Contrato 2.0 en `docs/Contrato_API_Chatbot.md`; no se modifica en esta etapa |
 
-### A decidir (no se cambió nada)
+### Configuración del entorno desplegado (`render.yaml`)
 
-Integraciones con **cliente real implementado** cuyo valor en `.env.example` **no es `real`**: APIGen, SNOMED, CDSS, Familiograma, Cupones, Obras sociales, Avisos, Optimización de recorrido, Mercado Pago y Chatbot. Decidir, módulo por módulo, cuáles quedan en `real` en el entorno desplegado (y cuáles credenciales hay que cargar). Notas para esa decisión:
+`render.yaml` define **`real` para cada módulo con cliente real**: APIGen, SNOMED, CDSS, Familiograma, Cupones, Obras sociales, Avisos, Optimización de recorrido, FedEx, Mercado Pago y el chatbot (`CHATBOT_INTEGRATION`). Deja en `simulador`, de forma explícita, **solo ARCA y el permiso del Ministerio**, que no tienen cliente real. Las URL, claves y tokens de cada módulo son variables secretas (`sync: false`): Render las pide en el panel y no hay ningún valor en el repo. Lo que hay que cargar al crear el Blueprint:
 
-- La plantilla es para desarrollo local. El entorno desplegado se define con variables en Render, no con `.env.example`.
-- `render.yaml` solo fija `INTEGRACION_MERCADOPAGO=real` y `DEV_AUTH=false`. **No fija `INTEGRACION_FEDEX`**, así que en Render, FedEx queda en el default del código (`simulador`) y el flujo del lote a Corea responde 503 hasta que se agreguen `INTEGRACION_FEDEX=real` y `FEDEX_*` en el panel. Es una discrepancia entre `render.yaml` y la plantilla para resolver.
-- `.env.example` trae `MERCADOPAGO_USD_RATE=1`. Al copiar la plantilla a un `.env` con `INTEGRACION_MERCADOPAGO=real`, el validador no falla (la variable figura como definida) y se cobraría 1 peso por dólar. El comentario de la plantilla sugiere 1000 para la demo. Definir el valor correcto antes de activar Mercado Pago real.
-- El default del código para FedEx es `simulador`, pero la plantilla lo trae en `real`: quien despliega sin la plantilla obtiene un comportamiento distinto.
+| Módulo | Variables secretas a cargar en Render |
+|---|---|
+| APIGen | `APIGEN_URL`, `APIGEN_APIKEY` |
+| SNOMED | `SNOMED_URL`, `SNOMED_APIKEY` |
+| CDSS | `CDSS_URL`, `CDSS_APIKEY` |
+| Familiograma | `FAMILIOGRAMA_URL`, `FAMILIOGRAMA_APIKEY` |
+| Cupones | `CUPONES_URL`, `CUPONES_APIKEY`, `CUPONES_GERENTE_ID` |
+| Obras sociales | `OBRAS_SOCIALES_URL`, `OBRAS_SOCIALES_APIKEY` |
+| Avisos | `AVISOS_URL`, `AVISOS_API_KEY` |
+| Optimización de recorrido | `OPTIMIZACION_RECORRIDO_URL` |
+| FedEx | `FEDEX_URL`, `FEDEX_USERNAME`, `FEDEX_PASSWORD` |
+| Mercado Pago | `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_USD_RATE` |
+| Chatbot | `CHATBOT_URL`, `CHATBOT_APIKEY`, `CHATBOT_TOKEN` |
+
+Consecuencias a tener presentes (no se resolvieron: es solo configuración):
+
+- Un módulo en `real` con la URL o la clave vacía **falla recién cuando se lo llama** (503 del módulo), no al arrancar. Excepciones: con Mercado Pago real, el backend no arranca sin `MERCADOPAGO_USD_RATE`, y su adaptador exige el access token. Si un módulo todavía no tiene credenciales, hay que volverlo a `simulador` en el panel antes de usarlo. **Excepción: FedEx**, que con `simulador` responde 503 (ver la tabla).
+- `CUPONES_GERENTE_ID` es opcional para el módulo; si Render exige un valor para una variable `sync: false`, se puede cargar un valor de prueba o quitar la variable del Blueprint (a confirmar con el grupo).
+- FedEx en `real` programa **retiros reales**: cargar sus credenciales solo con autorización.
+- Ningún cliente real se probó en vivo contra el servicio de otro grupo: la primera vez que se despliegue es también la primera prueba real (a confirmar con el grupo).
+- La plantilla `.env.example` sigue en `simulador` para desarrollo local (salvo FedEx, que está en `real`); el entorno desplegado se define con las variables de Render, no con la plantilla.
+
+### Valores de `.env.example` que podían ser peligrosos
+
+Revisado el 12/12/2026:
+
+- **`MERCADOPAGO_USD_RATE`**: antes valía `1` y, copiado a un `.env` con Mercado Pago real, cobraba 1 peso por dólar sin que el validador avisara. Ahora está **comentado y sin valor**, con la advertencia de que es obligatorio (ARS por USD). No puede quedar como `MERCADOPAGO_USD_RATE=` vacío y activo: el backend no arrancaría (verificado: `Input should be a valid number`).
+- `INTEGRACION_FEDEX=real`: programa retiros reales; está documentado en el comentario de la plantilla.
+- `CORS_ORIGINS`, `FRONTEND_URL` y `VITE_API_URL` apuntan a `localhost`: en el entorno desplegado hay que reemplazarlos por las URL públicas (secciones 7 y 8).
+- `DEV_AUTH=false` y `DEV_SEED_DEMO=false`: seguros por defecto.
+- No hay otras claves con valores reales ni contraseñas en la plantilla (los campos secretos están vacíos y las URL son marcadores).
 
 ## 3. Variables de entorno
 
@@ -83,7 +110,7 @@ Son procesos de larga duración: no pueden correr en Vercel. Opciones: descoment
 2. Render: New > Blueprint, elegir el repo, cargar los secretos, fijar `DEV_AUTH=false`. Verificar `/health`.
 3. Vercel: importar el repo con directorio raíz `frontend`, cargar `VITE_API_URL` y `VITE_DEV_AUTH=false`, desplegar.
 4. Volver a Render y cargar `CORS_ORIGINS` y `FRONTEND_URL` con la URL de Vercel.
-5. Decidir las integraciones reales (sección 2) y cargar sus credenciales.
+5. Cargar en Render las credenciales de los módulos que `render.yaml` deja en `real` (sección 2). Los que todavía no tengan credenciales se vuelven a `simulador` en el panel, salvo FedEx.
 6. Si hacen falta, levantar los workers.
 
 ## 9. Probar `schema.sql` en una base descartable
@@ -118,7 +145,7 @@ Si el esquema cambia (nuevas columnas o funciones), el cambio va como bloque SQL
 ## 11. Límites conocidos de la operación
 
 - FedEx solo opera en modo real y por consulta (desvío D-3 en `docs/Desvios.md`).
-- Mercado Pago sin webhooks; `MERCADOPAGO_USD_RATE` obligatoria con `real`.
+- Mercado Pago sin webhooks; `MERCADOPAGO_USD_RATE` obligatoria con `real` (comentada en la plantilla).
 - Cupones: un solo gerente médico por grupo en el módulo externo; mitigado con `CUPONES_GERENTE_ID`.
 - ARCA y Ministerio de Salud simulados (sin cliente real).
 - El CI no despliega ni ejecuta el SQL.
