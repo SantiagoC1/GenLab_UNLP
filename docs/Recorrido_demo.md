@@ -73,6 +73,40 @@ npm run demo
    make seed ARGS="--reset --retime"
    ```
 
+   **Una copia de datos por integrante (`--owner`).** Los datos de la demostración son comunes a todo el equipo. Para que cada integrante cargue y borre los suyos sin tocar los de los demás, el seed acepta `--owner <nombre>` (por defecto `shared`, que es el comportamiento de siempre):
+
+   ```
+   make seed ARGS="--owner santi"                 # carga la copia de santi
+   make seed ARGS="--owner santi --reset"         # borra solo lo de santi y lo vuelve a cargar
+   make seed ARGS="--owner santi --reset --retime"
+   make seed ARGS="--owner santi --reset --dry-run"   # muestra qué borraría y qué crearía, sin escribir nada
+   ```
+
+   Con `--owner santi`:
+
+   | Qué | Cómo queda |
+   |---|---|
+   | Cuentas | `seed.santi.<nombre>@example.com`; el médico es `seed.santi.medico@example.com` y el administrativo `seed.santi.administrativo@example.com` (o el de `SEED_ADMIN_EMAIL`). |
+   | Estudios y pacientes | Todos los estudios los pide ese médico y todos los pacientes los registra ese médico, también los de relleno. Los pacientes tienen DNI propios (`10 000 000 + 1000 × n.º de integrante + orden`), para no chocar con los del resto. Joel es el paciente real que todos reutilizan: cada integrante le agrega sus estudios, pedidos por su médico. |
+   | Cupones | Códigos propios, `CUP-S<n.º de integrante><1 o 2>` (por ejemplo `CUP-S9281`), en lugar de `CUP-0901` y `CUP-0902`. El segundo es el que usa el pago con Mercado Pago. |
+   | Contraseña | La misma `SEED_PASSWORD` para todas las cuentas del integrante. |
+
+   El nombre del integrante son entre 2 y 20 letras minúsculas o números. No valen `relleno`, `medico`, `administrativo` ni el nombre de pila de ningún paciente del seed (chocarían con las cuentas de `shared`). El n.º de integrante sale del nombre, siempre el mismo; si dos nombres dieran el mismo número, el seed se detiene antes de escribir nada y pide otro nombre.
+
+   **Joel y su médico con cuentas reales.** Para grabar la demostración hace falta que Joel y el médico puedan ingresar, y las cuentas `seed.*@example.com` no tienen casilla. Con `SEED_JOEL_EMAIL` y `SEED_DOCTOR_EMAIL` (tabla de variables) los estudios de Joel quedan en la cuenta del paciente real y pedidos por el médico real. Como esos estudios no cuelgan del médico del owner, el seed deja en cada uno una **marca** en `audit_log` (entidad `estudio`, acción `seed`, escrita por el médico del owner). Con esa marca el seed no vuelve a crearlos y `--reset --owner santi` los borra sin tocar los demás estudios de ese médico ni sus pacientes ni su cuenta. La marca se ve en el historial de auditoría del estudio.
+
+   **Reanálisis (4.º estudio de Joel).** Es el único estudio del seed que pasa por el módulo de bioinformática: el seed adjunta los datos crudos, toma el análisis y lo completa sin variantes (resultado Negativo) con los **servicios reales** (`attach_raw_data`, `assign_analysis`, `complete_analysis`). El servicio genera el PDF del informe y lo guarda en el storage (`study-results`), y el estado pasa a Resultado disponible por `change_study_state`. Los genes del estudio son GBA, GAA, IDUA, IDS y NPC1: **no incluyen GLA**. Al completar el análisis la base marca como analizados los genes del estudio, y el reanálisis ofrece los genes de **otra** patología que todavía no se analizaron. Con el simulador de APIGen cualquier patología distinta de Fabry (por ejemplo Gaucher) trae el gen GLA, que queda **pendiente**: el médico puede pedir el reanálisis. Con `INTEGRACION_APIGEN=real` los genes pendientes dependen de la patología que se elija; la pantalla de reanálisis muestra cuáles son antes de pedirlo. El seed no avisa a los bioinformáticos (anula los dos avisos del módulo mientras trabaja) y usa un bioinformático propio, `seed.<owner>.bioinformatico@example.com`.
+
+   **Qué borra `--reset`.** Solo las filas de ese integrante: los estudios que pidió su médico, lo que cuelga de ellos (historial, presupuestos, cobertura, pagos, **facturas**, turnos, muestras, remuestreos, datos crudos, análisis, **avisos**), las entradas de **auditoría** de esos estudios y de sus pacientes (y las que escribieron sus cuentas, que impedirían borrarlas), sus pacientes, sus cupones, los **archivos del storage** (datos crudos y PDF de resultado), las solicitudes de reanálisis, los estudios marcados de Joel y la lista exacta de sus cuentas (incluido el bioinformático). Nunca borra por el prefijo genérico `seed.`: `--reset` (sin `--owner`) tampoco toca la copia de ningún integrante, ni `--owner santi` toca la de `shared`.
+
+   **`--dry-run`.** Imprime qué cuentas, cupones y estudios crearía y, junto con `--reset`, cuántas filas de cada tabla borraría. Solo lee: no escribe ninguna fila, no crea ni borra cuentas y no llama a ningún servicio.
+
+   **`--retime`** ya existía y con `--owner` solo mueve las fechas de los estudios de ese integrante (los de relleno y los de Paula, Diego, Carla y Hernán de su copia); nunca los de `shared` ni los de otro integrante.
+
+   **Lotes.** Los lotes son compartidos por todo el proyecto (hay un solo lote abierto a la vez) y el seed no los toca, con cualquier owner: lleva los estudios a los estados de logística con `change_study_state`, que no lee ni escribe `studies.batch_id`, y nunca llama a la entrega del laboratorio central, que es lo único que asigna un estudio al lote abierto y lo cierra al llegar a diez. Por eso un estudio del seed no se suma a un lote ni cierra el de otro. Una advertencia de uso, no del seed: si en la demostración se hace la entrega al laboratorio central desde la pantalla sobre un estudio «En camino al laboratorio central» de cualquier copia, ese estudio entra en el lote abierto del proyecto, como cualquier otro; hay que hacerlo con ese conocimiento si otro integrante está mirando los lotes.
+
+   **Turnos.** Los turnos libres también son comunes: el seed reserva el primer horario libre desde mañana en el laboratorio 1, así que cada copia ocupa horarios distintos y no se pisan.
+
    Con `--without-filler` no se cargan los estudios de relleno. Lo único del relleno que se ve fuera del tablero es el registro financiero del administrativo, que lista todos los pagos.
 
    Variables opcionales (en el `.env` del backend, o delante del comando):
@@ -80,7 +114,8 @@ npm run demo
    | Variable | Para qué |
    |---|---|
    | `SEED_PASSWORD` | Contraseña de las cuentas nuevas del seed. Si no se define, se genera una y se muestra una sola vez al terminar. |
-   | `SEED_JOEL_EMAIL` | Mail de la cuenta de la paciente o el paciente **Joel Martínez**, que ya existe. Por defecto `joel.martinez@example.com`. Si existe se reutiliza; si no, el seed lo crea. |
+   | `SEED_JOEL_EMAIL` | Mail de la cuenta de **Joel Martínez**. Si está definido, el seed busca al paciente **a través de esa cuenta** (`patients.account_user_id`) y usa **ese** paciente para sus estudios y su cupón. La cuenta y su paciente tienen que existir: si no, el seed se detiene con un mensaje y no escribe nada. Nunca crea, revincula ni modifica una cuenta o un paciente que ya existen. Sin definir, busca al paciente por DNI (40123456) y, si no está, por `joel.martinez@example.com`, y lo crea si hace falta. |
+   | `SEED_DOCTOR_EMAIL` | Mail de un **médico tratante** que ya existe (rol `medico_tratante`). Si está definido, figura como solicitante de los estudios de Joel, así los ve en su lista (un médico ve los estudios que él pidió). Los estudios de los demás pacientes los sigue pidiendo el médico del owner. Si la cuenta no existe o no es médico, el seed se detiene sin escribir nada. Sin definir, los pide el médico del owner. |
    | `SEED_ADMIN_EMAIL` | Mail de un **administrativo del laboratorio** real. Ver la nota de abajo. |
 
 3. **Para ingresar a la demostración se necesitan dos cuentas con las que se pueda entrar**: la de Joel (paciente) y la de un administrativo del laboratorio. El ingreso desde un dispositivo nuevo envía un código por mail, y las cuentas `seed.*@example.com` no tienen casilla. Por eso: definir `SEED_ADMIN_EMAIL` con el mail de un administrativo real (el seed lo reutiliza y le atribuye lo que carga) y entrar como Joel con la cuenta que ya tiene. Ingresar antes una vez desde el navegador de la demostración, para que el dispositivo quede como de confianza.
@@ -100,6 +135,7 @@ El seed deja al menos un estudio en cada uno de los 12 estados del ciclo de vida
 | **Joel Martínez** | 1.º | Creado, **sin presupuesto** (8 genes) | Paso 1: el administrativo emite el presupuesto (USD 590). |
 | | 2.º | Creado, con presupuesto de USD 590 | Pasos 3 y 4: cupón y pago con Mercado Pago en cuotas. |
 | | 3.º | En viaje a Corea | Pasos 7 y 8: remuestreo pedido por el administrativo. |
+| | 4.º | **Resultado disponible**, con el PDF del informe (5 genes, sin GLA) | Demostrar el **reanálisis** (ver «Reanálisis» más abajo). |
 | Lucía Fernández | 1.º | Creado, con la cobertura de OSDE (85 % en el módulo real, 80 % en el simulador) esperando la respuesta | Paso 2: el administrativo registra la autorización. |
 | | 2.º | Rechazado (motivo cargado) | Muestra el rechazo y la demanda. |
 | Sofía Ramírez | 1.º | Autorizado | Un estudio Autorizado se considera autorizado y pagado. |
