@@ -10,6 +10,10 @@
 - El PDF de módulos adicionales es muy breve en varios módulos (el chatbot tiene una sola línea). Todo lo que se agrega al detalle del chatbot es **[supuesto]** y está listado en las decisiones pendientes.
 - Los puntos de integración (qué datos manda y recibe cada módulo de otro grupo) todavía no tienen contrato cerrado. Se definen con cada grupo (ver decisiones pendientes).
 
+## Actualización del 12/12/2026
+
+Esta versión incorpora lo que cambió durante la implementación. Cada cambio está marcado con su desvío de [`Desvios.md`](Desvios.md) (D-n) y se verificó contra `develop`. Cambios: M4-RF5 (Mercado Pago real y cuotas), M4-RF3 y M4-RF7 (obras sociales), M6-RF1 (tarjetas en lugar del mapa), M7-RF10 (FedEx por consulta), M12-RF4 (tablero de gerencia) y el alcance.
+
 ## Contexto
 
 Un laboratorio de genética realiza estudios de exoma clínico para pacientes con sospecha de patologías lisosomales (enfermedad de Fabry, enfermedad de Pompe, mucopolisacaridosis tipo 1, enfermedad de Gaucher y ASMD). El **médico tratante** solicita el estudio, el **paciente** lo paga o lo cubre su **obra social**, se toma la **muestra de sangre** en un **laboratorio de extracción**, un **transportista** la lleva al **laboratorio central**, los estudios se agrupan en **lotes** de 10 que viajan a **Corea** por FedEx con permiso del Ministerio de Salud, y al volver los **datos crudos** un **bioinformático** registra las variantes y se informa el resultado.
@@ -35,7 +39,7 @@ Queda a nuestro cargo, aunque no esté en el PDF: la API simulada del Ministerio
 
 ## Actores/roles
 
-- **Administrador general**: da de alta usuarios de cualquier rol, excepto pacientes.
+- **Administrador general**: da de alta usuarios de cualquier rol, excepto pacientes, aprueba las autoaltas y consulta la auditoría **[supuesto]**.
 - **Gerente médico**: configura patologías y síntomas, genera y asigna cupones.
 - **Médico tratante**: registra pacientes, solicita estudios, consulta resultados, entrega cupones.
 - **Paciente** (o su padre o madre si es menor): paga, saca turno, descarga documentos y resultado, consulta al chatbot.
@@ -67,6 +71,7 @@ Propuesta (no es la decisión final):
 | 7 | Cómo autentica el chatbot a los grupos consumidores (clave de API, sin autenticación) | Equipo y consumidores | Chatbot |
 | 8 | Qué responde el chatbot ante consultas sobre síntomas o resultados personales | Cátedra | Chatbot, control de alcance |
 | 9 | Pendientes de negocio P1 a P17 y D1 de los escenarios | PO | Según cada escenario |
+| 10 | Auditoría: quién la consulta (hoy el administrador general), si el gerente médico también, y si alcanza con pacientes y familiares o hay que sumar el cambio de dirección del paciente (hoy el paciente no se edita) | Cátedra y PO | M12, auditoría |
 
 ## Requerimientos por módulo
 
@@ -82,12 +87,12 @@ Registro, alta, activación e ingreso de todos los roles. Los datos genéticos s
 
 #### Requerimientos funcionales
 
-- M1-RF1. El sistema deberá permitir la autoalta de un médico tratante, un administrativo del laboratorio o un bioinformático, con nombre, apellido, teléfono, mail y contraseña (escenario 1, decisión D1).
+- M1-RF1. El sistema deberá permitir la autoalta de un médico tratante, un administrativo del laboratorio, un bioinformático o un gerente médico, con nombre, apellido, teléfono, mail y contraseña (escenario 1, decisión D1). La cuenta queda pendiente de aprobación y no inicia sesión.
 - M1-RF2. Para el médico tratante, el alta deberá pedir además la matrícula y las especialidades elegidas de un catálogo estandarizado. La matrícula no se valida contra un servicio externo.
 - M1-RF3. El sistema deberá rechazar un registro con mail ya existente o con datos obligatorios faltantes.
 - M1-RF4. El administrador general deberá poder dar de alta usuarios de cualquier rol, excepto paciente, y el sistema deberá enviar las credenciales por mail (escenario 2).
 - M1-RF5. El sistema deberá permitir un solo transportista por provincia y rechazar el alta de un segundo **[supuesto]**.
-- M1-RF6. El gerente médico y el transportista solo podrán ser dados de alta por el administrador general **[supuesto]**.
+- M1-RF6. El administrador general deberá aprobar o rechazar cada cuenta de autoalta, y una cuenta pendiente no podrá ingresar (decisión de la entrevista, P11). El transportista solo podrá ser dado de alta por el administrador general **[supuesto]**.
 - M1-RF7. El paciente deberá cambiar la contraseña inicial en su primer ingreso, antes de ver cualquier otra pantalla. Si es menor de edad, lo hace su padre o madre (escenario 3).
 - M1-RF8. El ingreso deberá pedir un código de verificación enviado por mail cuando el dispositivo o la red sean nuevos **[deseo]** (escenario 4).
 - M1-RF9. El sistema deberá bloquear la cuenta tras 5 intentos fallidos consecutivos **[supuesto]**.
@@ -95,7 +100,7 @@ Registro, alta, activación e ingreso de todos los roles. Los datos genéticos s
 
 #### Notas
 
-- Pendientes: P11 (aprobación del alta de administrativos y bioinformáticos) y P12 (criterio de dispositivo nuevo y desbloqueo de cuentas).
+- Pendientes: P12 (criterio de dispositivo nuevo y desbloqueo de cuentas).
 - El pedido de la cátedra de proteger los datos genéticos aplica a todo el sistema: sesiones con vencimiento y contraseñas almacenadas con hash.
 
 #### Permisos
@@ -173,11 +178,12 @@ Desde el estudio Creado hasta que queda habilitado para sacar turno, ya sea Paga
 - M4-RF2. Al emitirse el presupuesto, el paciente deberá recibir un aviso **[supuesto]**.
 - M4-RF3. El paciente deberá poder elegir la cobertura por obra social, ver la lista con el porcentaje de cobertura (MA6) y dejar el estudio a la espera de la autorización (escenario 12).
 - M4-RF4. Si la obra social no figura en la lista, solo queda el pago particular **[supuesto]**.
-- M4-RF5. El paciente deberá poder pagar de forma particular con un pago simulado que se asienta en el registro financiero (escenario 13). A futuro se integraría Mercado Pago.
+- M4-RF5. El paciente deberá poder pagar de forma particular con **Mercado Pago (Checkout Pro, ambiente de prueba)**, en un pago o **en cuotas** (hasta `MERCADOPAGO_MAX_INSTALLMENTS`, 6 por defecto), y el pago se asienta en el registro financiero con la cantidad de cuotas (escenario 13). Las cuotas las elige y las maneja Mercado Pago: la plataforma recibe un único pago aprobado y **no lleva estado por cuota** (pagada, vencida, pendiente). El presupuesto está en USD y el cobro en pesos con `MERCADOPAGO_USD_RATE`, obligatoria con Mercado Pago real. Sin webhooks: la plataforma consulta el pago por su id cuando el paciente vuelve. Con la integración en simulador existe además un pago simulado. Desvíos D-2 y D-16.
 - M4-RF6. El paciente deberá poder aplicar un cupón de descuento adjuntando el PDF o su código. El sistema deberá consultar al módulo de cupones (MA3) si está Vigente y mostrar el nuevo importe. Al pagar, informará el uso del cupón (escenario 14).
-- M4-RF7. El administrativo deberá registrar la respuesta de la obra social como Autorizado o Rechazado, con el motivo en el segundo caso, y el sistema deberá asentar la operación y avisar al paciente (escenario 18). Ver la decisión 2 de la tabla.
+- M4-RF7. El administrativo deberá registrar la respuesta de la obra social como Autorizado o Rechazado, con el motivo en el segundo caso, y el sistema deberá asentar la operación y avisar al paciente (escenario 18). La plataforma además puede consultar automáticamente al módulo de obras sociales y avisarle la respuesta (D-4). Ver la decisión 2 de la tabla.
 - M4-RF8. El paciente con un estudio Rechazado deberá ver el motivo y poder adjuntar el PDF de la demanda para pedir la reautorización. El sistema rechazará archivos que no sean PDF (escenario 19).
 - M4-RF9. Un estudio Autorizado se considera autorizado y pagado.
+- M4-RF10. El descuento de un cupón se aplica sobre el total, antes de dividir en cuotas. Si se paga en cuotas, Mercado Pago puede sumar un costo de financiación **[supuesto de la demo]**.
 
 #### Notas
 
@@ -217,7 +223,7 @@ Reserva del turno en el laboratorio de extracción, documentos para asistir, can
 
 #### Requerimientos funcionales
 
-- M6-RF1. El sistema deberá mostrar en un mapa los laboratorios de extracción (hay 100 en el país) y permitir elegir uno y un turno libre (escenario 20).
+- M6-RF1. El sistema deberá mostrar los laboratorios de extracción (hay 100 en el país) como **tarjetas, con filtro por provincia y buscador por nombre**, y permitir elegir uno y un turno libre (escenario 20). Reemplaza al mapa del texto original (desvío D-1).
 - M6-RF2. Los turnos duran 15 minutos, para una persona, de lunes a viernes de 9 a 18, sin feriados. El sistema los genera con esa regla **[supuesto]**.
 - M6-RF3. Solo podrá sacar turno un estudio Pagado o Autorizado, o uno con una nueva reserva habilitada por cancelación, inasistencia o remuestreo.
 - M6-RF4. Al reservar, el estudio pasará a Turno sacado, se programará un recordatorio por mail y se publicarán la orden de extracción y el consentimiento informado.
@@ -225,8 +231,8 @@ Reserva del turno en el laboratorio de extracción, documentos para asistir, can
 - M6-RF6. El paciente deberá poder descargar la orden de extracción (fecha, hora, laboratorio e indicaciones) y el consentimiento informado para imprimir. El firmado se entrega en papel y no se sube al sistema (escenario 21).
 - M6-RF7. El paciente deberá poder cancelar un turno futuro sin costo, y el estudio vuelve al estado previo **[supuesto]**. Un turno cuya hora ya pasó no se cancela (escenario 22).
 - M6-RF8. El sistema deberá registrar una inasistencia, avisar la cantidad acumulada y permitir reprogramar. Al llegar a 5 avisa pero no aplica bloqueo hasta resolver P2 (escenario 23).
-- M6-RF9. El sistema deberá recibir, sin intervención de personas, la notificación del laboratorio de extracción con el estudio y el volumen de la muestra, y pasar el estudio a Listo para retirar si hay al menos 2 ml (escenario 24).
-- M6-RF10. Con menos de 2 ml, o con ADN insuficiente informado por el bioinformático, el sistema deberá habilitar un remuestreo sin costo y sin crear un estudio nuevo, y avisar al médico y al paciente (escenario 25).
+- M6-RF9. El sistema deberá recibir, sin intervención de personas, la notificación del laboratorio de extracción con el estudio y el volumen de la muestra, y pasar el estudio a Listo para retirar, cualquiera sea el volumen, que solo se registra (escenario 24).
+- M6-RF10. Si la muestra llega a Corea con mala calidad, el administrativo del laboratorio deberá poder pedir un remuestreo del estudio, indicando el motivo, desde En viaje a Corea o En el área de bioinformática. Lo mismo vale para el ADN insuficiente informado por el bioinformático. El sistema habilita una nueva reserva sin costo y sin crear un estudio nuevo, saca el estudio de su lote y avisa al médico y al paciente (escenario 25). La comunicación con Corea es por mail y no se modela.
 
 #### Notas
 
@@ -235,7 +241,7 @@ Reserva del turno en el laboratorio de extracción, documentos para asistir, can
 
 #### Permisos
 
-- Turnos y documentos: paciente. Notificación: actor externo. Remuestreo por ADN: bioinformático.
+- Turnos y documentos: paciente. Notificación: actor externo. Remuestreo por ADN: bioinformático. Remuestreo por mala calidad de la muestra: administrativo del laboratorio.
 
 ---
 
@@ -256,7 +262,7 @@ Desde la muestra lista para retirar hasta que el lote sale en FedEx con el permi
 - M7-RF7. Si entra un estudio Pompe urgente, el sistema cerrará el lote con los estudios que tenga y abrirá otro (escenario 30). Es la única excepción a los 10 estudios.
 - M7-RF8. Al cerrar un lote, el sistema deberá generar el CSV de pacientes, enviarlo a la API del Ministerio de Salud, recibir el permiso en PDF y asociarlo a cada estudio. Sin permiso, no se puede programar el retiro (escenario 29).
 - M7-RF9. El administrativo deberá poder programar el retiro de un lote autorizado, eligiendo día y hora de 9 a 18 en días hábiles sin feriados, y el sistema lo enviará a FedEx (MA10) con la URL del lote (escenario 31).
-- M7-RF10. Cuando FedEx retire el paquete, el sistema pasará el lote y sus estudios a En viaje a Corea y sellará el lote (escenario 32). Ver la decisión 3 de la tabla.
+- M7-RF10. El administrativo consulta el estado del retiro en FedEx (la plataforma **consulta**, FedEx no llama a la plataforma). Cuando FedEx informa que retiró el paquete, el sistema pasará el lote y sus estudios a En viaje a Corea y sellará el lote (escenario 32). FedEx solo opera en modo real: con el simulador, programar y consultar el retiro responden 503 (desvío D-3). Decisión 3 cerrada: consultamos nosotros.
 - M7-RF11. Si FedEx no confirma la programación o la señal de retiro no llega, el lote mantiene su estado.
 - M7-RF12. El administrativo deberá poder consultar la ubicación de una muestra en traslado en un mapa **[deseo]** (escenario 33, P9).
 
@@ -384,11 +390,42 @@ Servicio conversacional especializado en estudios genéticos, que el paciente co
 
 ---
 
+### M12. Historial de estados y auditoría
+
+#### Descripción
+
+El sistema deja registro de cuándo y quién cambió el estado de cada estudio, de cuánto tardó entre un estado y el siguiente, y de las modificaciones de los pacientes y sus familiares. Es transversal: lo usan todos los módulos que cambian un estudio.
+
+#### Requerimientos funcionales
+
+- M12-RF1. Cada cambio de estado de un estudio deberá guardar el estado anterior, el nuevo, la fecha y hora y quién lo hizo. Si lo cambió una señal externa (laboratorio de extracción, FedEx), no figura persona (escenario 42).
+- M12-RF2. El médico tratante, el paciente y el administrativo del laboratorio deberán poder ver el historial de estados de un estudio, con la fecha y hora y el responsable de cada cambio. El médico ve los estudios que pidió, el paciente los de su cuenta y el administrativo todos **[supuesto]**.
+- M12-RF3. El historial deberá indicar cuánto duró el estado anterior en cada cambio (escenario 42).
+- M12-RF4. El sistema deberá poder informar el tiempo promedio que tardan los estudios entre dos estados, para el tablero del laboratorio. Lo consultan el administrativo del laboratorio y el gerente médico **[supuesto]**. Tiene pantalla: el **tablero de gerencia** (`GET /tablero/...` y `TableroPantalla.tsx`), para el gerente médico y el administrador general, con gráficos de SVG propio que leen de Supabase (ver `Tablero_gerencia.md`). Existió un plan de data warehouse con modelo estrella y un tablero en Vue con ECharts que no se implementó (D-15).
+- M12-RF5. El sistema deberá registrar las altas y modificaciones de pacientes y de familiares con la fecha y hora, el usuario y qué cambió. El alta de un familiar y la quita o modificación de uno ya cargado quedan registradas. No se guarda el resumen clínico (escenario 43).
+- M12-RF6. El administrador general deberá poder consultar la auditoría, de la más reciente a la más antigua, y filtrarla por tipo **[supuesto]** (escenario 43).
+- M12-RF7. Los lotes se suman a la auditoría cuando el módulo de logística los guarde en la base **[supuesto]**.
+- M12-RF8. La historia clínica (el resumen de texto) la ve la cuenta del paciente, el médico tratante que lo dio de alta y los médicos que el paciente autorice. El paciente (o su padre o madre) elige de la lista de médicos tratantes a cuántos quiere, con un cartel de confirmación, y la autorización no se puede quitar **[supuesto]**.
+- M12-RF9. Cada autorización y cada lectura de un médico queda en la auditoría, con quién, cuándo y de qué paciente **[supuesto]**.
+
+#### Notas
+
+- Todo cambio de estado pasa por una única función del backend (`change_study_state`), que valida la transición y escribe el historial. Un test impide actualizar el estado por otro camino.
+- Decisión pendiente 10 (quién consulta la auditoría y si se audita el cambio de dirección).
+- El tiempo promedio se calcula sobre las primeras 1000 filas del historial **[supuesto]**.
+
+#### Permisos
+
+- Historial de estados: médico tratante (sus estudios), paciente (los de su cuenta) y administrativo del laboratorio (todos). Tiempos promedio: administrativo del laboratorio y gerente médico. Auditoría: administrador general.
+
+---
+
 ## Requisitos técnicos y pautas de trabajo
 
 - Acceso desde computadora y celular, con diseño responsive.
+- Todas las pantallas llevan un pie de página con el nombre del grupo ("Grupo 5"), y el rol del usuario se ve en el menú.
 - Los datos genéticos son sensibles: sesiones con vencimiento, contraseñas con hash, acceso a cada dato solo para el rol que corresponde y registro de quién abrió cada estudio **[supuesto]**.
 - Cada estudio se identifica por un estado único del ciclo de vida: Creado, Pagado o Autorizado, Turno sacado, Listo para retirar, En camino al laboratorio central, En laboratorio central, En viaje a Corea, En el área de bioinformática, En análisis por un bioinformático y Resultado disponible. Pompe urgente es una marca de prioridad independiente y Rechazado es el resultado negativo de una autorización.
 - Vocabulario del LEL sin sinónimos en pantallas, mails y documentos.
-- Queda fuera del alcance: pago real (se integraría Mercado Pago), consulta automática a la obra social, incidentes de transporte y firma digital del consentimiento.
+- Queda fuera del alcance: factura electrónica real con ARCA (hay un comprobante simulado, D-14), estado por cuota, incidentes de transporte y firma digital del consentimiento. El pago con Mercado Pago (ambiente de prueba) y la consulta a la obra social **sí** entraron.
 - Lo que no esté en este documento se evalúa como pedido nuevo de la cátedra.

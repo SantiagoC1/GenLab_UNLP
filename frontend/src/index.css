@@ -1,0 +1,481 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens. Components use these names (bg-brand, text-muted, ...) and never raw colors.
+ * Values below are the light theme (docs/instrucciones_paleta_genlab.md); the dark theme redefines
+ * the same names further down. `scripts/check-contrast.mjs` reads this file and checks every
+ * text/background pair of both themes against WCAG AA. Plain hex only, so that script can read them.
+ *
+ * One color can not serve two jobs in both themes, so a role has its own token:
+ *  - brand: text, links, focus rings (the color ON a surface).
+ *  - brand-solid + on-brand: a filled control and the text on it (the color BEHIND text).
+ *  - error: text and borders; on-error is the text on an error fill (the danger button).
+ *  - paper: a surface that stays white in both themes, for content that carries its own colors
+ *    (the QR, the family tree drawn by the other module).
+ */
+/* Hover effects only where a pointer can really hover: not on touch screens that emulate it. */
+@custom-variant hover {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
+@theme {
+  /* Brand accent: primary actions, focus, active navigation. Never decoration. */
+  --color-brand: #5b34d6;
+  --color-brand-strong: #4a27b8;
+  --color-brand-solid: #5b34d6;
+  --color-brand-hover: #4a27b8;
+  --color-on-brand: #ffffff;
+  --color-brand-soft: #ece8fb;
+  --color-brand-tint: #f5f3fd;
+
+  /* Surfaces, tinted toward the brand hue instead of neutral gray */
+  --color-bg: #f6f7fb;
+  --color-panel: #ffffff;
+  --color-panel-2: #eef0f8;
+  --color-code: #eaedf6;
+  --color-page: #f6f7fb; /* alias of bg */
+  --color-surface: #ffffff; /* alias of panel */
+  --color-paper: #ffffff;
+  --color-scrim: rgb(20 18 43 / 0.45);
+
+  /* Lines. hair is decorative (cards, dividers); line is the border of controls (3:1 on surfaces). */
+  --color-hair: #d5d9e8;
+  --color-line-soft: #d5d9e8; /* alias of hair */
+  --color-line: #767b96;
+
+  /* Text */
+  --color-ink: #14122b;
+  --color-ink-soft: #3b3d57;
+  --color-muted: #565b73;
+
+  /* Secondary accents. signal is the warm accent: once per screen at most. */
+  --color-magenta: #c2257f;
+  --color-cyan: #0e7c8b;
+  --color-signal: #b4531a;
+
+  /* Status colors, separate from the brand. Each *-soft is the color at ~10% over white. */
+  --color-ok: #09694a;
+  --color-error: #b72c2a;
+  --color-warn: #8a5d0e;
+  --color-info: #0a6674;
+  --color-on-error: #ffffff;
+  --color-ok-soft: #e7f3ee;
+  --color-error-soft: #fbeceb;
+  --color-warn-soft: #f6f0e4;
+  --color-info-soft: #e7f2f3;
+  --color-danger: #b72c2a; /* alias of error */
+  --color-danger-soft: #fbeceb;
+  --color-danger-line: #e3a2a1;
+  --color-warning: #8a5d0e; /* alias of warn */
+  --color-warning-soft: #f6f0e4;
+  --color-warning-line: #d9bf8a;
+  --color-success: #09694a; /* alias of ok */
+  --color-success-soft: #e7f3ee;
+  --color-success-line: #95cbb6;
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+  --radius-sheet: 1rem;
+
+  /* Shadows use the ink hue, not pure black */
+  --shadow-card: 0 1px 2px rgb(20 18 43 / 0.05), 0 1px 3px rgb(20 18 43 / 0.07);
+  --shadow-float: 0 10px 30px rgb(20 18 43 / 0.18);
+  /* The soft lift of a panel over the page: a hairline of light on top and a wide, faint blur. */
+  --shadow-panel: 0 1px 0 rgb(20 18 43 / 0.04), 0 4px 14px rgb(20 18 43 / 0.06);
+
+  /* Keyboard focus: the same ring everywhere (see the base layer). */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  /*
+   * Type scale. One step per job, so screens stop picking sizes by eye:
+   * display (a screen of its own, like a login), title (the h1 of a screen), heading (a section),
+   * subtitle (a card or panel title), body (the default), caption (secondary text, table cells in
+   * dense lists) and micro (labels, counters, group titles of the menu: never for body text).
+   * Each step brings its line height; headings are tighter, small text is looser.
+   */
+  --text-display: 2rem;
+  --text-display--line-height: 1.2;
+  --text-display--letter-spacing: -0.02em;
+  --text-title: 1.5rem;
+  --text-title--line-height: 1.25;
+  --text-title--letter-spacing: -0.015em;
+  --text-heading: 1.25rem;
+  --text-heading--line-height: 1.3;
+  --text-subtitle: 1.125rem;
+  --text-subtitle--line-height: 1.35;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.45;
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1.35;
+  --text-micro--letter-spacing: 0.04em;
+
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  /*
+   * Spacing scale for layout. The base unit of Tailwind (4px) still rules the small gaps; these
+   * are the named steps between things: inside a control, between rows of a list, inside a panel,
+   * between blocks of a screen and around the whole page.
+   */
+  --spacing-gutter: 0.75rem;
+  --spacing-stack: 1rem;
+  --spacing-panel: 1.25rem;
+  --spacing-section: 2rem;
+  --spacing-page: 1.5rem;
+
+  /* Fixed measures of the shell. */
+  --layout-sidebar: 16rem;
+  --layout-sidebar-collapsed: 4.5rem;
+  --layout-topbar: 3.5rem;
+
+  --breakpoint-xs: 30rem;
+
+  /* Motion. Enter with ease-out only, exit faster than enter. */
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --duration-press: 120ms;
+  --duration-popover: 180ms;
+  --duration-overlay: 240ms;
+}
+
+/*
+ * Dark theme. The same token names as above, with the values of the GenLab dark palette (the real
+ * values of the brand deck, Presentacion/src/styles/tokens.css). It applies when <html> has
+ * data-theme="dark", which the script of index.html sets before the first paint and
+ * src/lib/theme.ts keeps up to date. `scripts/check-contrast.mjs` checks both themes.
+ *
+ * Where the deck has no value, the token is derived and says so:
+ *  - ink-soft, brand-strong (text), brand-hover, brand-tint, the *-soft and *-line surfaces of the
+ *    status colors: mixes of the deck colors over panel (12% soft, 45% line, as in the light theme).
+ *  - error is lightened from #F0504E to #F56A68 so its text reaches 4.5:1 on its soft background.
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-brand: #9b7bff; /* text, links, focus rings on dark surfaces */
+  --color-brand-strong: #c4b2ff; /* strong text on brand-soft */
+  --color-brand-solid: #6d3df0; /* fill behind on-brand text (primary button, own bubble) */
+  --color-brand-hover: #7a52f4;
+  --color-on-brand: #ffffff;
+  --color-brand-soft: #232043;
+  --color-brand-tint: #1c1d32;
+
+  --color-bg: #0d1015;
+  --color-panel: #151a22;
+  --color-panel-2: #1b2230;
+  --color-code: #080b10;
+  --color-page: #0d1015;
+  --color-surface: #151a22;
+  --color-paper: #ffffff;
+  --color-scrim: rgb(0 0 0 / 0.65);
+
+  --color-hair: #252c38;
+  --color-line-soft: #252c38;
+  --color-line: #6c7582;
+
+  --color-ink: #eaf0f6;
+  --color-ink-soft: #b4bfcc;
+  --color-muted: #8b97a6;
+
+  --color-magenta: #ff5fb7;
+  --color-cyan: #74d7ec;
+  --color-signal: #ff8a4c;
+
+  --color-ok: #34d399;
+  --color-error: #f56a68;
+  --color-warn: #e5b567;
+  --color-info: #74d7ec;
+  --color-on-error: #0d1015;
+  --color-ok-soft: #193030;
+  --color-error-soft: #30242a;
+  --color-warn-soft: #2e2d2a;
+  --color-info-soft: #20313a;
+  --color-danger: #f56a68;
+  --color-danger-soft: #30242a;
+  --color-danger-line: #7a3e42;
+  --color-warning: #e5b567;
+  --color-warning-soft: #2e2d2a;
+  --color-warning-line: #736041;
+  --color-success: #34d399;
+  --color-success-soft: #193030;
+  --color-success-line: #236d58;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
+  --shadow-float: 0 10px 30px rgb(0 0 0 / 0.6);
+  --shadow-panel: 0 1px 0 rgb(255 255 255 / 0.03), 0 4px 14px rgb(0 0 0 / 0.35);
+
+  --selection-bg: rgb(255 95 183 / 0.35);
+  --selection-text: var(--color-ink);
+}
+
+/* Browser surfaces that take their color from the theme */
+:root {
+  --selection-bg: var(--color-brand-solid);
+  --selection-text: #ffffff;
+}
+:root[data-theme='dark'] {
+  --selection-bg: rgb(255 95 183 / 0.35);
+  --selection-text: var(--color-ink);
+}
+
+/* The same rule for hover on a parent (`group`): the menu tooltips show with a real pointer only. */
+@custom-variant group-hover-fine {
+  @media (hover: hover) and (pointer: fine) {
+    &:is(:where(.group):hover *) {
+      @slot;
+    }
+  }
+}
+
+@layer base {
+  /* Tailwind v4 borders default to currentColor: use the hairline color unless a class says otherwise */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-hair);
+  }
+
+  html {
+    color-scheme: light;
+    accent-color: var(--color-brand);
+    scrollbar-color: var(--color-line) var(--color-bg);
+    scrollbar-width: thin;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Subtle scrollbars for the engines that do not read scrollbar-color (older Safari) */
+  ::-webkit-scrollbar {
+    width: 0.625rem;
+    height: 0.625rem;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line);
+    border: 2px solid var(--color-bg);
+    border-radius: 999px;
+  }
+
+  body {
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: var(--selection-bg);
+    color: var(--selection-text);
+  }
+
+  input,
+  textarea,
+  select {
+    caret-color: var(--color-brand);
+    accent-color: var(--color-brand);
+  }
+
+  ::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+
+  /* Visible focus on every interactive element, keyboard only */
+  :where(a, button, input, select, textarea, summary, [tabindex], [role='button']):focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-brand);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  /* 16px minimum in form fields so iOS does not zoom on focus */
+  input,
+  select,
+  textarea {
+    font-size: max(1rem, 16px);
+  }
+
+  /* Amounts, dates and counts line up in columns */
+  :where(table, time, output, [data-numeric]) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  img,
+  video,
+  iframe {
+    max-width: 100%;
+  }
+
+  /* Native dialog: centered, themed, enters and leaves with opacity and a small translate */
+  dialog {
+    color: var(--color-ink);
+    margin: auto;
+    max-width: calc(100vw - 2rem);
+    max-height: calc(100dvh - 2rem);
+    opacity: 0;
+    transform: translateY(0.5rem);
+    transition:
+      opacity var(--duration-popover) ease-out,
+      transform var(--duration-popover) ease-out,
+      overlay var(--duration-popover) allow-discrete,
+      display var(--duration-popover) allow-discrete;
+  }
+  dialog[open] {
+    opacity: 1;
+    transform: none;
+    transition-duration: var(--duration-overlay);
+    transition-timing-function: var(--ease-out-strong);
+  }
+  @starting-style {
+    dialog[open] {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+  dialog::backdrop {
+    background: var(--color-scrim);
+    opacity: 0;
+    transition:
+      opacity var(--duration-popover) ease-out,
+      overlay var(--duration-popover) allow-discrete,
+      display var(--duration-popover) allow-discrete;
+  }
+  dialog[open]::backdrop {
+    opacity: 1;
+    transition-duration: var(--duration-overlay);
+  }
+  @starting-style {
+    dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+}
+
+@layer utilities {
+  .safe-bottom {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+  .safe-x {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Press feedback for anything that acts like a button (100 to 160ms) */
+  .press {
+    transition-property: transform, background-color, border-color, color, opacity;
+    transition-duration: var(--duration-press);
+    transition-timing-function: var(--ease-out-strong);
+  }
+  .press:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .animate-fade-in {
+    animation: fade-in 200ms var(--ease-out-strong) both;
+  }
+  .animate-sheet-up {
+    animation: sheet-up var(--duration-overlay) var(--ease-out-strong) both;
+  }
+  .animate-slide-in {
+    animation: slide-in var(--duration-overlay) var(--ease-out-strong) both;
+  }
+  .animate-toast-in {
+    animation: toast-in var(--duration-overlay) var(--ease-out-strong) both;
+  }
+  .animate-toast-out {
+    animation: toast-out 140ms ease-out both;
+  }
+  /* Dropdowns and popovers: scale from 0.95 at the trigger. Set the origin with origin-* utilities. */
+  .animate-pop-in {
+    animation: pop-in var(--duration-popover) var(--ease-out-strong) both;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes fade-out-only {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: keep fades and color changes, remove movement */
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-up,
+  .animate-slide-in,
+  .animate-toast-in,
+  .animate-pop-in {
+    animation-name: fade-in;
+  }
+  .animate-toast-out {
+    animation-name: fade-out-only;
+  }
+  .press:active:not(:disabled) {
+    transform: none;
+  }
+  dialog,
+  dialog[open] {
+    transform: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
