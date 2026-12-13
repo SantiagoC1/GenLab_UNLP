@@ -28,6 +28,7 @@ class LoginData(BaseModel):
     email: str | None = None
     password: str | None = None
     device_id: str | None = None
+    allowed_roles: list[str] | None = None
 
 
 class VerifyCodeData(BaseModel):

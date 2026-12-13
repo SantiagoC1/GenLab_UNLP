@@ -53,7 +53,9 @@ def register(data: RegisterData):
 def login(data: LoginData):
     data = data.model_dump()  # convierte a diccionario para trabajar en otras funciones
     raise_if_invalid(validate_login(data))
-    result = service.login_user(data["email"], data["password"], data["device_id"])
+    result = service.login_user(
+        data["email"], data["password"], data["device_id"], data["allowed_roles"]
+    )
     if result["state"] == "authenticated":
         session = _session_response(result["token"], result["user"])
         return {"state": "authenticated", "session": session, "challenge": None}

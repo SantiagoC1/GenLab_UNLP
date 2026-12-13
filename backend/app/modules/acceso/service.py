@@ -11,6 +11,7 @@ from app.core.errors import (
     AccountBlocked,
     AccountPendingApproval,
     BusinessRuleError,
+    Forbidden,
     InvalidIntegration,
     TooManyRequests,
     Unauthenticated,
@@ -192,7 +193,12 @@ def _hash_device(device_id: str | None) -> str | None:
     return hashlib.sha256(device_id.encode()).hexdigest()
 
 
-def login_user(email: str, password: str, device_id: str | None = None):
+def login_user(
+    email: str,
+    password: str,
+    device_id: str | None = None,
+    allowed_roles: list[str] | None = None,
+):
     """Paso 1 del ingreso: valida la contraseña.
 
     Si el dispositivo ya es de confianza, abre la sesión. Si es nuevo,
@@ -200,6 +206,12 @@ def login_user(email: str, password: str, device_id: str | None = None):
     verificación, que el paso 2 exige. El código lo genera y lo envía
     Supabase (vence a los 10 minutos, M1-RF10). Pedir un código nuevo es
     volver a llamar a esta función.
+
+    Una aplicación que solo admite algunos roles (el tablero de BI) los
+    manda en `allowed_roles`: si el rol del usuario no está, se rechaza
+    acá, después de la contraseña y antes de mandar el código, para no
+    enviar un mail a quien igual no va a poder entrar. No es la barrera
+    de seguridad (cada endpoint exige su rol); evita el paso inútil.
 
     Devuelve `{"state": "authenticated", "token", "user"}` o `{"state":
     "code_sent", "challenge"}`.
@@ -209,6 +221,8 @@ def login_user(email: str, password: str, device_id: str | None = None):
         new_auth_client().auth.sign_in_with_password({"email": user["email"], "password": password})
     except Exception:
         _fail(user, "Credenciales inválidas.")
+    if allowed_roles is not None and user["role"] not in allowed_roles:
+        raise Forbidden("Tu cuenta no tiene acceso a esta aplicación.")
 
     device_hash = _hash_device(device_id)
     if device_hash and repository.device_exists(user["id"], device_hash):
