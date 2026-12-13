@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     session_expire_minutes: int = 30
     max_failed_attempts: int = 5
     code_expire_minutes: int = 10
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5173,http://localhost:5174"
     # Edge Function `chat` de Supabase. La apikey (publishable) y el token del grupo son secretos
     # del servidor: nunca van al frontend.
     chatbot_url: str = ""
