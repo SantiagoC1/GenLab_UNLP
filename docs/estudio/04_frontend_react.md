@@ -75,7 +75,7 @@ Las versiones salen de `frontend/package.json`: `react ^19.3.1`, `react-router-d
 
 ### Tests con Vitest
 **Esto es** el corredor de tests de Vite. Con Testing Library se renderiza un componente y se lo prueba como lo vería una persona (por rol y por texto).
-**En el repo:** configuración en `vite.config.ts:9-13` (`environment: 'jsdom'`, `globals: true`, `setupFiles`). `src/test-setup.ts` carga `jest-dom`. Ejemplo: `components/ThemeToggle.test.tsx` abre el menú con `screen.getByRole('button', { name: 'Tema' })` y elige una opción. Helpers: `test-utils.tsx` (`renderApp`, `mockApi`, `startTestSession`). Cantidad real: **781 pruebas**; el 12/12/2026 pasaron 777 en Windows y 4 fallaron porque esperan el formato de fecha del locale (`src/roles/carrier/DailyRoutePage.test.tsx` y `RetiroDeMuestrasPantalla.test.tsx`); en el CI de GitHub pasan.
+**En el repo:** configuración en `vite.config.ts:9-13` (`environment: 'jsdom'`, `globals: true`, `setupFiles`). `src/test-setup.ts` carga `jest-dom`. Ejemplo: `components/ThemeToggle.test.tsx` abre el menú con `screen.getByRole('button', { name: 'Tema' })` y elige una opción. Helpers: `test-utils.tsx` (`renderApp`, `mockApi`, `startTestSession`). Cantidad real: **824 pruebas**; el 13/12/2026 pasaron 820 en Windows y 4 fallaron porque esperan el formato de fecha del locale (`src/roles/carrier/DailyRoutePage.test.tsx` y `RetiroDeMuestrasPantalla.test.tsx`); en el CI de GitHub pasan.
 
 ### Calidad del frontend
 `npm run lint` corre ESLint (con `eslint-plugin-react-hooks`) y Prettier; `npm run typecheck` corre `tsc --noEmit`; `npm run build` hace typecheck y compila (`package.json`). El CI corre los cuatro (`.github/workflows/ci.yml`, job `frontend`).

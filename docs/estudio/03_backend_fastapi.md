@@ -84,7 +84,7 @@ La respuesta siempre usa la clave `detalle` (`errors.py`, `_business_rule_error`
 - Fixtures: reemplazan repositorios con `app.dependency_overrides` (`conftest.py:46`) y la sesión con `dependency_overrides[get_session_user]` (`conftest.py:90`), que limpia al final (`conftest.py:94`).
 - `backend/tests/fakes.py`: dobles de integraciones (`AvisosEspia`, `AvisosCaido`, `ObrasSocialesFalsa`, `MercadoPagoFalso`).
 - `backend/tests/fake_supabase.py`: cliente de Supabase en memoria. Entiende `select`, `eq`, `in_`, `insert`, `update`, `delete`, y aplica los índices únicos (`UNIQUE_INDEXES`) para reproducir los errores de PostgREST.
-- Cantidad real: `pytest` recolectó **2159 pruebas y pasaron las 2159** el 12/12/2026 (68 s); `ruff check` y `ruff format --check` sin observaciones.
+- Cantidad real: `pytest` recolectó **2348 pruebas y pasaron las 2348** el 13/12/2026 sobre `develop` `827cc9a` (66 s); `ruff check` y `ruff format --check` sin observaciones.
 - Calidad: `ruff check` y `ruff format --check` con `line-length = 100` (`pyproject.toml`), ambos en CI.
 
 ## Cómo se prueba un endpoint (patrón del repo)
@@ -101,4 +101,4 @@ def test_health(client):
 
 ## No verificado
 
-- La cifra de tests sale de la corrida del 12/12/2026 sobre `develop` `252e1fa`; puede cambiar con nuevos commits.
+- La cifra de tests sale de la corrida del 12/12/2026 sobre `develop` `827cc9a`; puede cambiar con nuevos commits.

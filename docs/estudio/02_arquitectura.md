@@ -108,6 +108,10 @@ Se corren con `python -m scripts.reminder_worker` y `python -m scripts.logistics
 
 Las notificaciones pasan por `AvisosIntegracion` (`integrations/avisos.py`) y quedan registradas: `notifications` (las que ve el usuario en `/avisos`) y `notification_deliveries` (cada envío por mail, con clave de idempotencia para no duplicar, `schema.sql:1084`).
 
+## Segundo tablero: warehouse y app Vue (#153)
+
+Además del tablero operativo (React, `modules/tablero/`, lee las tablas de `public`), hay un tablero de BI con otra ruta de datos. `dw.refresh()` (SQL, a mano) copia `public.*` al esquema `dw` en forma de estrella (`supabase/warehouse.sql`); `modules/tablero_bi/` lee la vista `dw.v_study` con la service role (`repository.py:17-19`) y calcula las métricas en Python; `tablero-vue/` (Vue 3 + ECharts, puerto 5174) las dibuja. Es una app aparte del frontend React, con su propio login contra el mismo `/acceso/login`. Detalle en `docs/estudio/12_tablero_bi.md`.
+
 ## Preguntas típicas
 
 - *¿Por qué RPC en vez de varias llamadas desde Python?* Porque con la service role cada llamada es una transacción distinta. Si el proceso se cae entre dos, el estudio queda en un estado y el historial en otro. La función SQL lo hace en una sola transacción.

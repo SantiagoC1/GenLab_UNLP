@@ -41,6 +41,7 @@ GenLab gestiona el recorrido de un estudio de exoma clínico, de la solicitud de
 | ARCA | No | Solo simulador (`docs/ARCA_SIMULADO.md`) |
 | Ministerio | No | Simulado en `logistics/ministry.py` |
 | Chatbot | Sí | Edge Function de Supabase, contrato 2.0 |
+| Tablero de BI (`dw`, `tablero-vue/`) | No aplica | Propio, no es un módulo de otro grupo; solo gerente médico y administrador general; `select dw.refresh();` a mano |
 
 **Decisiones para defender (con su costo):**
 1. Tarjetas en lugar del mapa: desvío D-1, motivo a confirmar.
@@ -48,11 +49,11 @@ GenLab gestiona el recorrido de un estudio de exoma clínico, de la solicitud de
 3. FedEx por consulta: el estado se refresca al consultar.
 4. Estados atómicos en SQL: reglas duplicadas con Python.
 5. Simuladores `INTEGRACION_*`: pueden diferir del servicio real.
-6. Tablero con SVG propio sobre la API `/tablero`. El plan de warehouse con Vue y ECharts no se implementó (D-15, motivo a confirmar).
+6. Dos tableros: el operativo (React, SVG propio, API `/tablero`) y el de BI (#153: warehouse en estrella `dw`, API `/tablero-bi`, app Vue + ECharts). El warehouse se carga a mano, `tablero-vue/` no está en el CI ni tiene despliegue, y nada se comprobó con datos reales (D-15, motivos a confirmar).
 
 **Qué NO está cubierto:** pruebas end to end de navegador; módulos de otros grupos en vivo; ejecución del SQL en el CI; pruebas de carga; límite general de pedidos; ARCA y Ministerio reales. Credenciales de FedEx viejas en el historial de git (commit `c91c2bf`): rotar.
 
-**Calidad:** CI en cada PR: ruff y pytest (backend y chatbot); ESLint, Prettier, tsc, Vitest y build (frontend). Corrida del 12/12/2026: backend 2159 de 2159, chatbot 135 de 135, frontend 777 de 781 (4 dependen del locale de Windows; verdes en el CI).
+**Calidad:** CI en cada PR: ruff y pytest (backend y chatbot); ESLint, Prettier, tsc, Vitest y build (frontend). Corrida del 13/12/2026: backend 2348 de 2348, chatbot 135 de 135, frontend 820 de 824 (4 dependen del locale de Windows; verdes en el CI).
 
 **Para la demo:** `docs/Recorrido_demo.md`. En el frontend, `npm run demo`. El seed lee `SEED_*` del entorno de la terminal.
 

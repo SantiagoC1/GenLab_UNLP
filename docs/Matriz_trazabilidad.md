@@ -9,7 +9,7 @@ Relaciona cada requerimiento de `docs/Especificacion_requerimientos_GenLab.md` c
 - **Casos** (solo M4, M5 y M6): los identificadores de `docs/Casos_de_prueba_B.md`, sección 13. Cada caso nombra su archivo de test.
 - Los requerimientos marcados **[deseo]** o **[supuesto]** en la especificación conservan la marca en el resumen.
 - Las pruebas del frontend (Vitest) están al lado de cada pantalla con el sufijo `.test.tsx`.
-- Resultado de la corrida del 12/12/2026: backend 2159 de 2159 pasan; chatbot 135 de 135; frontend 777 de 781 pasan, los 4 que fallan son de `frontend/src/roles/carrier/` y fallan en Windows por el formato de fecha del locale (ver `docs/Desvios.md`).
+- Resultado de la corrida del 13/12/2026 sobre `develop` `827cc9a`: backend 2348 de 2348 pasan; chatbot 135 de 135; frontend 820 de 824 pasan; `tablero-vue/` 19 de 19, los 4 que fallan son de `frontend/src/roles/carrier/` y fallan en Windows por el formato de fecha del locale (ver `docs/Desvios.md`).
 
 
 ## M1. Acceso y usuarios
@@ -252,5 +252,6 @@ Relaciona cada requerimiento de `docs/Especificacion_requerimientos_GenLab.md` c
 | Funcionalidad | Pantalla | Endpoint | Prueba |
 |---|---|---|---|
 | Tablero de gerencia (`docs/Tablero_gerencia.md`) | `frontend/src/roles/gerente_medico/TableroPantalla.tsx` | `GET /tablero/tiempos`, `/cuellos-de-botella`, `/caja`, `/retrasos-de-pago`, `/deudas` (`backend/app/modules/tablero/router.py`) | `backend/tests/test_tablero.py` |
+| Tablero de BI (#153, D-15; `docs/estudio/12_tablero_bi.md`) | `tablero-vue/src/components/DashboardView.vue` (app aparte) | `GET /tablero-bi/filtros`, `/ultima-carga`, `/resumen`, `/metricas`, `/estudios` (`backend/app/modules/tablero_bi/router.py:46-81`); warehouse `supabase/warehouse.sql` | `backend/tests/test_tablero_bi.py` (32), `backend/tests/test_access.py` (`allowed_roles`), `tablero-vue/src/lib/*.test.ts` (19). Cubre también el tiempo promedio hasta el resultado (`avg_days_to_result`), un caso de M12-RF4 |
 | Comprobante simulado de ARCA (`docs/ARCA_SIMULADO.md`) | `ComprobanteButton` en las pantallas de pago | `GET /facturacion/mis-comprobantes`, `GET /facturacion/estudios/{estudio_id}/comprobante` | `backend/tests/test_arca.py`, `test_facturacion.py`, `test_facturacion_mercadopago.py` |
 | Seed de datos de demostración | no aplica | no aplica | `backend/tests/test_seed.py` |

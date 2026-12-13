@@ -4,7 +4,7 @@ Plataforma web para un laboratorio de genética que realiza **estudios de exoma 
 
 Proyecto grupal de la materia Taller de Tecnologías de Producción de Software, Opción E (UNLP). El coloquio es el **martes 15 de diciembre de 2026**.
 
-> **Estado (12/12/2026):** el flujo completo tiene lógica y tests, de la solicitud del médico al resultado: presupuesto, cobertura por obra social, pago particular con Mercado Pago y cuotas, cupones, turnos, muestra y remuestreo, logística con lotes y FedEx, bioinformática, historia clínica con permisos, auditoría, factura simulada de ARCA y tablero de gerencia. Qué se apartó de la especificación está en [`docs/Desvios.md`](docs/Desvios.md); el estado de los pendientes P1 a P17 y de los issues, en [`docs/Pendientes.md`](docs/Pendientes.md). Resultado de la última corrida: backend 2159 pruebas, chatbot 135 y frontend 781 (777 pasan en Windows, los 4 restantes dependen del formato de fecha del sistema y pasan en el CI; ver [`docs/Checklist_release.md`](docs/Checklist_release.md)).
+> **Estado (13/12/2026):** el flujo completo tiene lógica y tests, de la solicitud del médico al resultado: presupuesto, cobertura por obra social, pago particular con Mercado Pago y cuotas, cupones, turnos, muestra y remuestreo, logística con lotes y FedEx, bioinformática, historia clínica con permisos, auditoría, factura simulada de ARCA y tablero de gerencia. Qué se apartó de la especificación está en [`docs/Desvios.md`](docs/Desvios.md); el estado de los pendientes P1 a P17 y de los issues, en [`docs/Pendientes.md`](docs/Pendientes.md). Resultado de la última corrida: backend 2348 pruebas, chatbot 135, frontend 824 (820 pasan en Windows, los 4 restantes dependen del formato de fecha del sistema y pasan en el CI; ver [`docs/Checklist_release.md`](docs/Checklist_release.md)).
 
 ## Qué hace el sistema
 
@@ -45,7 +45,7 @@ Pompe urgente (paciente menor de 4 meses) no es un estado: es una marca de prior
 | Chatbot | Edge Function de Supabase (`supabase/functions/chat`), con modelos de IA gratuitos y respaldo por reglas. El FastAPI de `chatbot/` (versión 1.0) sigue en el repositorio, en `docker-compose.yml` y en CI |
 | Local | docker-compose con backend, frontend y el FastAPI del chatbot heredado; la base es la de Supabase |
 | Calidad | ruff y pytest (backend y chatbot), eslint, prettier y vitest (frontend) |
-| CI | GitHub Actions: lint y tests de backend, chatbot (FastAPI) y frontend en cada PR; el frontend además compila |
+| CI | GitHub Actions: lint y tests de backend, chatbot (FastAPI) y frontend en cada PR; el frontend además compila. **`tablero-vue/` no está en el CI** |
 
 ## Empezar
 
@@ -110,13 +110,19 @@ Se corren desde `backend/`, o juntos con `docker compose --profile workers up`. 
 
 El guion de 10 a 15 minutos y los comandos están en [`docs/Recorrido_demo.md`](docs/Recorrido_demo.md), sección «Cómo correr la demo». En resumen, en tres terminales desde la raíz: (1) cargar los datos con `python -m scripts.seed` dentro de `backend/`, (2) `uvicorn app.main:app --port 8000` en `backend/`, (3) `npm run demo` en `frontend/`.
 
-**El seed lee las variables `SEED_*` del entorno de la terminal (`os.environ`), no del `.env`**: `scripts/seed.py` no carga ningún archivo `.env`. Fuera de Docker hay que definirlas en la terminal (en PowerShell, `$env:SEED_JOEL_EMAIL = "<mail>"`). Con `make seed`, el contenedor recibe el `.env` por `env_file` de `docker-compose.yml`, así que ahí sí podrían leerse; **a confirmar con el grupo** que ese camino funciona. Variables: `SEED_PASSWORD`, `SEED_ADMIN_EMAIL`, `SEED_JOEL_EMAIL`; `SEED_DOCTOR_EMAIL`, `--owner` y `--dry-run` existen solo en la rama `feat/seed-namespace`, todavía sin mergear. Usá mails de placeholder en la documentación; los reales van solo en tu terminal.
+**El seed lee las variables `SEED_*` del entorno de la terminal (`os.environ`), no del `.env`**: `scripts/seed.py` no carga ningún archivo `.env`. Fuera de Docker hay que definirlas en la terminal (en PowerShell, `$env:SEED_JOEL_EMAIL = "<mail>"`). Con `make seed`, el contenedor recibe el `.env` por `env_file` de `docker-compose.yml`, así que ahí sí podrían leerse; **a confirmar con el grupo** que ese camino funciona. Variables: `SEED_PASSWORD`, `SEED_ADMIN_EMAIL`, `SEED_JOEL_EMAIL`; `SEED_DOCTOR_EMAIL`; las opciones `--owner` y `--dry-run` ya están en `develop` (#149). Usá mails de placeholder en la documentación; los reales van solo en tu terminal.
 
 ### Ingresar con cada rol
 
 La aplicación no tiene ningún selector de rol: cada persona ve solo el menú del rol con el que ingresa. Para recorrerla con otro rol hay que cerrar la sesión e ingresar con la cuenta de ese rol (las cuentas de la demostración las crea `make seed`; ver `docs/Recorrido_demo.md`).
 
 El backend conserva `DEV_AUTH` (apagado por defecto): con `DEV_AUTH=true` acepta el encabezado `X-Dev-Role` en lugar del login, para probar la API con una herramienta como curl. **El frontend no lo usa ni manda ese encabezado.** Nunca activarlo fuera de la máquina de quien desarrolla.
+
+## Tablero de BI
+
+Además del tablero de gerencia de la plataforma (React, lee las tablas operativas por `/tablero`), hay un **tablero de BI** (#153) para el gerente médico y el administrador general. Los datos salen de un **data warehouse con modelo estrella** en el esquema `dw` de Supabase (`supabase/warehouse.sql`), que **se carga a mano** con `select dw.refresh();` (no hay worker ni cron). El backend lo expone en `GET /tablero-bi/*` (`backend/app/modules/tablero_bi/`, lee con la service role) y lo muestra `tablero-vue/`, una app Vue 3 aparte con login propio.
+
+Para usarlo en local: ejecutar `supabase/warehouse.sql` en Supabase, agregar `dw` en Project Settings > API > Exposed schemas, correr `select dw.refresh();`, copiar `tablero-vue/.env.example` a `.env` y, en `tablero-vue/`, `npm ci && npm run dev` (http://localhost:5174). Si el `.env` del backend define `CORS_ORIGINS`, tiene que incluir `http://localhost:5174`. Qué falta (carga automática, CI, despliegue, comprobación con datos reales): D-15 en [`docs/Desvios.md`](docs/Desvios.md) y [`docs/Pendientes.md`](docs/Pendientes.md). Detalle para el coloquio: [`docs/estudio/12_tablero_bi.md`](docs/estudio/12_tablero_bi.md).
 
 ## Estructura del repositorio
 
@@ -129,6 +135,8 @@ backend/
   app/integrations/          un adaptador por módulo externo, con su simulador
   tests/
 supabase/                SQL de las tablas: se ejecuta a mano, en orden, en el SQL Editor de Supabase
+  warehouse.sql              esquema dw (modelo estrella) del tablero de BI; aparte de schema.sql
+tablero-vue/             tablero de BI: app aparte en Vue 3 + Vite + ECharts (puerto 5174)
 chatbot/                 servicio independiente, con su Dockerfile y sus tests
 docs/                    especificación, reparto de tareas y escenarios
 tools/                   issues.json y crear_issues.py

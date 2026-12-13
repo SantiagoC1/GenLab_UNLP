@@ -59,6 +59,10 @@ La tabla `trusted_devices` guarda `(user_id, device_hash)`, nunca el identificad
 
 Otras reglas de acceso en la base: un transportista por provincia (`users_one_carrier_per_province`) y `users.approved` para la aprobación de las autoaltas (`schema.sql:58`).
 
+## El esquema `dw` (warehouse del tablero de BI)
+
+Vive en `supabase/warehouse.sql`, **aparte de `schema.sql`**: se ejecuta después y se puede repetir (`create ... if not exists`, `on conflict`). Crea el esquema `dw` con un hecho (`fact_study`, una fila por estudio, `:86`), dimensiones (`dim_date`, `dim_patient`, `dim_doctor`, `dim_pathology`, `dim_insurer`, `dim_state`), una tabla puente `bridge_study_pathology` (un estudio puede tener varias patologías, `:118`), el registro de cargas `dw.load_log` (`:127`) y la vista `dw.v_study` (`:255`) que el backend lee. `dw.refresh()` (`:138`) actualiza las dimensiones y recarga los hechos completos; el esquema queda cerrado a `anon` y `authenticated` y solo lo usa la service role (`:304-311`). Para que el backend lo lea hay que agregar `dw` en Project Settings > API > Exposed schemas. No lo cubre `test_schema.py` y nada lo actualiza solo.
+
 ## Cómo probar el schema sin tocar la base compartida
 
 `backend/tests/test_schema.py` verifica que el esquema coincida con `EstadoEstudio` y otras constantes del código. Para ejecutar el SQL de verdad hay que hacerlo en una base descartable (un proyecto de Supabase nuevo o un Postgres local con el esquema `auth` simulado). Ver `docs/Operacion_y_despliegue.md` (etapa 2). Nunca contra la base compartida.
@@ -66,4 +70,5 @@ Otras reglas de acceso en la base: un transportista por provincia (`users_one_ca
 ## No verificado
 
 - Si la base desplegada coincide con `schema.sql` (no se consultó Supabase por la regla de no tocarla).
+- Si `warehouse.sql` se ejecuta sin errores y `dw.refresh()` es idempotente sobre datos reales: se leyó el SQL, no se corrió.
 - Líneas de tablas dentro de los rangos de la primera columna: son el inicio y el final aproximado de cada bloque de `create table`.

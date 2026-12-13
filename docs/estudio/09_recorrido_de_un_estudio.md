@@ -50,7 +50,7 @@ stateDiagram-v2
 - **El estado es uno solo a la vez.** Pompe urgente no es estado, es una prioridad que adelanta el cierre del lote.
 - **Los cambios de estado nunca son sueltos:** pasan por `change_study_state_atomic` o por una RPC que además asienta el historial.
 - **El flujo de FedEx exige FedEx real** (ver `06_integraciones.md`). Con simulador, el administrativo no puede programar el retiro: tenerlo presente para la demo y confirmarlo con el grupo.
-- **Tiempos entre estados:** el tablero los calcula con `study_state_history` (`docs/Tablero_gerencia.md`).
+- **Tiempos entre estados:** el tablero los calcula con `study_state_history` (`docs/Tablero_gerencia.md`). El tablero de BI toma el día de `ResultadoDisponible` de la misma tabla para calcular los días hasta el resultado (`warehouse.sql:217-221`).
 
 ## Dónde ver esto funcionando
 

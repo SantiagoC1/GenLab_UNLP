@@ -8,7 +8,7 @@ services:
     dockerContext: ./backend
     healthCheckPath: /health
     envVars:
-      # Frontend origin on Vercel (no trailing slash). Several can be comma separated.
+      # Frontend origin on Vercel (no trailing slash). Several can be comma separated (also the public URL of the BI dashboard, tablero-vue).
       - key: CORS_ORIGINS
         sync: false
       - key: FRONTEND_URL

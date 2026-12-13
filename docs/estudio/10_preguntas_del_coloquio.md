@@ -132,7 +132,7 @@ Porque la especificación pone a nuestro cargo "la API simulada del Ministerio d
 ## G. Testing
 
 **38. ¿Qué cobertura de pruebas tienen?**
-El 12/12/2026: 2159 pruebas en el backend (pasan todas), 135 en el chatbot y 781 en el frontend (777 pasan en Windows y 4 dependen del formato de fecha del sistema, que en el CI pasan). No medimos porcentaje de cobertura: no hay herramienta configurada en el CI.
+El 13/12/2026: 2348 pruebas en el backend (pasan todas), 135 en el chatbot y 824 en el frontend (820 pasan en Windows y 4 dependen del formato de fecha del sistema, que en el CI pasan). No medimos porcentaje de cobertura: no hay herramienta configurada en el CI.
 
 **39. ¿Cómo prueban sin depender de Supabase ni de otros grupos?**
 Con repositorios en memoria, un cliente de Supabase falso (`tests/fake_supabase.py`), dobles de integraciones (`tests/fakes.py`) y variables de entorno falsas fijadas en `tests/conftest.py`.
@@ -160,8 +160,8 @@ Para que cambios que deben ser todo o nada lo sean de verdad, aun con pedidos si
 **46. ¿Por qué el backend usa la service role? ¿No es riesgoso?**
 Simplifica: toda la autorización está en un lugar (`require_role`). El riesgo es que no hay una segunda barrera por tabla, y que la service role es un secreto crítico. Se mitiga con RLS sin políticas para la clave pública y sin exponerla al frontend.
 
-**47. ¿Por qué un tablero con SVG propio?**
-`docs/Tablero_gerencia.md` dice que no hay dependencias de gráficos y que todo sale de la API `/tablero`, que lee de Supabase. Existió un plan de data warehouse con modelo estrella (esquema `dw`) y un tablero en Vue con ECharts que no se implementó (desvío D-15 de `docs/Desvios.md`). El motivo del cambio de plan está **a confirmar con el grupo**: no hay rastro en el repo ni en ninguna rama.
+**47. ¿Por qué hay un tablero con SVG propio y otro en Vue?**
+El de la plataforma (React, SVG propio, `docs/Tablero_gerencia.md`) responde con la API `/tablero` y lee las tablas operativas: no necesita librería de gráficos ni carga previa. El de BI (#153) lee un warehouse en estrella y usa ECharts en una app Vue aparte (desvío D-15). El motivo de tener dos está **a confirmar con el grupo**: no hay una decisión escrita en el repo.
 
 **48. ¿Por qué FedEx por consulta?**
 La especificación dejó abierta la pregunta (decisión 3, `Especificacion_requerimientos_GenLab.md:63`) porque FedEx da una URL de estado. Con esa URL, consultar es lo que se puede hacer sin un callback público. Costo: el estado solo se refresca cuando alguien consulta.
@@ -186,7 +186,7 @@ Hay muchas ramas con squash que git muestra como "no mergeadas". Mantener ramas 
 Webhooks de Mercado Pago con el despliegue público, estado por cuota si el PO lo exige, y ARCA real si se consigue CUIT y certificado de homologación (`docs/ARCA_SIMULADO.md`).
 
 **54. ¿Cómo harían el tablero más escalable?**
-Hoy lee la base operativa (`modules/tablero/source_supabase.py`). Si crece, convendría una réplica de lectura o un almacén de datos aparte. Es una idea, no algo implementado.
+El operativo lee la base transaccional (`modules/tablero/source_supabase.py`). El de BI ya lee un warehouse aparte, pero el backend trae todas las filas que cumplen el filtro, de a 1000 (`tablero_bi/repository.py:36-49`), y suma en Python: con muchos estudios convendría agregar en SQL (vistas o funciones) y programar `dw.refresh()` con un worker. Es una idea, no algo implementado.
 
 **55. ¿Qué falta para producción real?**
 Rotar las credenciales de FedEx del historial, probar los módulos de otros grupos en vivo, una política de contraseñas más fuerte, límite de pedidos y monitoreo. Despliegue previsto: Render, Vercel y Supabase (`docs/Despliegue.md`).
@@ -196,7 +196,25 @@ Es un servicio independiente: una Edge Function de Supabase (contrato 2.0) que o
 
 ---
 
+## K. Tablero de BI
+
+**57. ¿Qué es el tablero de BI y en qué se diferencia del tablero de gerencia?**
+Es una app Vue 3 aparte (`tablero-vue/`, puerto 5174) que muestra indicadores de los estudios: cantidad, presupuestado y cobrado, descuento por cupones, días hasta el resultado, tasa de rechazo y de remuestreo, estudios Pompe urgente y genes promedio, cortados por tiempo (con drill down de año a mes y día), patología, médico, obra social y estado. La diferencia es de dónde leen: el tablero de la plataforma lee las tablas operativas por `/tablero`; el de BI lee un warehouse (`dw`) por `/tablero-bi` (`tablero_bi/router.py:24-81`).
+
+**58. ¿Qué es un modelo estrella y cuál es el grano de ustedes?**
+Una tabla de hechos con las métricas rodeada de dimensiones que sirven para filtrar y agrupar. Acá el hecho es `dw.fact_study`, **una fila por estudio** (`warehouse.sql:86`), y las dimensiones son fecha, paciente, médico, patología, obra social y estado. Como un estudio puede tener varias patologías hay una tabla puente; por eso, al agrupar por patología, la suma de los grupos puede superar el total de estudios (`tablero_bi/service.py:6-8`).
+
+**59. ¿Cómo se carga el warehouse? ¿Es automático?**
+No. Se ejecuta a mano `select dw.refresh();` en Supabase: actualiza las dimensiones y borra y recarga los hechos (`warehouse.sql:138-246`), y aborta si el conteo no coincide con `studies`. No hay worker ni cron; el tablero muestra la fecha de la última carga (`/tablero-bi/ultima-carga`) para que se vea si está viejo. Es un desvío que figura en D-15 y en `docs/Pendientes.md`.
+
+**60. ¿Por qué un data warehouse y no un data lake?**
+Los datos son estructurados y ya viven en Postgres, y las preguntas del gerente son siempre las mismas (cuántos, cuánto, cuánto tardan, cortados por unas pocas dimensiones): un esquema fijo con claves y tipos es más simple y más fácil de validar que guardar archivos crudos para analizarlos después. Un lake tendría sentido con fuentes heterogéneas o sin esquema, que no tenemos. Es un argumento nuestro: **la decisión no está documentada en el repo** (a confirmar con el grupo).
+
+**61. ¿Quién ve el tablero y cómo se protege?**
+Solo el gerente médico y el administrador general. El backend lo exige en cada endpoint (`require_role`, `tablero_bi/router.py:24-28`), el schema `dw` está cerrado a `anon` y `authenticated` y solo lo lee la service role (`warehouse.sql:304-311`), y el login de la app Vue manda `allowed_roles` para que una cuenta sin acceso reciba 403 antes de que le llegue el código por mail (`acceso/service.py:224-225`). Ese filtro evita un paso inútil; la barrera real es la de cada endpoint. Punto abierto: el detalle muestra nombres de pacientes (`service.py:161`).
+
 ## No verificado
 
-- Las preguntas 8, 43, 47 y la parte de motivos de 5 dependen de lo que el grupo recuerde de las decisiones: el repo no lo documenta.
+- Las preguntas 8, 43, 47, 60 y la parte de motivos de 5 dependen de lo que el grupo recuerde de las decisiones: el repo no lo documenta.
 - Las cifras de tests (pregunta 38) salen de la corrida del 12/12/2026.
+- Las preguntas 57 a 61 se contestaron leyendo el código del #153; no se ejecutó el warehouse ni se abrió el tablero con datos reales (`docs/Pendientes.md`).
