@@ -96,11 +96,15 @@ Son procesos de larga duración: no pueden correr en Vercel. Opciones: descoment
 
 `npm ci && npm run build` dentro de `frontend/` (el script ejecuta `tsc --noEmit && vite build` y deja el resultado en `dist/`). `VITE_API_URL` y `VITE_DEV_AUTH` se incrustan al compilar: si cambia la URL del backend hay que volver a compilar y desplegar. `VITE_DEV_AUTH` debe ser `false` o no estar definida en producción. El `rewrite` de `frontend/vercel.json` evita el 404 al recargar rutas como `/ingresar`.
 
+## 6b. Build del tablero de BI
+
+`npm ci && npm run build` dentro de `tablero-vue/` (el script ejecuta `vue-tsc --noEmit && vite build` y deja `dist/`). Única variable: `VITE_API_URL` (`tablero-vue/.env.example`), incrustada al compilar. El build avisa de un chunk de más de 500 kB (ECharts): es solo un aviso. **No está en el CI** y no hay `vercel.json`: ver `docs/Despliegue.md`, sección 6.
+
 ## 7. Arranque del backend, health y CORS
 
 - **Comando de arranque** (de `backend/Dockerfile.prod`): `uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}`, sin `--reload`. Render inyecta `PORT`.
 - **Health:** `GET /health` devuelve `{"estado":"ok"}` (`backend/app/main.py`). `render.yaml` lo usa como `healthCheckPath`. No refleja el estado de las integraciones externas.
-- **CORS:** `CORS_ORIGINS` con la URL del frontend, sin barra final; admite varias separadas por coma (`core/config.py`, `cors_origins_lista`). Sin ella, el navegador bloquea todas las llamadas. `FRONTEND_URL` debe ser la misma URL: Mercado Pago vuelve a ella.
+- **CORS:** `CORS_ORIGINS` con la URL del frontend, sin barra final; admite varias separadas por coma (`core/config.py`, `cors_origins_lista`). Sin ella, el navegador bloquea todas las llamadas. `FRONTEND_URL` debe ser la misma URL: Mercado Pago vuelve a ella. **Con el tablero de BI** hay que sumar su URL a `CORS_ORIGINS` (el valor por defecto del código incluye `http://localhost:5174`, pero la plantilla y `render.yaml` lo reemplazan).
 - **`DEV_AUTH=false`:** obligatorio en cualquier entorno real. Con `true` el backend acepta `X-Dev-Role` sin contraseña (`core/dev_auth.py`). Está en `false` en `render.yaml` y en la plantilla. Si queda activo, el backend lo advierte en el log al arrancar.
 - Render en plan gratuito duerme el servicio: despertarlo (`/health`) antes de una demo.
 
@@ -112,6 +116,7 @@ Son procesos de larga duración: no pueden correr en Vercel. Opciones: descoment
 4. Volver a Render y cargar `CORS_ORIGINS` y `FRONTEND_URL` con la URL de Vercel.
 5. Cargar en Render las credenciales de los módulos que `render.yaml` deja en `real` (sección 2). Los que todavía no tengan credenciales se vuelven a `simulador` en el panel, salvo FedEx.
 6. Si hacen falta, levantar los workers.
+7. Tablero de BI (opcional): ejecutar `supabase/warehouse.sql`, agregar `dw` en Exposed schemas, correr `select dw.refresh();`, desplegar `tablero-vue/` y sumar su URL a `CORS_ORIGINS` (detalle en `docs/Despliegue.md`, sección 6). El warehouse no se actualiza solo.
 
 ## 9. Probar `schema.sql` en una base descartable
 
@@ -150,3 +155,4 @@ Si el esquema cambia (nuevas columnas o funciones), el cambio va como bloque SQL
 - ARCA y Ministerio de Salud simulados (sin cliente real).
 - El CI no despliega ni ejecuta el SQL.
 - Ningún módulo de otro grupo se probó en vivo.
+- **Tablero de BI:** el warehouse (`dw`) se carga a mano con `select dw.refresh();`, `supabase/warehouse.sql` no forma parte de `schema.sql` ni de `test_schema.py`, y `tablero-vue/` no tiene CI ni configuración de despliegue. Nada de esto se probó contra Supabase.

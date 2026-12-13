@@ -1,6 +1,6 @@
 # Checklist: listo para `main`
 
-Preparada el 12/12/2026 sobre `develop` (`252e1fa`). Todo lo que figura como "propuesto" lo ejecuta el grupo: en esta revisión no se hizo push, no se mergeó nada y no se tocó Supabase.
+Preparada el 12/12/2026 y actualizada el 13/12/2026 sobre `develop` (`827cc9a`, merge del #153, el tablero de BI). Todo lo que figura como "propuesto" lo ejecuta el grupo: en esta revisión no se hizo push, no se mergeó nada y no se tocó Supabase.
 
 ## 1. Estado verificado
 
@@ -8,15 +8,19 @@ Corrido en la copia de trabajo (Windows) el 12/12/2026, sin tocar Supabase (los 
 
 | Chequeo | Resultado |
 |---|---|
-| `pytest` en `backend/` | **2159 recolectadas, 2159 pasan** (68 s) |
+| `pytest` en `backend/` | **2348 recolectadas, 2348 pasan** (66 s) |
 | `ruff check` y `ruff format --check` en `backend/` | Sin observaciones (258 archivos formateados) |
 | `pytest` en `chatbot/` (sin modificarlo) | **135 de 135 pasan** |
 | `ruff check` y `ruff format --check` en `chatbot/` | Sin observaciones |
 | `tsc --noEmit` en `frontend/` | Sin errores |
 | `npm run lint` (ESLint y Prettier) | Sin observaciones |
-| `vitest run` | **781 pruebas: 777 pasan y 4 fallan** (en una corrida anterior fallaron 6, 2 de ellas intermitentes bajo carga). Las 4 fijas son de `frontend/src/roles/carrier/` (`DailyRoutePage.test.tsx` y `RetiroDeMuestrasPantalla.test.tsx`) y esperan el formato de fecha del locale, que en esta máquina Windows es distinto (`3/12/2026, 09:30:00`). La auditoría ya lo registraba (`docs/AUDITORIA_ESCENARIOS.md`, hallazgo 11) y el CI de GitHub sobre `develop` está en verde |
+| `vitest run` | **824 pruebas: 820 pasan y 4 fallan** (en una primera corrida fallaron 7 más, intermitentes bajo carga: pasaron al repetirlas solas). Las 4 fijas son de `frontend/src/roles/carrier/` (`DailyRoutePage.test.tsx` y `RetiroDeMuestrasPantalla.test.tsx`) y esperan el formato de fecha del locale, que en esta máquina Windows es distinto (`3/12/2026, 09:30:00`). La auditoría ya lo registraba (`docs/AUDITORIA_ESCENARIOS.md`, hallazgo 11) y el CI de GitHub sobre `develop` está en verde |
 | `npm run build` | Compila (`tsc` y `vite build`) |
-| CI de GitHub sobre `develop` | En verde en los últimos 4 runs (hasta `252e1fa`, 11/12/2026) |
+| `tablero-vue/`: `vue-tsc --noEmit`, `vitest run`, `prettier --check`, `vite build` | Sin errores; **19 pruebas pasan** de 19. El build avisa de un chunk de más de 500 kB (ECharts), sin consecuencias |
+| Backend con variables de Mercado Pago exportadas en la terminal | `test_config.py` (2 pruebas) y `test_mercadopago_cliente.py` (1) fallan si el entorno de la terminal tiene `MERCADOPAGO_USD_RATE` y `MERCADOPAGO_ACCESS_TOKEN`: se reprodujo. Es del entorno local, no del código: el CI (sin esas variables) y una corrida limpia pasan (ver abajo) |
+| CI de GitHub sobre `develop` | En verde; el run del HEAD actual `827cc9a` (#153, 13/12/2026) terminó en success. El CI **no cubre `tablero-vue/`** (solo backend, chatbot y frontend) |
+
+**Las 3 fallas locales del backend que mencionó el informe del tablero no son reales.** Se reprodujeron exportando `MERCADOPAGO_USD_RATE` y `MERCADOPAGO_ACCESS_TOKEN` en la terminal (`test_config.py::test_el_mercadopago_real_exige_la_tasa_del_dolar`, `::test_el_simulador_no_exige_la_tasa` y `test_mercadopago_cliente.py::test_the_real_client_needs_the_token`): esas pruebas construyen `Settings` y toman las variables del entorno del proceso (el `conftest.py` no las limpia). Con una terminal sin esas variables pasan las 2348. Mejora posible, sin tocar código en esta etapa: que `conftest.py` borre esas variables.
 
 Fallo conocido que conviene arreglar antes de depender de correr los tests en Windows: hacer el formato de fecha de esos tests independiente del locale (no se tocó código en esta etapa).
 
@@ -35,7 +39,7 @@ Se compararon contra `develop` y contra los PR squash ya mergeados. **Ninguna ti
 | `fix/flaky-frontend-tests` | #104 (archivos idénticos) |
 | `fix/lint-set-state-in-effect` | #97; el lint de `develop` pasa sin observaciones |
 
-Pendiente real: **`feat/seed-namespace`** (2 commits: `--owner`, `--dry-run`, `SEED_DOCTOR_EMAIL`, Joel y su médico por cuenta real, estudio de reanálisis). No está en `develop`. Decidir si entra antes del martes.
+**`feat/seed-namespace`** (`--owner`, `--dry-run`, `SEED_DOCTOR_EMAIL`, Joel y su médico por cuenta real, estudio de reanálisis) ya entró en `develop` con el #149. `docs/coloquio-y-release` también está mergeada (#148). Ya no queda trabajo pendiente real en ramas remotas.
 
 ## 3. Cómo llevar todo a `main`
 
@@ -53,8 +57,8 @@ Situación: `main` tiene un solo commit (`a51af7a`, documentación de la cátedr
 
 Pasos propuestos (no ejecutados):
 
-1. Mergear `docs/coloquio-y-release` a `develop` por pull request (revisión de al menos una persona, como pide `CONTRIBUTING.md`) y esperar el CI en verde.
-2. Decidir qué se hace con `feat/seed-namespace` (sección 2) y mergearla antes si entra.
+1. Hecho: `docs/coloquio-y-release` (#148) y `feat/seed-namespace` (#149) ya están en `develop`, con el CI en verde. Mergear por pull request, con revisión de al menos una persona (`CONTRIBUTING.md`), el cambio de docs de esta actualización.
+2. Hecho: la decisión sobre `feat/seed-namespace` (entró en el #149).
 3. Abrir un pull request `develop` a `main` y mergearlo con "Create a merge commit" en GitHub, o `git checkout main && git merge --no-ff develop` y luego push (lo hace el grupo).
 4. Verificar el CI sobre `main` y proponer el tag (`CHANGELOG.md`, sección "Propuesta de tag y release").
 5. Nota: `main` no tiene protección de rama (la API de GitHub responde "Branch not protected"). Conviene activarla (pull request obligatorio y CI) antes del merge.
@@ -63,7 +67,7 @@ Pasos propuestos (no ejecutados):
 
 Marcado: **[x]** verificado en esta revisión, **[ ]** pendiente o a decidir.
 
-- [x] Backend: `pytest` y `ruff` en verde (2159 de 2159).
+- [x] Backend: `pytest` y `ruff` en verde (2348 de 2348).
 - [x] Chatbot (sin tocar): `pytest` y `ruff` en verde.
 - [x] Frontend: `tsc`, `lint` y `build` en verde.
 - [ ] Frontend: 4 tests dependen del locale de Windows (verde en el CI, a corregir).
@@ -82,7 +86,18 @@ Marcado: **[x]** verificado en esta revisión, **[ ]** pendiente o a decidir.
 - [ ] `docs/Recorrido_demo.md`, sección 7, desactualizada (dice que historia clínica, auditoría y ARCA no existen).
 - [ ] Probar `supabase/schema.sql` en una base descartable (procedimiento en `docs/Operacion_y_despliegue.md`, sección 9; no ejecutado).
 - [ ] Activar la protección de rama de `main`.
-- [ ] Decidir `feat/seed-namespace`.
+- [x] `feat/seed-namespace` mergeada en el #149.
 - [ ] Decidir la lista de `docs/Codigo_muerto.md` (no se borró nada).
 - [ ] Ensayo de la demo con `npm run demo` y el seed (`docs/Recorrido_demo.md`).
-- [ ] Confirmar con el grupo los puntos marcados "a confirmar" (motivo de las tarjetas en lugar del mapa, plan de warehouse no implementado, camino de `make seed` con `SEED_*`).
+- [ ] Confirmar con el grupo los puntos marcados "a confirmar" (motivo de las tarjetas en lugar del mapa, por qué hay dos tableros y si el warehouse con carga manual alcanza, camino de `make seed` con `SEED_*`).
+
+### Tablero de BI (#153)
+
+- [x] `supabase/warehouse.sql` revisado contra el código: esquema `dw` con `fact_study`, 6 dimensiones, puente de patologías, `dw.load_log`, `dw.v_study` y `dw.refresh()`; permisos revocados a `anon` y `authenticated` (líneas 304 a 311).
+- [ ] Ejecutar `supabase/warehouse.sql` en Supabase (después de `schema.sql`; se puede repetir). **No está dentro de `schema.sql`**: quien arme la base solo con `schema.sql` no tiene el warehouse y `/tablero-bi/*` falla.
+- [ ] En Supabase, Project Settings > API > Exposed schemas: agregar `dw` (sin eso el backend no lee el schema).
+- [ ] Correr `select dw.refresh();` y comprobar `select * from dw.load_log order by id desc limit 1;`. Repetirlo antes de cada demostración: nada lo hace solo.
+- [ ] Desplegar `tablero-vue/` (no tiene `vercel.json` ni entrada en `render.yaml`; propuesta en `docs/Despliegue.md`, sección 6) con `VITE_API_URL` apuntando al backend.
+- [ ] Sumar la URL pública del tablero a `CORS_ORIGINS` en Render (separada por coma, sin barra final).
+- [ ] Comprobar el warehouse con datos reales (lista en `docs/Pendientes.md`, sección "Tablero de BI"): conteo, idempotencia, claves, totales, drill down, tema claro y pantalla angosta.
+- [ ] Decidir si `tablero-vue/` entra al CI y si el `dw.refresh()` pasa a un worker o cron.

@@ -111,3 +111,7 @@ Verificada contra `backend/app/integrations/*.py`, `backend/app/core/config.py` 
 
 - Ningún servicio de otro grupo fue probado en vivo. Los clientes reales están probados con HTTP simulado (`backend/tests/test_real_integrations.py`, `test_cupones_real.py`, `test_obras_sociales_real.py`, `test_avisos_real.py`).
 - Las líneas de `avisos/servicio.py:446` y de `acceso/service.py` (reversión del alta ante falla de Avisos) vienen de otra lectura y del informe del 26/11; a confirmar.
+
+## Nota: el tablero de BI no es una integración
+
+`tablero-vue/` y el warehouse `dw` son parte de nuestro sistema, no un módulo de otro grupo: no hay variable `INTEGRACION_*`, ni simulador ni cliente real. Lo único que se configura es `VITE_API_URL` del tablero (`tablero-vue/.env.example`) y el CORS del backend. Lee Supabase con la service role (`tablero_bi/repository.py:17-19`). Ver `docs/estudio/12_tablero_bi.md`.

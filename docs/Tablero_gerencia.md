@@ -1,5 +1,7 @@
 # Tablero de gerencia
 
+> **Este documento describe el tablero operativo (React, lee las tablas operativas por `/tablero`).** Desde el #153 existe además un **tablero de BI** sobre un data warehouse, en `tablero-vue/`: ver `docs/estudio/12_tablero_bi.md` y el desvío D-15. Son dos pantallas distintas y pueden dar números distintos si el warehouse está viejo.
+
 Pantalla para el **gerente médico** y el **administrador general** (menú «Tablero de gerencia»). No es un rol nuevo: solo accede a ella quien ya tiene uno de esos dos roles. Todo lo que se ve sale de la base de datos a través de la API de solo lectura `GET /tablero/...`; la pantalla no calcula ni inventa ninguna cifra. Si un indicador no se puede calcular, lo dice.
 
 ## Cómo leerlo

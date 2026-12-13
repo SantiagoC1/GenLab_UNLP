@@ -7,6 +7,7 @@ La autenticación es con contraseña y, desde un dispositivo nuevo, un código q
 ## Autenticación
 
 - **Login** (`backend/app/modules/acceso/service.py:195`): valida contra Supabase Auth; si el dispositivo no es de confianza envía un código (`sign_in_with_otp`) y devuelve un `challenge` firmado. `verify_login_code` (`:235`) cierra el ciclo. Detalle en `05_base_de_datos.md`.
+- **Tablero de BI:** el login acepta `allowed_roles` (`acceso/schemas.py:31`, `acceso/service.py:224-225`): si el rol no figura, responde 403 después de la contraseña y **antes** de mandar el código por mail. No es la barrera: cada endpoint de `/tablero-bi` exige gerente médico o administrador general (`tablero_bi/router.py:24-28`), y el schema `dw` solo lo lee la service role (`warehouse.sql:304-311`). La plataforma React no manda `allowed_roles`, así que su login no cambia.
 - **Token de sesión:** `create_session_token` en `backend/app/core/security.py`; se decodifica con `decode_token` y exige los claims `exp`, `sub` y `typ` (`security.py:53`). Un token de otro tipo (por ejemplo el `challenge`) no abre sesión.
 - **Clave de firma:** `SECRET_KEY` de al menos 32 caracteres; si no, el backend lanza `RuntimeError` al firmar (`security.py:23`).
 - **Contraseña:** mínimo 8 caracteres (`acceso/validate.py:6`). El código dice que la especificación no define política de contraseñas.
@@ -47,7 +48,7 @@ La autenticación es con contraseña y, desde un dispositivo nuevo, un código q
 | Frontend | `npm run lint` (ESLint y Prettier), `npm run typecheck`, `npm test` (Vitest), `npm run build` | job `frontend` |
 | Cuándo | en cada pull request y en cada push a `main` y `develop` | `ci.yml:3-6` |
 
-Cifras reales de la corrida del 12/12/2026: backend **2159 de 2159** pasan, chatbot **135 de 135**, frontend **777 de 781** (las 4 que fallan dependen del formato de fecha del locale de Windows y pasan en el CI). `ruff`, `tsc`, ESLint, Prettier y el build sin observaciones.
+Cifras reales de la corrida del 13/12/2026: backend **2348 de 2348** pasan, chatbot **135 de 135**, frontend **820 de 824** (las 4 que fallan dependen del formato de fecha del locale de Windows y pasan en el CI). `ruff`, `tsc`, ESLint, Prettier y el build sin observaciones. El tablero de BI (`tablero-vue/`) tiene 19 pruebas, `vue-tsc` y Prettier sin errores, pero **no corre en el CI**.
 
 Qué prueban los tests del backend: reglas de negocio con repositorios en memoria, repositorios de Supabase con un cliente falso (`tests/fake_supabase.py`), clientes reales con HTTP simulado, permisos por rol y propiedad, y coherencia con el esquema (`test_schema.py`, `test_enums.py`). Ninguno usa credenciales reales (`tests/conftest.py:1-28`).
 

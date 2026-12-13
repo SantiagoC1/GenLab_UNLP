@@ -33,7 +33,9 @@ GenLab es un monorepo con cuatro piezas: `backend/` (FastAPI, Python 3.12), `fro
 │   ├── schema.sql               todas las tablas, índices, RPC y triggers (4529 líneas)
 │   ├── pathology_functions.sql  funciones de patologías
 │   ├── chatbot.sql              tablas del chatbot
+│   ├── warehouse.sql            esquema dw (modelo estrella) del tablero de BI; se ejecuta aparte, después de schema.sql
 │   └── functions/chat           Edge Function del chatbot (contrato 2.0)
+├── tablero-vue/                 tablero de BI: Vue 3 + Vite + ECharts, app aparte (puerto 5174), sin CI
 ├── chatbot/                     FastAPI 1.0 heredado (sigue en CI y docker-compose)
 ├── docs/                        especificación, escenarios, casos de prueba, auditoría, demo
 ├── tools/                       crear_issues.py e issues.json
@@ -58,6 +60,7 @@ GenLab es un monorepo con cuatro piezas: `backend/` (FastAPI, Python 3.12), `fro
 | `turnos` | turnos, muestras, remuestreos, recordatorios | `modules/turnos/router.py` |
 | `logistics` | ruta diaria, lotes, permiso, retiro de FedEx | `modules/logistics/router.py` |
 | `bioinformatica` | datos crudos, análisis, variantes, resultado, reanálisis | `modules/bioinformatica/router.py` |
+| `tablero_bi` | tablero de BI: lee el warehouse (`dw`) y calcula métricas por filtro y dimensión | `modules/tablero_bi/router.py` |
 | `avisos` | avisos dentro de la plataforma y por mail | `modules/avisos/router.py` |
 | `chatbot` | reenvía las consultas del paciente al chatbot | `modules/chatbot/router.py` |
 | `auditoria` | registro de cambios (`audit_log`) | `modules/auditoria/router.py` |

@@ -8,10 +8,10 @@ Estado: **etapa 1 completa** (archivos 01 a 11 escritos).
 
 ## Hallazgos a tener presentes
 - `modules/logistics/service.py`: programar y consultar el retiro de FedEx exigen `FedexReal`. Con `INTEGRACION_FEDEX=simulador` programar responde 503 `fedex_real_integration_required`.
-- El tablero es React con SVG propio y lee de Supabase por `/tablero`. Vue, ECharts, warehouse y Power BI no están en el repo: "a confirmar con el grupo".
+- Hay dos tableros: el de React (SVG propio, `/tablero`) y, desde el #153, el de BI (warehouse `dw`, `/tablero-bi`, `tablero-vue/` con Vue y ECharts). Power BI no está en el repo. Por qué dos y la carga manual: "a confirmar con el grupo". Ver `12_tablero_bi.md`.
 - La simulación del Ministerio vive en `modules/logistics/ministry.py`; `integrations/ministerio_salud.py` solo lo usan los tests.
 - Mercado Pago no usa webhooks y exige `MERCADOPAGO_USD_RATE` con `real`.
-- El seed lee `SEED_*` con `os.environ` (sin dotenv). `SEED_DOCTOR_EMAIL`, `--owner` y `--dry-run` solo existen en `feat/seed-namespace`.
+- El seed lee `SEED_*` con `os.environ` (sin dotenv). `SEED_DOCTOR_EMAIL`, `--owner` y `--dry-run` ya están en `develop` (#149).
 - README y `docs/Recorrido_demo.md` (sección 7) están desactualizados respecto de `develop`.
 
 ## Sin verificar en esta etapa
