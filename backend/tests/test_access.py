@@ -13,6 +13,7 @@ from app.core.errors import (
     AccountBlocked,
     AccountPendingApproval,
     BusinessRuleError,
+    Forbidden,
     InvalidIntegration,
     TooManyRequests,
     Unauthenticated,
@@ -663,6 +664,60 @@ def test_verification_token_is_tied_to_the_device_and_the_user(accepting_user, d
     other = create_token("otro-usuario", CHALLENGE, 10, dev=service._hash_device("device-1"))
     with pytest.raises(Unauthenticated):
         service.verify_login_code(accepting_user["email"], "123456", other, "device-1")
+
+
+# --- Ingreso desde una aplicación que solo admite algunos roles ---
+
+BI_ROLES = [Rol.GERENTE_MEDICO.value, Rol.ADMINISTRADOR_GENERAL.value]
+
+
+def test_a_role_the_app_does_not_accept_gets_no_code(accepting_user, devices):
+    accepting_user["role"] = Rol.MEDICO_TRATANTE.value
+    CodeAuthClient.error = Exception("no se debería mandar ningún código")
+
+    with pytest.raises(Forbidden) as error:
+        service.login_user(accepting_user["email"], "clave", "device-1", BI_ROLES)
+
+    assert error.value.status_code == 403
+    assert accepting_user["failed_attempts"] == 0
+
+
+def test_a_role_the_app_does_not_accept_is_rejected_on_a_trusted_device_too(
+    accepting_user, devices
+):
+    accepting_user["role"] = Rol.PACIENTE.value
+    devices.add_device("u1", service._hash_device("device-1"))
+
+    with pytest.raises(Forbidden):
+        service.login_user(accepting_user["email"], "clave", "device-1", BI_ROLES)
+
+
+def test_a_role_the_app_accepts_gets_its_code(accepting_user, devices):
+    accepting_user["role"] = Rol.GERENTE_MEDICO.value
+
+    result = service.login_user(accepting_user["email"], "clave", "device-1", BI_ROLES)
+
+    assert result["state"] == "code_sent"
+
+
+def test_the_role_is_not_revealed_with_a_wrong_password(fake_user):
+    fake_user["role"] = Rol.MEDICO_TRATANTE.value
+
+    with pytest.raises(Unauthenticated):
+        service.login_user(fake_user["email"], "mala", "device-1", BI_ROLES)
+
+    assert fake_user["failed_attempts"] == 1
+
+
+def test_the_login_endpoint_passes_the_accepted_roles(client, accepting_user, devices):
+    accepting_user["role"] = Rol.MEDICO_TRATANTE.value
+    body = {"email": accepting_user["email"], "password": "clave", "device_id": "device-1"}
+
+    assert client.post("/acceso/login", json=body).status_code == 200
+    response = client.post("/acceso/login", json={**body, "allowed_roles": BI_ROLES})
+
+    assert response.status_code == 403
+    assert "acceso" in response.json()["detalle"]
     assert not devices.devices
 
 
