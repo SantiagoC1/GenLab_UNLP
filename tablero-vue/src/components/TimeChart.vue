@@ -4,6 +4,7 @@ import VChart from 'vue-echarts'
 import { chartBase, gridLine } from '../lib/echarts'
 import { formatUsd } from '../lib/format'
 import type { Group } from '../lib/types'
+import ChartEmptyState from './ChartEmptyState.vue'
 
 export type TimeMetric = 'studies' | 'collected_usd' | 'budget_usd'
 
@@ -31,7 +32,9 @@ function onClick(params: { dataIndex: number }): void {
 </script>
 
 <template>
+  <ChartEmptyState v-if="groups.length === 0" :description="label" />
   <VChart
+    v-else
     :option="option"
     autoresize
     class="chart"
