@@ -4,6 +4,7 @@ import VChart from 'vue-echarts'
 import { BAR_METRICS, type BarMetric } from '../lib/bars'
 import { chartBase, gridLine } from '../lib/echarts'
 import type { Group } from '../lib/types'
+import ChartEmptyState from './ChartEmptyState.vue'
 
 const props = defineProps<{ groups: Group[]; metric: BarMetric; title: string }>()
 
@@ -42,7 +43,7 @@ const option = computed(() => {
 </script>
 
 <template>
-  <p v-if="groups.length === 0" class="muted">No hay datos para mostrar con estos filtros.</p>
+  <ChartEmptyState v-if="groups.length === 0" :description="title" />
   <VChart
     v-else
     :option="option"

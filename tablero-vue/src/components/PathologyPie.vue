@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import VChart from 'vue-echarts'
 import { chartBase, cssColor } from '../lib/echarts'
 import type { Group } from '../lib/types'
+import ChartEmptyState from './ChartEmptyState.vue'
 
 const props = defineProps<{ groups: Group[] }>()
 
@@ -24,7 +25,9 @@ const option = computed(() => ({
 </script>
 
 <template>
+  <ChartEmptyState v-if="groups.length === 0" description="estudios por patología" />
   <VChart
+    v-else
     :option="option"
     autoresize
     class="chart"
